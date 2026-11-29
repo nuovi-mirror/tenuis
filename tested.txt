@@ -1,0 +1,6 @@
+A list of tested hardware and OS configurations
+
+	- OpenBSD 8.0, Multiprocessor, Generic AMD64, Intel Skylake, Baremetal, Clang/LLVM 22.1.6, Base System, examples/c/bench.c 0.52ms
+	- OpenBSD 8.0, Multiprocessor, Generic AMD64, Intel Skylake, Baremetal, GCC 16.1.0, pkg_add, examples/c/bench.c 0.43ms
+	- Linux 6.18.60-0-lts, Alpine Linux, Uniprocessor, AMD64, Intel Skylake, OpenBSD vmm, Clang/LLVM 22.1.3, apk, examples/c/bench.c 0.69ms
+	- Linux 6.18.60-0-lts, Alpine Linux, Uniprocessor, AMD64, Intel Skylake, OpenBSD vmm, GCC 15.2.0, apk, examples/c/bench.c 0.58ms
