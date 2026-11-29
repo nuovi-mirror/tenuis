@@ -134,6 +134,11 @@ int accept_p (const char *s) {
 	return 0;
 }
 
+int accept_kw (const char *s) {
+	if (is_kw(s)) { advance(); return 1; }
+	return 0;
+}
+
 void expect_p (const char *s) {
 	if (!accept_p(s)) fail("expected '%s'", s);
 }
@@ -154,14 +159,6 @@ char *expect_ident (void) {
 	return s;
 }
 
-/*
- * A typedef name can be several words ("unsigned long"), stored in the symbol table as
- * the words joined by single spaces. Find the longest typedef name that starts at token
- * i: gather the run of plain identifiers there, then try the whole run and shorten it
- * one word at a time. So with both "unsigned" and "unsigned long" defined, "unsigned x"
- * is the former and "unsigned long x" the latter. Returns the symbol and, through
- * nwords (may be NULL), how many tokens its name occupies.
- */
 Sym *typename_at (int i, int *nwords) {
 	char buf[80];
 	int ends[MAXTYPEWORDS + 1];
@@ -231,13 +228,8 @@ int is_ptrt (Type t) { return t.ptr > 0; }
 int is_voidp (Type t) { return t.ptr == 1 && t.base == B_VOID; }
 int same_type (Type a, Type b) { return a.base == b.base && a.ptr == b.ptr; }
 
-/* same_type ignores qualifiers; a typedef redefinition must match exactly */
 int same_qtype (Type a, Type b) { return same_type(a, b) && a.bconst == b.bconst && a.tconst == b.tconst; }
 
-/*
- * Number of tokens in a lone "void" parameter list, f(void): "void" itself or a typedef
- * name (of any number of words) that aliases plain void, followed by ")". Otherwise 0.
- */
 int void_param_words (void) {
 	int n = 0;
 
@@ -357,6 +349,14 @@ void use_name (char *n) {
 	used[nused++] = n;
 }
 
+void use_global_name (char *n) {
+	int i;
+
+	use_name(n);
+	for (i = nused - 1; i > nglobal_used; i--) used[i] = used[i - 1];
+	used[nglobal_used++] = n;
+}
+
 char *unique_ir (const char *base) {
 	char *n = xstrdup(base);
 	int k = 1;
@@ -458,8 +458,6 @@ Val to_word (Val v) {
 	if (v.type.ptr == 0 && v.type.base == B_BYTE) return emit_convert(v, mkt(B_WORD), 0);
 	return v;
 }
-
-Val do_cast (Val v, Type to);
 
 Val implicit (Val v, Type to, const char *what) {
 	Type from;
@@ -1200,6 +1198,255 @@ char *new_local (const char *name, Type t, Sym **out, int array) {
 	return ir;
 }
 
+/* the IR name for a new file scope item; from inside a function it must not clash with a local */
+char *global_ir (const char *base) {
+	char *n = xstrdup(base);
+	int k = 1;
+
+	while (name_used(n)) n = xsprintf("%s.%d", base, k++);
+	use_global_name(n);
+	return n;
+}
+
+/* store the operand val at element idx of the pointer base, whose type is bt */
+void store_at (const char *base, Type bt, long long idx, const char *val) {
+	if (idx == 0) {
+		emit("Store %s Into %s", val, base);
+	} else {
+		char *t = new_temp(bt);
+
+		emit("Offset %s By %lld -> %s", base, idx, t);
+		emit("Store %s Into %s", val, t);
+	}
+}
+
+/* the array as words; a byte array is converted the first time this is asked */
+const char *arr_words (Arr *a) {
+	if (a->unit == 4) return a->ir;
+	if (!a->words) {
+		a->words = new_temp(pointer_to(mkt(B_WORD)));
+		emit("Convert %s Into Word Pointer Aligned -> %s", a->ir, a->words);
+	}
+	return a->words;
+}
+
+/* zero the words from up to (not including) to */
+void arr_zero (Arr *a, long long from, long long to) {
+	Type wp = pointer_to(mkt(B_WORD));
+	const char *w;
+	long long i;
+
+	if (to <= from) return;
+	w = arr_words(a);
+	if (to - from <= 4) {
+		for (i = from; i < to; i++) store_at(w, wp, i, "0");
+	} else {
+		char *idx = new_temp(mkt(B_WORD)), *p = new_temp(wp);
+		char *top = new_label(), *end = new_label();
+
+		emit("Move %lld -> %s", from, idx);
+		place_label(top);
+		emit("Goto %s If %s >= %lld", end, idx, to);
+		emit("Offset %s By %s -> %s", w, idx, p);
+		emit("Store 0 Into %s", p);
+		emit("Add %s, 1 -> %s", idx, idx);
+		emit("Goto %s", top);
+		place_label(end);
+	}
+}
+
+/* is v a constant that fits a byte (true and false count)? */
+int lit_byte (Val v, unsigned *out) {
+	if (v.kind == V_LIT) { *out = (unsigned)(v.lit & 0xFF); return 1; }
+	if (v.kind == V_REG && is_boolt(v.type)) {
+		if (strcmp(v.op, "True") == 0) { *out = 1; return 1; }
+		if (strcmp(v.op, "False") == 0) { *out = 0; return 1; }
+	}
+	return 0;
+}
+
+static void arr_flush (Arr *a, long long word) {
+	store_at(arr_words(a), pointer_to(mkt(B_WORD)), word, xsprintf("%lu", a->pend));
+}
+
+/* set element i to v; last says no element after this one is written */
+void arr_put (Arr *a, long long i, Val v, int last) {
+	unsigned b;
+	int pos = (int)(i % 4);
+
+	if (a->unit == 4) {
+		store_at(a->ir, a->pt, i, v.op);
+		return;
+	}
+	if (pos == 0) { a->pend = 0; a->bytewise = 0; }
+	if (!a->bytewise && lit_byte(v, &b)) {
+		a->pend |= (unsigned long)b << (24 - 8 * pos);
+	} else {
+		/* the word goes in first, with the constants so far and zeros after them */
+		if (!a->bytewise) { arr_flush(a, i / 4); a->bytewise = 1; }
+		store_at(a->ir, a->pt, i, v.op);
+	}
+	if (!a->bytewise && (pos == 3 || last)) arr_flush(a, i / 4);
+}
+
+/* the items in the brace list whose first token is the current one: its top level commas */
+int count_items (void) {
+	int i, depth = 0, n = 0, any = 0;
+
+	for (i = tp; i < ntoks; i++) {
+		Tok *t = &toks[i];
+
+		if (t->kind == T_EOF) fail("unterminated initializer");
+		if (t->kind == T_PUNCT) {
+			const char *x = t->text;
+
+			if (!strcmp(x, "(") || !strcmp(x, "[") || !strcmp(x, "{")) depth++;
+			else if (!strcmp(x, ")") || !strcmp(x, "]")) depth--;
+			else if (!strcmp(x, "}")) { if (depth == 0) break; depth--; }
+			else if (depth == 0 && !strcmp(x, ",")) { n++; any = 0; continue; }
+		}
+		any = 1;
+	}
+	return n + any;
+}
+
+/* a string as the text of an IR  "text" -> dest  line */
+void put_string_init (Buf *b, const char *s, unsigned long n, const char *dest) {
+	unsigned long i;
+
+	bputs(b, "\t\"");
+	for (i = 0; i <= n; i++) {
+		unsigned char c = (unsigned char)s[i];
+
+		if (c == '\\') bputs(b, "\\\\");
+		else if (c == '"') bputs(b, "\\\"");
+		else if (c == '\n') bputs(b, "\\n");
+		else if (c == '\r') bputs(b, "\\r");
+		else if (c == '\t') bputs(b, "\\t");
+		else if (c == 0) bputs(b, "\\0");
+		else if (c < 32 || c > 126) bprintf(b, "\\x%02X", c);
+		else bputc(b, (char)c);
+	}
+	bprintf(b, "\" -> %s\n", dest);
+}
+
+void parse_array (Type et, const char *name, int file) {
+	int unit = type_bytes(et), sized = 0, kind = 0;	/* kind: 1 braces, 2 string */
+	long long cnt = 0, size = -1, i;
+	Tok *str = NULL;
+	Type pt;
+	Val n;
+	Arr a;
+	char *ir, *sz;
+	Sym *s;
+
+	advance();
+	if (!is_p("]")) {
+		n = implicit(parse_expr(), mkt(B_WORD), "array size");
+		sized = 1;
+	}
+	expect_p("]");
+
+	if (accept_p("=")) {
+		if (is_p("{")) {
+			kind = 1;
+			advance();
+			cnt = count_items();
+		} else if (cur()->kind == T_STR) {
+			if (!(et.ptr == 0 && et.base == B_BYTE))
+				fail("array '%s': only a byte array can be initialized from a string", name);
+			kind = 2;
+			str = cur();
+			cnt = (long long)str->slen + 1;
+			advance();
+		} else {
+			fail("array '%s' needs '{' or a string literal as its initializer", name);
+		}
+	}
+
+	if (sized && n.kind == V_LIT && n.lit < 0) fail("array '%s' has a negative size", name);
+	if (kind) {
+		if (sized) {
+			if (n.kind != V_LIT) fail("array '%s' has an initializer, so its size must be a constant", name);
+			size = n.lit;
+			if (kind == 2 && cnt == size + 1) cnt = size;	/* no room for the NUL: C allows that */
+			if (cnt > size) {
+				if (kind == 2) fail("array '%s' has %lld elements but the string has %lld characters", name, size, (long long)str->slen);
+				fail("array '%s' has %lld elements but %lld initializers", name, size, cnt);
+			}
+		} else {
+			if (cnt == 0) fail("array '%s' has no size and no elements", name);
+			size = cnt;
+		}
+		sz = xsprintf("%lld", size);
+	} else if (!sized) {
+		size = 1;
+		sz = xstrdup("1");
+	} else if (n.kind == V_LIT) {
+		size = n.lit;
+		sz = xstrdup(n.op);
+	} else if (file) {
+		fail("the size of file scope array '%s' must be a constant", name);
+	} else if ((n.sym && n.sym->type.tconst) || !n.isvar) {
+		sz = xstrdup(n.op);
+	} else {
+		sz = new_temp(mkt(B_WORD));
+		emit("Move %s -> %s", n.op, sz);
+	}
+
+	pt = pointer_to(et);
+	pt.tconst = 1;
+	if (file) {
+		if (lookup_here(name)) fail("'%s' is already declared", name);
+		ir = global_ir(name);
+		s = sym_add(name, S_ARR);
+		s->ir = ir;
+		s->type = pt;
+		s->global = 1;
+		bprintf(&gdefs, "Define Constant %s %s\n", irtype(pt), ir);
+	} else {
+		ir = new_local(name, pt, &s, 1);
+		bprintf(&F->defs, "\tDefine %s %s\n", irtype(pt), ir);
+	}
+	s->size = sz;
+
+	/* a file scope "byte a[] = "text"" can simply point at the text */
+	if (file && kind == 2 && cnt == (long long)str->slen + 1) {
+		put_string_init(&F->body, str->str, str->slen, ir);
+		return;
+	}
+
+	emit("Allocate %s %s Aligned Word -> %s", unit == 1 ? "Bytes" : "Words", sz, ir);
+	if (!kind) return;
+
+	memset(&a, 0, sizeof a);
+	a.ir = ir;
+	a.pt = pt;
+	a.unit = unit;
+	if (kind == 1) {
+		for (i = 0; i < cnt; i++) {
+			Val v;
+
+			if (is_p("{")) fail("array '%s': nested initializers are not supported", name);
+			v = implicit(parse_expr(), et, "initializer");
+			arr_put(&a, i, v, i == cnt - 1);
+			if (i < cnt - 1) { if (!accept_p(",")) fail("expected ',' or '}' in the initializer of '%s'", name); }
+			else accept_p(",");
+		}
+		if (!is_p("}")) fail("expected ',' or '}' in the initializer of '%s'", name);
+		advance();
+	} else {
+		for (i = 0; i < cnt; i++) {
+			Val v = lit_int(i < (long long)str->slen ? (unsigned char)str->str[i] : 0);
+
+			v.type = mkt(B_BYTE);
+			arr_put(&a, i, v, i == cnt - 1);
+		}
+	}
+	/* the rest is zero. File scope memory starts out that way; a local's may be left from before */
+	if (!file) arr_zero(&a, unit == 4 ? cnt : (cnt + 3) / 4, unit == 4 ? size : (size + 3) / 4);
+}
+
 void parse_decl (void) {
 	Type base;
 
@@ -1212,27 +1459,7 @@ void parse_decl (void) {
 		name = expect_ident();
 		if (is_voidt(t)) fail("variable '%s' cannot be void", name);
 		if (is_p("[")) {
-			Val n;
-			Type pt;
-			char *ir, *size;
-			Sym *s;
-
-			advance();
-			if (is_p("]")) fail("local array '%s' needs a size", name);
-			n = implicit(parse_expr(), mkt(B_WORD), "array size");
-			expect_p("]");
-			if (is_p("=")) fail("local arrays cannot have initializers");
-			if (n.kind == V_LIT || (n.sym && n.sym->type.tconst) || !n.isvar) size = xstrdup(n.op);
-			else {
-				size = new_temp(mkt(B_WORD));
-				emit("Move %s -> %s", n.op, size);
-			}
-			pt = pointer_to(t);
-			pt.tconst = 1;
-			ir = new_local(name, pt, &s, 1);
-			s->size = size;
-			bprintf(&F->defs, "\tDefine %s %s\n", irtype(pt), ir);
-			emit("Allocate %s %s Aligned Word -> %s", type_bytes(t) == 1 ? "Bytes" : "Words", size, ir);
+			parse_array(t, name, 0);
 		} else {
 			char *ir = unique_ir(name);
 			Sym *s;
@@ -1309,8 +1536,6 @@ void loop_push (char *brk, char *cont) {
 	F->cont[F->nloop++] = cont;
 }
 
-void parse_cond (void (*)(Val));
-
 Val parse_paren_cond (void) {
 	Val c;
 
@@ -1320,7 +1545,44 @@ Val parse_paren_cond (void) {
 	return c;
 }
 
+void parse_global_var (Type base, Type first, char *name);
+
+void parse_global_decl (void) {
+	Type base, first;
+	char *name;
+	Sym **keep = NULL;
+	int nkeep, i, below, added, nsc = nscopes;
+
+	advance();		/* global */
+	parse_base(&base);	/* before the locals are hidden: it may be a typedef made in this function */
+	first = base;
+	parse_stars(&first);
+	name = expect_ident();
+	if (is_p("(")) fail("'global' declares variables, not functions");
+
+	nkeep = nsyms - scopes[0];
+	if (nkeep) {
+		keep = xmalloc((unsigned long)nkeep * sizeof *keep);
+		memcpy(keep, syms + scopes[0], (unsigned long)nkeep * sizeof *keep);
+	}
+	nsyms = below = scopes[0];
+	nscopes = 0;
+	parse_global_var(base, first, name);
+	added = nsyms - below;
+	nscopes = nsc;
+	for (i = 0; i < nkeep; i++) {
+		if (nsyms >= symcap) {
+			symcap = symcap ? symcap * 2 : 64;
+			syms = xrealloc(syms, (unsigned long)symcap * sizeof *syms);
+		}
+		syms[nsyms++] = keep[i];
+	}
+	for (i = 0; i < nscopes; i++) scopes[i] += added;
+	free(keep);
+}
+
 void parse_stmt (void) {
+	if (is_kw("global")) { parse_global_decl(); return; }
 	if (is_p("{")) {
 		advance();
 		scope_push();
@@ -1535,7 +1797,9 @@ void parse_function (Type *rets, int nrets, char *name) {
 
 void parse_global_var (Type base, Type first, char *name) {
 	Type t = first;
+	Fn *saved = F;
 
+	F = &initfn;		/* initializers run once, before main, in the Initialize block */
 	for (;;) {
 		Sym *s;
 
@@ -1543,59 +1807,19 @@ void parse_global_var (Type base, Type first, char *name) {
 		if (is_voidt(t)) fail("variable '%s' cannot be void", name);
 
 		if (is_p("[")) {
-			Type pt;
-			unsigned long n;
-			Tok *lit;
-
-			advance();
-			expect_p("]");
-			if (!(t.ptr == 0 && t.base == B_BYTE && t.bconst))
-				fail("only 'const byte name[] = \"...\";' arrays are supported at file scope");
-			expect_p("=");
-			lit = cur();
-			if (lit->kind != T_STR) fail("expected a string literal");
-			advance();
-			n = lit->slen;
-			pt = pointer_to(t);
-			pt.tconst = 1;
-			s = sym_add(name, S_ARR);
-			s->ir = name;
-			s->type = pt;
-			s->global = 1;
-			s->size = xsprintf("%lu", (unsigned long)n + 1);
-			use_name(s->ir);
-			nglobal_used = nused;
-			bprintf(&gdefs, "Define Constant Byte Pointer %s\n", name);
-			bputs(&initfn.body, "\t\"");
-			{
-				unsigned long i;
-
-				for (i = 0; i <= n; i++) {
-					unsigned char c = (unsigned char)lit->str[i];
-
-					if (c == '\\') bputs(&initfn.body, "\\\\");
-					else if (c == '"') bputs(&initfn.body, "\\\"");
-					else if (c == '\n') bputs(&initfn.body, "\\n");
-					else if (c == '\r') bputs(&initfn.body, "\\r");
-					else if (c == '\t') bputs(&initfn.body, "\\t");
-					else if (c == 0) bputs(&initfn.body, "\\0");
-					else if (c < 32 || c > 126) bprintf(&initfn.body, "\\x%02X", c);
-					else bputc(&initfn.body, (char)c);
-				}
-			}
-			bprintf(&initfn.body, "\" -> %s\n", name);
+			parse_array(t, name, 1);
 		} else if (accept_p("=")) {
 			Sym *f;
+			char *ir = global_ir(name);
 
-			F = &initfn;
 			if (t.tconst)
-				bprintf(&gdefs, "Define Constant %s %s\n", irtype(t), name);
+				bprintf(&gdefs, "Define Constant %s %s\n", irtype(t), ir);
 			else
-				bprintf(&gdefs, "Define %s %s\n", irtype(t), name);
+				bprintf(&gdefs, "Define %s %s\n", irtype(t), ir);
 
 			f = peek_whole_call(1);
 			if (f && same_type(f->rets[0], t)) {
-				char *args, *dest = name;
+				char *args, *dest = ir;
 
 				advance();
 				advance();
@@ -1604,25 +1828,22 @@ void parse_global_var (Type base, Type first, char *name) {
 			} else {
 				Val v = implicit(parse_expr(), t, "initializer");
 
-				emit("Move %s -> %s", v.op, name);
+				emit("Move %s -> %s", v.op, ir);
 			}
-			F = NULL;
 
 			s = sym_add(name, S_VAR);
-			s->ir = name;
+			s->ir = ir;
 			s->type = t;
 			s->global = 1;
-			use_name(s->ir);
-			nglobal_used = nused;
 		} else {
+			char *ir = global_ir(name);
+
 			s = sym_add(name, S_VAR);
-			s->ir = name;
+			s->ir = ir;
 			s->type = t;
 			s->global = 1;
 			s->external = 0;
-			bprintf(&gdefs, "Define %s %s\n", irtype(t), name);
-			use_name(s->ir);
-			nglobal_used = nused;
+			bprintf(&gdefs, "Define %s %s\n", irtype(t), ir);
 		}
 
 		if (!accept_p(",")) break;
@@ -1630,6 +1851,7 @@ void parse_global_var (Type base, Type first, char *name) {
 		parse_stars(&t);
 		name = expect_ident();
 	}
+	F = saved;
 	expect_p(";");
 }
 
@@ -1640,6 +1862,7 @@ void parse_top (void) {
 		char *name;
 
 		if (is_kw("typedef")) { parse_typedef(); continue; }
+		accept_kw("global");		/* redundant out here; it is for use inside functions */
 		parse_base(&base);
 		first = base;
 		parse_stars(&first);

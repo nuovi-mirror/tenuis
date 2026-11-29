@@ -92,6 +92,15 @@ typedef struct {
 	long long lit;
 } Val;
 
+typedef struct {
+	char *ir;		/* the array */
+	Type pt;		/* its pointer type */
+	int unit;		/* bytes in one element: 1 or 4 */
+	char *words;		/* a byte array seen as a Word Pointer, made on first use */
+	unsigned long pend;	/* literal bytes of the current word that are not in memory yet */
+	int bytewise;		/* the current word is in memory; its other bytes go in one at a time */
+} Arr;
+
 const char *puncts3[] = { "<<=", ">>=", NULL };
 const char *puncts2[] = {
 	"<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "++", "--",
@@ -134,5 +143,7 @@ Val parse_expr (void);
 Val parse_unary (void);
 Val parse_binary (int minprec);
 Type parse_type_full (void);
+Val do_cast (Val v, Type to);
+void parse_cond (void (*)(Val));
 
 #endif
