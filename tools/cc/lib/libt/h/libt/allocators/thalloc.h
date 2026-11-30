@@ -1,8 +1,12 @@
 #ifndef __libt_allocators_thalloc_h_
 #define __libt_allocators_thalloc_h_
 
-#ifndef __libt_allocators_thalloc_bsize
+#ifdef thalloc_size
 #define __libt_allocators_thalloc_bsize 4096
+#endif
+
+#ifndef __libt_allocators_thalloc_bsize
+#define __libt_allocator_thalloc_bszie thalloc_size
 #endif
 
 struct __libt_allocators_thalloc_block {
