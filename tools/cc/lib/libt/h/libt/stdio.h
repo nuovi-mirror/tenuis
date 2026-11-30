@@ -11,10 +11,12 @@ bool rioread (const word *data, word words);
 bool iowrite (word stream, const byte *data, word bytes);
 bool ioread (word stream, const byte *data, word bytes);
 
-word print (word strea, const byte *buff);
+word print (word stream, const byte *buff);
+void inputl (byte *buff, word buffsize);
 
 #include <stdio/iowrite.c>
 #include <stdio/ioread.c>
 #include <stdio/print.c>
+#include <stdio/inputl.c>
 
 #endif
