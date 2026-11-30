@@ -3,10 +3,14 @@
 #include <libt/numbers.h>
 #include <libt/stdio.h>
 #include <libt/error.h>
-#include <libt/allocators/tsalloc.h>
 
 #define ibsize 128
 #define smax 128
+
+#define thalloc_size (ibsize + 2)
+/* to set the memory allocation size in words */
+#include <libt/allocators/thalloc.h>
+#include <libt/allocators/tsalloc.h>
 
 #define sbbsize 32
 
@@ -162,7 +166,7 @@ void execute (word opcode, byte *line) {
 			break;
 			
 		default:
-			print(tstdout, "?\n");
+			if (term) print(tstdout, "?\n");
 			break;
 	}
 }
