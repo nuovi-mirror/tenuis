@@ -14,7 +14,7 @@ void int_input (struct vm *vm) {
 		if (tcgetattr(0, &told) == -1) return;
 
 		tnew = told;
-		tnew.c_lflag &= ~ICANON;
+		tnew.c_lflag &= ~(ICANON | ECHO);
 		tnew.c_cc[VMIN] = 1;
 		tnew.c_cc[VTIME] = 0;
 
@@ -24,6 +24,7 @@ void int_input (struct vm *vm) {
 	for (word i = 0; i < len; i++) {
 		for (word j = 0; j < 4; j++) {
 			byte c = (byte)getchar();
+			putchar((char)c);
 			bwrite(vm, base, j, c);
 		}
 	base++;

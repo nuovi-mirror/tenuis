@@ -3,16 +3,14 @@
 #include <libt/numbers.h>
 #include <libt/stdio.h>
 #include <libt/error.h>
-
-#define ibsize 128
-#define thalloc_size 256
-
 #include <libt/allocators/thalloc.h>
 #include <libt/allocators/tsalloc.h>
 
 #define sbbsize 32
+#define ibsize 128
 #define smax 128
 #define memsize 128
+#define funcdsize 256
 
 #define op_nop 0
 #define op_exit 1
@@ -30,76 +28,161 @@
 #define op_noterm 13
 #define op_setvar 14
 #define op_getvar 15
+#define op_fdefine 16
+#define op_fcall 17
+#define op_fend 18
+#define op_aprint 19
 
-bool stopped = false;
+bool stopped, compiling = false;
 bool term = false;
-struct tsalloc_allocator *stack = null;
-word memory[memsize] = {0};
+bool in_function = false;
+bool input_pending = false;
 
-word, byte *parse (byte *line) {
-	byte *fend;
-	byte *cmd = line;
-	byte *aop = cmd;
-	word i = 0;
-	while (true) {
-		fend = strindex(line, ' ');
-		if (fend == null) break;
-		if (aop == cmd) aop = fend + 1;
-		*fend = '\0';
-		line = fend + 1;
+struct tsalloc_allocator *stack, *cstack = null;
+
+word funcname;
+word current_func = 0;
+word current_ip = 0;
+word call_depth = 0;
+
+word memory[memsize] = {0};
+word *functions[];
+
+byte ib[ibsize];
+byte *input_cursor;
+
+byte *next_token (byte **line) {
+	byte *token;
+
+	while (**line == ' ' || **line == '\t') (*line)++;
+	if (**line == '\0') return null;
+	token = *line;
+
+	while (**line != '\0' && **line != ' ' && **line != '\t')
+		(*line)++;
+
+	if (**line != '\0') {
+		**line = '\0';
+		(*line)++;
 	}
 
+	return token;
+}
+
+
+word, byte *parse (byte *cmd) {
 	bool n;
 	word special;
 
+	n, _ = cmpstr(cmd, ":");
+	if (n) return(op_fdefine, cmd);
+
+	n, _ = cmpstr(cmd, ";");
+	if (n) return(op_fend, cmd);
+
+	n, _ = cmpstr(cmd, "j");
+	if (n) return(op_fcall, cmd);
+
 	n, _ = cmpstr(cmd, "v");
-	if (n) return(op_setvar, aop);
+	if (n) return(op_setvar, cmd);
 
 	n, _ = cmpstr(cmd, "g");
-	if (n) return(op_getvar, aop);
+	if (n) return(op_getvar, cmd);
 
 	_, special = cmpstr(cmd, "q");
-	if (special == 5) return(op_exit, aop); /* same length, equal */
+	if (special == 5) return(op_exit, cmd);
 
 	n, _ = cmpstr(cmd, "d");
-	if (n) return(op_drop, aop);
+	if (n) return(op_drop, cmd);
 
 	n, _ = cmpstr(cmd, "c");
-	if (n) return(op_dup, aop);
+	if (n) return(op_dup, cmd);
 
 	n, _ = cmpstr(cmd, "s");
-	if (n) return(op_swap, aop);
+	if (n) return(op_swap, cmd);
 
 	n, _ = cmpstr(cmd, "+");
-	if (n) return(op_add, aop);
+	if (n) return(op_add, cmd);
 
 	n, _ = cmpstr(cmd, "-");
-	if (n) return(op_sub, aop);
+	if (n) return(op_sub, cmd);
 
 	n, _ = cmpstr(cmd, "*");
-	if (n) return(op_mul, aop);
+	if (n) return(op_mul, cmd);
 
 	n, _ = cmpstr(cmd, "/");
-	if (n) return(op_div, aop);
+	if (n) return(op_div, cmd);
 
 	n, _ = cmpstr(cmd, "%");
-	if (n) return(op_mod, aop);
+	if (n) return(op_mod, cmd);
 
 	n, _ = cmpstr(cmd, "i");
-	if (n) return(op_term, aop);
+	if (n) return(op_term, cmd);
 
 	n, _ = cmpstr(cmd, "n");
-	if (n) return(op_noterm, aop);
+	if (n) return(op_noterm, cmd);
 
 	n, _ = cmpstr(cmd, "p");
-	if (n) return(op_print, aop);
+	if (n) return(op_print, cmd);
 
-	return(op_push, aop);
+	n, _ = cmpstr(cmd, "a");
+	if (n) return(op_aprint, cmd);
+
+	return(op_push, cmd);
 }
 
+
+void fdefine (word func) {
+	funcname = func;
+	compiling = true;
+
+	word *fptr = thalloc_alloc(funcdsize);
+	functions[func] = fptr;
+
+	setmem(fptr, op_nop, funcdsize);
+}
+
+
+void frecord (word func, word opcode, byte *line) {
+	word i, n = 0;
+	word *fptr = functions[func];
+
+	while (fptr[i] != op_nop) i++;
+
+	fptr[i] = opcode;
+	i++;
+
+	if (opcode == op_push) {
+		word v;
+		bool s;
+
+		s, v = strtoword(line);
+		if (!s) error(terrcode_generic, terrclass_fatal, "frecord", "Failed to convert number");
+		fptr[i] = v;
+		i++;
+	}
+
+	fptr[i] = op_nop;
+}
+
+
+void ffinish (word func) {
+	word i = 0;
+	word *fptr = functions[func];
+
+	while (fptr[i] != op_nop) i++;
+
+	fptr[i] = op_fend;
+	i++;
+	fptr[i] = op_nop;
+
+	compiling = false;
+}
+
+
 void execute (word opcode, byte *line) {
-	word d0, d1, d2, d3, r;
-	bool b0, b1, b2, b3;
+	word d0, d1, r;
+	bool b0, b1;
 	byte sbb[sbbsize];
 
 	switch (opcode) {
@@ -112,83 +195,76 @@ void execute (word opcode, byte *line) {
 			_, d1 = tsalloc_pop(stack);
 			memory[d1] = d0;
 			break;
-
 		case op_getvar:
 			_, d0 = tsalloc_pop(stack);
 			tsalloc_push(stack, memory[d0]);
-			break;			
-
+			break;
+		case op_fdefine:
+			_, d0 = tsalloc_pop(stack);
+			fdefine(d0);
+			break;
 		case op_push:
 			b0, d0 = strtoword(line);
 			if (!b0) error(terrcode_generic, terrclass_fatal, "execute", "Failed to convert to word");
 			b1 = tsalloc_push(stack, d0);
 			if (!b1) error(terrcode_generic, terrclass_fatal, "execute", "Failed to push value");
 			break;
-
 		case op_drop:
 			_, _ = tsalloc_pop(stack);
 			break;
-
 		case op_dup:
 			tsalloc_dup(stack);
 			break;
-
 		case op_swap:
 			tsalloc_swap(stack);
 			break;
-
 		case op_add:
 			_, d0 = tsalloc_pop(stack);
 			_, d1 = tsalloc_pop(stack);
 			r = d0 + d1;
 			tsalloc_push(stack, r);
 			break;
-
 		case op_sub:
 			_, d0 = tsalloc_pop(stack);
 			_, d1 = tsalloc_pop(stack);
 			r = d1 - d0;
 			tsalloc_push(stack, r);
 			break;
-
 		case op_mul:
 			_, d0 = tsalloc_pop(stack);
 			_, d1 = tsalloc_pop(stack);
 			r = d0 * d1;
 			tsalloc_push(stack, r);
 			break;
-
 		case op_div:
 			_, d0 = tsalloc_pop(stack);
 			_, d1 = tsalloc_pop(stack);
 			r = d1 / d0;
 			tsalloc_push(stack, r);
 			break;
-
-
 		case op_mod:
 			_, d0 = tsalloc_pop(stack);
 			_, d1 = tsalloc_pop(stack);
-			word r = d1 % d0;
+			r = d1 % d0;
 			tsalloc_push(stack, r);
 			break;
-
 		case op_print:
 			_, d0 = tsalloc_pop(stack);
 			wordtostr(sbb, sbbsize, d0);
 			print(tstdout, sbb);
 			print(tstdout, "\n");
 			break;
-
+		case op_aprint:
+			_, d0 = tsalloc_pop(stack);
+			iowrite(tstdout, (const byte *)&d0, 1);
+			break;
 		case op_term:
 			print(tstdout, "Hi!\n");
 			term = true;
 			break;
-
 		case op_noterm:
 			term = false;
 			break;
-			
 		default:
 			if (term) print(tstdout, "?\n");
 			break;
@@ -197,23 +273,99 @@ void execute (word opcode, byte *line) {
 
 void loop (void) {
 	while (!stopped) {
-		byte ib[ibsize];
-		if (term) print(tstdout, "> ");
-		inputl(ib, ibsize);
-		word i;
+		if (in_function) {
+			word *fptr = functions[current_func];
+			word opcode = fptr[current_ip];
+			current_ip++;
+
+			if (opcode == op_fend) {
+				if (call_depth == 0) in_function = false;
+				else {
+					word func, ip;
+					_, ip = tsalloc_pop(cstack);
+					_, func = tsalloc_pop(cstack);
+					current_func = func;
+					current_ip = ip;
+					call_depth--;
+				}
+
+				continue;
+			}
+
+			if (opcode == op_fcall) {
+				word func;
+				_, func = tsalloc_pop(stack);
+
+				if (!tsalloc_push(cstack, current_func)) error(terrcode_generic, terrclass_fatal, "loop", "Call stack overflow");
+				if (!tsalloc_push(cstack, current_ip)) error(terrcode_generic, terrclass_fatal, "loop", "Call stack overflow");
+
+				call_depth++;
+
+				current_func = func;
+				current_ip = 0;
+
+				continue;
+			}
+
+			if (opcode == op_push) {
+				byte sbb[sbbsize];
+
+				wordtostr(sbb, sbbsize, fptr[current_ip]);
+				current_ip++;
+
+				execute(opcode, sbb);
+			} else execute(opcode, null);
+			continue;
+		}
+
+		if (!input_pending) {
+			if (term) print(tstdout, "> ");
+			inputl(ib, ibsize);
+			input_cursor = ib;
+			input_pending = true;
+		}
+
+
+		byte *token = next_token(&input_cursor);
+
+		if (token == null) {
+			input_pending = false;
+			continue;
+		}
+
+		word opcode;
 		byte *line;
-		i, line = parse(ib);
-		execute(i, line);
+		opcode, line = parse(token);
+
+		if (compiling) {
+			if (opcode == op_fend) ffinish(funcname);
+			else frecord(funcname, opcode, line);
+			continue;
+		}
+
+		if (opcode == op_fcall) {
+			word func;
+			_, func = tsalloc_pop(stack);
+			current_func = func;
+			current_ip = 0;
+			call_depth = 0;
+			in_function = true;
+			continue;
+		}
+
+		execute(opcode, line);
 	}
 
 	if (term) print(tstdout, "Bye!\n");
 	vmhalt();
 }
-		
 
 void main (void) {
 	stack = tsalloc_init(smax);
+	cstack = tsalloc_init(smax);
+
 	if (stack == null) error(terrcode_generic, terrclass_fatal, "main", "failed to init");
+	if (cstack == null) error(terrcode_generic, terrclass_fatal, "main", "failed to init");
 
 	if (term) print(tstdout, "Hi!\n");
 	loop();
