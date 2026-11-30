@@ -5,7 +5,7 @@ word wordtostr (byte *buff, word buffsize, word n) {
 
 	do
 	{
-		if (i >= 31)
+		if (i >= buffsize)
 		{
 			buff[i] = '\0';
 			i++;

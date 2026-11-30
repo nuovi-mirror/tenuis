@@ -2,12 +2,9 @@
 #define __libt_allocators_thalloc_h_
 
 #ifndef thalloc_size
-#define __libt_allocators_thalloc_bsize 4096
+#define thalloc_size 4096
 #endif
-
-#ifndef __libt_allocators_thalloc_bsize
-#define __libt_allocator_thalloc_bszie thalloc_size
-#endif
+#define __libt_allocators_thalloc_bsize thalloc_size
 
 struct __libt_allocators_thalloc_block {
 	word size; /* in words */

@@ -3,16 +3,12 @@
 #include <libt/numbers.h>
 #include <libt/stdio.h>
 #include <libt/error.h>
-
-#define ibsize 128
-#define smax 128
-
-#define thalloc_size (ibsize + 2)
-/* to set the memory allocation size in words */
 #include <libt/allocators/thalloc.h>
 #include <libt/allocators/tsalloc.h>
 
+#define ibsize 128
 #define sbbsize 32
+#define smax 128
 
 #define op_nop 0
 #define op_exit 1
