@@ -1,7 +1,7 @@
 #ifndef __libt_allocators_thalloc_h_
 #define __libt_allocators_thalloc_h_
 
-#ifdef thalloc_size
+#ifndef thalloc_size
 #define __libt_allocators_thalloc_bsize 4096
 #endif
 
