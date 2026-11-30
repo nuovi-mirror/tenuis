@@ -33,7 +33,7 @@ struct tballoc_allocator *tballoc_init (word size) {
 	return(allocator);
 }
 
-void tbtballoc_free (struct tballoc_allocator *allocator) {
+void tballoc_free (struct tballoc_allocator *allocator) {
 	if (allocator == null) return;
 	thalloc_free((word*)allocator);
 }
