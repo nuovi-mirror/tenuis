@@ -4,9 +4,13 @@
 word lenofstr (const byte *str);
 bool copystr (const byte *src, byte *dst);
 word appendstr (byte *dst, const byte *src); /* XXX swapped internally; use src then dst */
+byte *strindex (const byte *p, byte c);
+bool, word cmpstr (const byte *a, const byte *b);
 
 #include <string/lenofstr.c>
 #include <string/copystr.c>
 #include <string/appendstr.c>
+#include <string/strindex.c>
+#include <string/cmpstr.c>
 
 #endif
