@@ -1,19 +1,23 @@
 #include <libt/allocators/tsalloc.h>
+#include <libt/error.h>
 #include <libt/stdio.h>
 
 void main (void) {
 	struct tsalloc_allocator *allocator = tsalloc_init(32);
 	/* 32-word stack */
 
-	tsalloc_push(allocator, (word)"ABC");
-	tsalloc_push(allocator, (word)"DEF");
-	tsalloc_push(allocator, (word)"ABC");
-	tsalloc_push(allocator, (word)"DEF");
+	if (!tsalloc_push(allocator, (word)"ABC")) error(terrcode_generic, terrclass_fatal, "main", "failed to push");
+	if (!tsalloc_push(allocator, (word)"DEF")) error(terrcode_generic, terrclass_fatal, "main", "failed to push");
+	if (!tsalloc_push(allocator, (word)"ABC")) error(terrcode_generic, terrclass_fatal, "main", "failed to push");
+	if (!tsalloc_push(allocator, (word)"DEF")) error(terrcode_generic, terrclass_fatal, "main", "failed to push");
 
 	word a, b;
+	bool bo;
 
-	_, a = tsalloc_pop(allocator);
-	_, b = tsalloc_pop(allocator);
+	bo, a = tsalloc_pop(allocator);
+	if (!bo) error(terrcode_generic, terrclass_fatal, "main", "failed to pop");
+	bo, b = tsalloc_pop(allocator);
+	if (!bo) error(terrcode_generic, terrclass_fatal, "main", "failed to pop");
 
 	print(tstdout, (const byte *)a);
 	print(tstdout, (const byte *)b);
@@ -21,8 +25,10 @@ void main (void) {
 
 	tsalloc_swap(allocator);
 
-	_, a = tsalloc_pop(allocator);
-	_, b = tsalloc_pop(allocator);
+	bo, a = tsalloc_pop(allocator);
+	if (!bo) error(terrcode_generic, terrclass_fatal, "main", "failed to pop");
+	bo, b = tsalloc_pop(allocator);
+	if (!bo) error(terrcode_generic, terrclass_fatal, "main", "failed to pop");
 
 	print(tstdout, (const byte *)a);
 	print(tstdout, (const byte *)b);

@@ -5,7 +5,7 @@
 #include <libt/error.h>
 
 #define ibsize 128
-#define thalloc_size ibsize
+#define thalloc_size 256
 
 #include <libt/allocators/thalloc.h>
 #include <libt/allocators/tsalloc.h>
@@ -99,7 +99,8 @@ void execute (word opcode, byte *line) {
 		case op_push:
 			b0, d0 = strtoword(line);
 			if (!b0) error(terrcode_generic, terrclass_fatal, "execute", "Failed to convert to word");
-			tsalloc_push(stack, d0);
+			b1 = tsalloc_push(stack, d0);
+			if (!b1) error(terrcode_generic, terrclass_fatal, "execute", "Failed to push value");
 			break;
 
 		case op_drop:
@@ -190,6 +191,8 @@ void loop (void) {
 
 void main (void) {
 	stack = tsalloc_init(smax);
+	if (stack == null) error(terrcode_generic, terrclass_fatal, "main", "failed to init");
+
 	if (term) print(tstdout, "Hi!\n");
 	loop();
 }

@@ -5,7 +5,7 @@ bool, word wordtostr (byte *buff, word buffsize, word n) {
 
 	do
 	{
-		if (i >= buffsize)
+		if (i >= buffsize - 1)
 		{
 			buff[i] = '\0';
 			i++;
