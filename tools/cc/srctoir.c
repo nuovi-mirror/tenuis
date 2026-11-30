@@ -211,6 +211,38 @@ int match_paren (int i) {
 	return -1;
 }
 
+int match_brace (int i) {
+	int depth = 0;
+
+	for (; i < ntoks; i++) {
+		if (toks[i].kind != T_PUNCT) continue;
+		if (strcmp(toks[i].text, "{") == 0) depth++;
+		else if (strcmp(toks[i].text, "}") == 0 && --depth == 0) return i;
+	}
+	return ntoks;
+}
+
+int addr_taken (const char *name, int lo, int hi) {
+	int i;
+
+	if (hi > ntoks) hi = ntoks;
+	for (i = lo; i + 1 < hi; i++) {
+		Tok *t = &toks[i], *n = &toks[i + 1], *p, *a;
+
+		if (!tok_is_p(t, "&") || n->kind != T_IDENT || strcmp(n->text, name) != 0) continue;
+		if (i > lo) {
+			p = &toks[i - 1];
+			if (p->kind == T_NUM || p->kind == T_STR || tok_is_p(p, "]")) continue;
+			if (p->kind == T_IDENT && !is_reserved(p->text)) continue;
+		}
+		/* &a[i], &s.m and &p->m do not take the address of the variable itself */
+		a = &toks[i + 2 < ntoks ? i + 2 : ntoks - 1];
+		if (tok_is_p(a, "[") || tok_is_p(a, ".") || tok_is_p(a, "->")) continue;
+		return 1;
+	}
+	return 0;
+}
+
 Type mkt (Base b) {
 	Type t;
 
@@ -889,7 +921,7 @@ Val parse_primary (void) {
 		v = reg_val(s->type, s->ir);
 		v.sym = s;
 		if (s->kind == S_ARR) { v.kind = V_ARR; v.aligned = 1; }
-		else if (is_aggt(s->type)) { v.kind = V_MEM; v.aligned = 1; }	/* the variable holds the address of the struct */
+		else if (is_aggt(s->type) || s->boxed) { v.kind = V_MEM; v.aligned = 1; }	/* the variable holds the address of its storage */
 		else v.isvar = 1;
 		return v;
 	}
@@ -985,7 +1017,7 @@ Val parse_unary (void) {
 
 		advance();
 		v = parse_unary();
-		if (v.kind != V_MEM) fail("cannot take the address of this expression (only a[i] and *p)");
+		if (v.kind != V_MEM) fail("cannot take the address of this expression (only variables, a[i], *p and members)");
 		r = reg_val(pointer_to(v.type), v.op);
 		r.aligned = v.aligned;
 		return r;
@@ -2046,6 +2078,47 @@ void parse_agg_var (Type t, char *name, int file) {
 	}
 }
 
+int fn_lo, fn_hi;		/* the tokens of the function being compiled */
+
+void parse_boxed_var (Type t, const char *name, int file) {
+	Type pt = pointer_to(t);
+	char *ir;
+	Sym *s;
+
+	if (file) {
+		ir = global_ir(name);
+		bprintf(&gdefs, "Define Constant %s %s\n", irtype(pt), ir);
+	} else {
+		ir = unique_ir(name);
+		bprintf(&F->defs, "\tDefine %s %s\n", irtype(pt), ir);
+	}
+	emit("Allocate %s 1 Aligned Word -> %s", type_bytes(t) == 1 ? "Bytes" : "Words", ir);
+	if (accept_p("=")) {
+		Val v = implicit(parse_expr(), t, "initializer");
+
+		emit("Store %s Into %s", v.op, ir);
+	} else if (t.tconst) {
+		fail("const variable '%s' needs an initializer", name);
+	}
+	s = sym_add(name, S_VAR);
+	s->ir = ir;
+	s->type = t;
+	s->global = file;
+	s->boxed = 1;
+}
+
+/* the same for a parameter, which arrives in a register: copy it into memory */
+void box_param (Sym *s) {
+	Type pt = pointer_to(s->type);
+	char *bx = unique_ir(xsprintf("%s.box", s->name));
+
+	bprintf(&F->defs, "\tDefine %s %s\n", irtype(pt), bx);
+	emit("Allocate %s 1 Aligned Word -> %s", type_bytes(s->type) == 1 ? "Bytes" : "Words", bx);
+	emit("Store %s Into %s", s->ir, bx);
+	s->ir = bx;
+	s->boxed = 1;
+}
+
 void parse_decl (void) {
 	Type base;
 
@@ -2065,6 +2138,8 @@ void parse_decl (void) {
 			parse_array(t, name, 0);
 		} else if (is_aggt(t)) {
 			parse_agg_var(t, name, 0);
+		} else if (!lookup_here(name) && addr_taken(name, fn_lo, fn_hi)) {
+			parse_boxed_var(t, name, 0);
 		} else {
 			char *ir = unique_ir(name);
 			Sym *s;
@@ -2149,8 +2224,6 @@ Val parse_paren_cond (void) {
 	expect_p(")");
 	return c;
 }
-
-void parse_global_var (Type base, Type first, char *name);
 
 void parse_global_decl (void) {
 	Type base, first;
@@ -2438,6 +2511,9 @@ void parse_function (Type *rets, int nrets, char *name) {
 		Fn fn;
 		Buf head = {0};
 
+		fn_lo = tp;
+		fn_hi = match_brace(tp);
+
 		memset(&fn, 0, sizeof fn);
 		F = &fn;
 		fn.nrets = nrets;
@@ -2455,6 +2531,11 @@ void parse_function (Type *rets, int nrets, char *name) {
 			bprintf(&head, "%s%s %s", i ? ", " : "", irtype(params[i]), ir);
 		}
 		bputs(&head, ")\n");
+		for (i = 0; i < nparams; i++) {
+			Sym *ps = lookup(pnames[i]);
+
+			if (ps && addr_taken(pnames[i], fn_lo, fn_hi)) box_param(ps);
+		}
 
 		advance();		/* the { */
 		while (!is_p("}")) {
@@ -2489,6 +2570,8 @@ void parse_global_var (Type base, Type first, char *name) {
 			parse_array(t, name, 1);
 		} else if (is_aggt(t)) {
 			parse_agg_var(t, name, 1);
+		} else if (addr_taken(name, 0, ntoks)) {
+			parse_boxed_var(t, name, 1);
 		} else if (accept_p("=")) {
 			Sym *f;
 			char *ir = global_ir(name);

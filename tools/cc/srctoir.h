@@ -88,6 +88,7 @@ typedef struct Sym {
 	int kind;
 	Type type;			/* variables: the type. arrays: the decayed pointer type */
 	int global, external;
+	int boxed;			/* a scalar whose address is taken: the IR variable points at its storage */
 	char *size;			/* arrays: element count operand */
 	int nrets, nparams, defined;
 	Type rets[MAXRET], params[MAXPARAM];
@@ -192,5 +193,6 @@ void parse_stmt (void);
 Val do_cast (Val v, Type to);
 void parse_cond (void (*)(Val));
 long long const_binary (int n);
+void parse_global_var (Type base, Type first, char *name);
 
 #endif
