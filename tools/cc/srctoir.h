@@ -31,22 +31,55 @@ typedef enum {
 	B_BYTE, 
 	B_WORD, 
 	B_INT, 
-	B_NULL 
+	B_NULL,
+	B_AGG			/* a struct or a union; Type.agg says which */
 } Base;
+
+struct Agg;
 
 typedef struct {
 	Base base;
 	int ptr;		/* levels of indirection */
 	int bconst;		/* the base object is const */
 	int tconst;		/* the value itself is const */
+	struct Agg *agg;	/* B_AGG: the struct or union (NULL otherwise) */
 } Type;
+
+/* a switch being compiled */
+typedef struct Sw {
+	struct Sw *up;
+	char *dispatch, *end, *deflt;
+	long long *val;
+	char **lab;
+	int n, cap;
+} Sw;
+
+/* one member of a struct or union */
+typedef struct {
+	char name[80];
+	Type type;		/* the element type, for an array member */
+	int offset;		/* in bytes from the start of the aggregate */
+	int count;		/* array member: its element count; 0 for a plain member */
+} Member;
+
+/* a struct or union */
+typedef struct Agg {
+	char tag[80];		/* "" when anonymous */
+	int isunion;
+	int complete;		/* the body has been seen */
+	int nmem, cmem;
+	Member *mem;
+	int size;		/* in bytes */
+} Agg;
 
 
 enum { 
 	S_VAR, 
 	S_ARR, 
 	S_FUNC,
-	S_TYPE			/* a typedef name; the aliased type is in Sym.type */
+	S_TYPE,			/* a typedef name; the aliased type is in Sym.type */
+	S_TAG,			/* "struct x", "union x" or "enum x"; Sym.agg is NULL for an enum */
+	S_CONST			/* an enumeration constant; its value is Sym.cval */
 };
 
 typedef struct Sym {
@@ -58,6 +91,8 @@ typedef struct Sym {
 	char *size;			/* arrays: element count operand */
 	int nrets, nparams, defined;
 	Type rets[MAXRET], params[MAXPARAM];
+	struct Agg *agg;		/* S_TAG */
+	long long cval;			/* S_CONST */
 } Sym;
 
 
@@ -66,7 +101,8 @@ typedef struct {
 	int ntemp, nlabel;
 	int nrets;
 	Type rets[MAXRET];
-	char *brk[64], *cont[64];
+	char *brk[64], *cont[64];	/* cont is NULL for a switch that is not inside a loop */
+	struct Sw *sw;			/* the innermost switch being parsed */
 	int nloop;
 } Fn;
 
@@ -90,6 +126,7 @@ typedef struct {
 	int discard;			/* the "_" destination */
 	Sym *sym;
 	long long lit;
+	long long acount;		/* an array member: its element count (the value is the decayed pointer) */
 } Val;
 
 typedef struct {
@@ -103,13 +140,14 @@ typedef struct {
 
 const char *puncts3[] = { "<<=", ">>=", NULL };
 const char *puncts2[] = {
-	"<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "++", "--",
+	"<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "++", "--", "->",
 	"+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", NULL
 };
 
 const char *reserved[] = {
 	"word", "byte", "bool", "void", "const", "if", "else", "while", "for", "do",
-	"break", "continue", "return", "true", "false", "null", "sizeof", "typedef", NULL
+	"break", "continue", "return", "true", "false", "null", "sizeof", "typedef",
+	"struct", "union", "enum", "switch", "case", "default", NULL
 };
 
 Sym **syms;
@@ -118,6 +156,8 @@ int scopes[128], nscopes;
 
 char **used;
 int nused, usedcap, nglobal_used;
+
+int tagged_type;		/* the type parse_base just read was a struct, union or enum specifier */
 
 Fn *F;
 Fn initfn;
@@ -143,7 +183,14 @@ Val parse_expr (void);
 Val parse_unary (void);
 Val parse_binary (int minprec);
 Type parse_type_full (void);
+void parse_base (Type *t);
+void parse_stars (Type *t);
+Val parse_member (Val base, const char *name, int arrow);
+void agg_copy (Val dst, Val src);
+void loop_push (char *brk, char *cont);
+void parse_stmt (void);
 Val do_cast (Val v, Type to);
 void parse_cond (void (*)(Val));
+long long const_binary (int n);
 
 #endif

@@ -92,7 +92,7 @@ Tok *lex (const char *src, int *count) {
 			for (i = 0; puncts2[i] && !done; i++)
 				if (strncmp(p, puncts2[i], 2) == 0) { memcpy(t.text, p, 2); p += 2; done = 1; }
 			if (!done) {
-				if (!strchr("(){}[];,=<>+-*/%&|^~!", *p)) fail("unexpected character '%c'", *p);
+				if (!strchr("(){}[];,.:=<>+-*/%&|^~!", *p)) fail("unexpected character '%c'", *p);
 				t.text[0] = *p++;
 			}
 			t.kind = T_PUNCT;
@@ -196,6 +196,7 @@ int tok_is_typename (Tok *t) {
 int tok_starts_type (Tok *t) {
 	return t->kind == T_IDENT && (strcmp(t->text, "word") == 0 || strcmp(t->text, "byte") == 0 ||
 		strcmp(t->text, "bool") == 0 || strcmp(t->text, "void") == 0 || strcmp(t->text, "const") == 0 ||
+		strcmp(t->text, "struct") == 0 || strcmp(t->text, "union") == 0 || strcmp(t->text, "enum") == 0 ||
 		tok_is_typename(t));
 }
 
@@ -213,7 +214,7 @@ int match_paren (int i) {
 Type mkt (Base b) {
 	Type t;
 
-	t.base = b; t.ptr = 0; t.bconst = 0; t.tconst = 0;
+	t.base = b; t.ptr = 0; t.bconst = 0; t.tconst = 0; t.agg = NULL;
 	return t;
 }
 
@@ -225,8 +226,9 @@ int is_boolt (Type t) { return t.ptr == 0 && t.base == B_BOOL; }
 int is_voidt (Type t) { return t.ptr == 0 && t.base == B_VOID; }
 int is_nullt (Type t) { return t.ptr == 0 && t.base == B_NULL; }
 int is_ptrt (Type t) { return t.ptr > 0; }
+int is_aggt (Type t) { return t.ptr == 0 && t.base == B_AGG; }
 int is_voidp (Type t) { return t.ptr == 1 && t.base == B_VOID; }
-int same_type (Type a, Type b) { return a.base == b.base && a.ptr == b.ptr; }
+int same_type (Type a, Type b) { return a.base == b.base && a.ptr == b.ptr && a.agg == b.agg; }
 
 int same_qtype (Type a, Type b) { return same_type(a, b) && a.bconst == b.bconst && a.tconst == b.tconst; }
 
@@ -251,12 +253,20 @@ char *irtype (Type t) {
 		case B_BYTE: return "Byte";
 		case B_WORD: case B_INT: return "Word";
 		case B_NULL: return "Word Pointer";
+		case B_AGG: return "Word Pointer";	/* the IR only ever sees the address of a struct */
 	}
 	return "?";
 }
 
+const char *agg_name (Agg *a) {
+	static char buf[128];
+
+	snprintf(buf, sizeof buf, "%s %s", a->isunion ? "union" : "struct", a->tag[0] ? a->tag : "<anonymous>");
+	return buf;
+}
+
 const char *tstr (Type t) {
-	static char buf[8][64];
+	static char buf[8][128];
 	static int k;
 	char *b = buf[k++ & 7];
 	const char *bn = "?";
@@ -269,10 +279,11 @@ const char *tstr (Type t) {
 		case B_WORD: bn = "word"; break;
 		case B_INT: bn = "integer"; break;
 		case B_NULL: bn = "null"; break;
+		case B_AGG: bn = t.agg ? agg_name(t.agg) : "struct"; break;
 	}
-	n += snprintf(b + n, 64 - (unsigned long)n, "%s%s", t.bconst ? "const " : "", bn);
-	if (t.ptr) n += snprintf(b + n, 64 - (unsigned long)n, " ");
-	for (i = 0; i < t.ptr && n < 60; i++) b[n++] = '*';
+	n += snprintf(b + n, 128 - (unsigned long)n, "%s%s", t.bconst ? "const " : "", bn);
+	if (t.ptr) n += snprintf(b + n, 128 - (unsigned long)n, " ");
+	for (i = 0; i < t.ptr && n < 124; i++) b[n++] = '*';
 	b[n] = 0;
 	return b;
 }
@@ -295,8 +306,17 @@ Type pointer_to (Type e) {
 }
 
 int type_bytes (Type t) {
+	if (is_aggt(t)) {
+		if (!t.agg->complete) fail("%s is incomplete (its members have not been declared yet)", agg_name(t.agg));
+		return t.agg->size;
+	}
 	if (t.ptr == 0 && (t.base == B_BYTE || t.base == B_BOOL)) return 1;
 	return 4;
+}
+
+int elem_units (Type p) {
+	if (p.ptr == 1 && p.base == B_AGG) return type_bytes(pointee(p)) / 4;
+	return 1;
 }
 
 void scope_push (void) {
@@ -420,7 +440,11 @@ const char *inv_cmp (const char *op) {
 /* load memory and decay arrays; comparisons stay lazy */
 Val rv (Val v) {
 	if (v.kind == V_MEM) {
-		char *t = new_temp(v.type);
+		char *t;
+
+		if (is_aggt(v.type))
+			fail("a %s cannot be used as a value here (use one of its members, take its address with '&', or assign it to another one)", agg_name(v.type.agg));
+		t = new_temp(v.type);
 
 		emit("Load %s -> %s", v.op, t);
 		return reg_val(v.type, t);
@@ -539,17 +563,27 @@ Val do_cast (Val v, Type to) {
 Val ptr_offset (Val p, Val i, int neg, const char *dest) {
 	char *d;
 	char opnd[96];
+	int units = elem_units(p.type);
 
 	i = to_word(i);
 	if (i.kind == V_LIT) {
-		snprintf(opnd, sizeof opnd, "%lld", neg ? -i.lit : i.lit);
-	} else if (neg) {
-		char *t = new_temp(mkt(B_WORD));
-
-		emit("Negate %s -> %s", i.op, t);
-		snprintf(opnd, sizeof opnd, "%s", t);
+		snprintf(opnd, sizeof opnd, "%lld", (neg ? -i.lit : i.lit) * units);
 	} else {
-		snprintf(opnd, sizeof opnd, "%s", i.op);
+		char *src = i.op;
+
+		if (units != 1) {
+			char *m = new_temp(mkt(B_WORD));
+
+			emit("Multiply %s, %d -> %s", src, units, m);
+			src = m;
+		}
+		if (neg) {
+			char *t = new_temp(mkt(B_WORD));
+
+			emit("Negate %s -> %s", src, t);
+			src = t;
+		}
+		snprintf(opnd, sizeof opnd, "%s", src);
 	}
 	d = dest ? (char *)dest : new_temp(p.type);
 	emit("Offset %s By %s -> %s", p.op, opnd, d);
@@ -644,17 +678,11 @@ void bool_into (Val v, const char *dest) {
 /* jump to label when the condition is true (on_true) or false */
 void branch (Val v, int on_true, const char *label) {
 	v = rv(v);
-	if (v.kind == V_CMP) {
-		emit("Goto %s If %s %s %s", label, v.a, on_true ? v.cmp : inv_cmp(v.cmp), v.b);
-	} else if (is_boolt(v.type)) {
-		emit("Goto %s If %s == %s", label, v.op, on_true ? "True" : "False");
-	} else if (is_intlike(v.type)) {
-		emit("Goto %s If %s %s 0", label, v.op, on_true ? "!=" : "==");
-	} else if (is_ptrt(v.type) || is_nullt(v.type)) {
-		emit("Goto %s If %s %s Null", label, v.op, on_true ? "!=" : "==");
-	} else {
-		fail("cannot use %s as a condition", tstr(v.type));
-	}
+	if (v.kind == V_CMP) emit("Goto %s If %s %s %s", label, v.a, on_true ? v.cmp : inv_cmp(v.cmp), v.b);
+	else if (is_boolt(v.type)) emit("Goto %s If %s == %s", label, v.op, on_true ? "True" : "False");
+	else if (is_intlike(v.type)) emit("Goto %s If %s %s 0", label, v.op, on_true ? "!=" : "==");
+	else if (is_ptrt(v.type) || is_nullt(v.type)) emit("Goto %s If %s %s Null", label, v.op, on_true ? "!=" : "==");
+	else fail("cannot use %s as a condition", tstr(v.type));
 }
 
 /* expressions and such */
@@ -762,22 +790,38 @@ Val parse_sizeof (void) {
 		if (is_voidt(t)) fail("sizeof(void)");
 		v = lit_int(type_bytes(t));
 	} else {
-		char *name = expect_ident();
-		Sym *s = lookup(name);
+		/* an expression: work out its type, but throw away whatever code it would make */
+		Fn scratch, *saved = F;
+		Val e;
+		Sym *s;
 		int unit, k, digits = 1;
 
-		if (!s || s->kind != S_ARR) fail("sizeof needs a type or an array, not '%s'", name);
-		unit = type_bytes(pointee(s->type));
-		for (k = 0; s->size[k]; k++) if (!isdigit((unsigned char)s->size[k])) digits = 0;
-		if (digits) {
-			v = lit_int(atoll(s->size) * unit);
-		} else if (unit == 1) {
-			v = reg_val(mkt(B_WORD), s->size);
-		} else {
-			char *t = new_temp(mkt(B_WORD));
+		memset(&scratch, 0, sizeof scratch);
+		F = &scratch;
+		e = parse_expr();
+		F = saved;
+		if (e.kind == V_ARR) {
+			/* an array variable: its element count may only be known at run time */
+			s = e.sym;
+			unit = type_bytes(pointee(s->type));
+			for (k = 0; s->size[k]; k++) if (!isdigit((unsigned char)s->size[k])) digits = 0;
+			if (digits) {
+				v = lit_int(atoll(s->size) * unit);
+			} else if (unit == 1) {
+				v = reg_val(mkt(B_WORD), s->size);
+			} else {
+				char *t = new_temp(mkt(B_WORD));
 
-			emit("Multiply %s, %d -> %s", s->size, unit, t);
-			v = reg_val(mkt(B_WORD), t);
+				emit("Multiply %s, %d -> %s", s->size, unit, t);
+				v = reg_val(mkt(B_WORD), t);
+			}
+		} else if (e.acount) {
+			v = lit_int(e.acount * type_bytes(pointee(e.type)));
+		} else if (e.kind == V_CMP || e.kind == V_REG || e.kind == V_MEM || e.kind == V_LIT) {
+			if (is_voidt(e.type)) fail("sizeof of an expression with no value");
+			v = lit_int(e.kind == V_LIT ? 4 : type_bytes(e.type));
+		} else {
+			fail("sizeof needs a type or an expression");
 		}
 	}
 	expect_p(")");
@@ -841,9 +885,11 @@ Val parse_primary (void) {
 		}
 		advance();
 		if (s->kind == S_FUNC) fail("function '%s' used as a value", s->name);
+		if (s->kind == S_CONST) return lit_int(s->cval);
 		v = reg_val(s->type, s->ir);
 		v.sym = s;
 		if (s->kind == S_ARR) { v.kind = V_ARR; v.aligned = 1; }
+		else if (is_aggt(s->type)) { v.kind = V_MEM; v.aligned = 1; }	/* the variable holds the address of the struct */
 		else v.isvar = 1;
 		return v;
 	}
@@ -874,13 +920,22 @@ Val parse_index (Val base, Val idx) {
 Val parse_postfix (void) {
 	Val v = parse_primary();
 
-	while (is_p("[")) {
-		Val idx;
+	for (;;) {
+		if (is_p("[")) {
+			Val idx;
 
-		advance();
-		idx = parse_expr();
-		expect_p("]");
-		v = parse_index(v, idx);
+			advance();
+			idx = parse_expr();
+			expect_p("]");
+			v = parse_index(v, idx);
+		} else if (is_p(".") || is_p("->")) {
+			int arrow = is_p("->");
+			char *name;
+
+			advance();
+			name = expect_ident();
+			v = parse_member(v, name, arrow);
+		} else break;
 	}
 	return v;
 }
@@ -984,11 +1039,269 @@ Val parse_expr (void) {
 	return parse_binary(1); 
 }
 
+long long const_primary (void) {
+	Tok *t = cur();
+
+	if (t->kind == T_NUM) {
+		advance();
+		return (long long)t->num;
+	}
+	if (is_p("(")) {
+		long long v;
+
+		advance();
+		v = const_binary(1);
+		expect_p(")");
+		return v;
+	}
+	if (is_kw("sizeof")) {
+		Type ty;
+
+		advance();
+		expect_p("(");
+		if (!tok_starts_type(cur())) fail("a constant sizeof needs a type");
+		ty = parse_type_full();
+		expect_p(")");
+		if (is_voidt(ty)) fail("sizeof(void)");
+		return type_bytes(ty);
+	}
+	if (t->kind == T_IDENT && !is_reserved(t->text)) {
+		Sym *s = lookup(t->text);
+
+		if (s && s->kind == S_CONST) {
+			advance();
+			return s->cval;
+		}
+	}
+	fail("expected a constant expression");
+}
+
+long long const_unary (void) {
+	if (accept_p("-")) return -const_unary();
+	if (accept_p("~")) return ~const_unary();
+	if (accept_p("!")) return !const_unary();
+	return const_primary();
+}
+
+long long const_binary (int minprec) {
+	long long lhs = const_unary();
+
+	for (;;) {
+		const char *op = NULL;
+		int prec = binary_prec(&op);
+		long long rhs;
+
+		if (prec == 0 || prec < minprec) break;
+		advance();
+		rhs = const_binary(prec + 1);
+		if (!strcmp(op, "||")) lhs = lhs || rhs;
+		else if (!strcmp(op, "&&")) lhs = lhs && rhs;
+		else if (!strcmp(op, "|")) lhs |= rhs;
+		else if (!strcmp(op, "^")) lhs ^= rhs;
+		else if (!strcmp(op, "&")) lhs &= rhs;
+		else if (!strcmp(op, "==")) lhs = lhs == rhs;
+		else if (!strcmp(op, "!=")) lhs = lhs != rhs;
+		else if (!strcmp(op, "<")) lhs = lhs < rhs;
+		else if (!strcmp(op, "<=")) lhs = lhs <= rhs;
+		else if (!strcmp(op, ">")) lhs = lhs > rhs;
+		else if (!strcmp(op, ">=")) lhs = lhs >= rhs;
+		else if (!strcmp(op, "<<") || !strcmp(op, ">>")) {
+			if (rhs < 0 || rhs > 31) fail("shift count %lld is out of range in a constant", rhs);
+			lhs = op[0] == '<' ? lhs << rhs : lhs >> rhs;
+		}
+		else if (!strcmp(op, "+")) lhs += rhs;
+		else if (!strcmp(op, "-")) lhs -= rhs;
+		else if (!strcmp(op, "*")) lhs *= rhs;
+		else {
+			if (rhs == 0) fail("division by zero in a constant");
+			lhs = op[0] == '/' ? lhs / rhs : lhs % rhs;
+		}
+	}
+	return lhs;
+}
+
+long long const_expr (void) { return const_binary(1); }
+
+Member *find_member (Agg *a, const char *name) {
+	int i;
+
+	for (i = 0; i < a->nmem; i++) if (strcmp(a->mem[i].name, name) == 0) return &a->mem[i];
+	return NULL;
+}
+
+Agg *agg_new (const char *tag, int isunion) {
+	Agg *a = xmalloc(sizeof *a);
+
+	memset(a, 0, sizeof *a);
+	snprintf(a->tag, sizeof a->tag, "%s", tag);
+	a->isunion = isunion;
+	return a;
+}
+
+void agg_add (Agg *a, const char *name, Type t, int count) {
+	Member *m;
+	int size = type_bytes(t);
+	int align = (!count && t.ptr == 0 && (t.base == B_BYTE || t.base == B_BOOL)) ? 1 : 4;
+	int total, off;
+
+	if (find_member(a, name)) fail("%s already has a member called '%s'", agg_name(a), name);
+	if ((long long)size * (count ? count : 1) > 0x3FFFFFFFLL) fail("member '%s' is too big", name);
+	total = size * (count ? count : 1);
+	off = a->isunion ? 0 : (a->size + align - 1) / align * align;
+	if (a->nmem >= a->cmem) {
+		a->cmem = a->cmem ? a->cmem * 2 : 8;
+		a->mem = xrealloc(a->mem, (unsigned long)a->cmem * sizeof *a->mem);
+	}
+	m = &a->mem[a->nmem++];
+	memset(m, 0, sizeof *m);
+	snprintf(m->name, sizeof m->name, "%s", name);
+	m->type = t;
+	m->offset = off;
+	m->count = count;
+	if (a->isunion) { if (total > a->size) a->size = total; }
+	else a->size = off + total;
+}
+
+void parse_agg_body (Agg *a) {
+	advance();		/* the { */
+	while (!is_p("}")) {
+		Type base;
+
+		if (cur()->kind == T_EOF) fail("unterminated %s", agg_name(a));
+		parse_base(&base);
+		if (is_p(";")) {
+			/* a bare "struct t { ... };" inside a body only declares the tag */
+			if (!tagged_type) fail("a declaration in %s does not name a member", agg_name(a));
+			advance();
+			continue;
+		}
+		do {
+			Type t = base;
+			char *name;
+			int count = 0;
+
+			parse_stars(&t);
+			name = expect_ident();
+			if (is_voidt(t)) fail("member '%s' cannot be void", name);
+			if (accept_p("[")) {
+				long long n = const_expr();
+
+				if (n <= 0 || n > 0x3FFFFFFFLL) fail("member '%s': array size %lld is not valid", name, n);
+				expect_p("]");
+				if (is_p("[")) fail("member '%s': multi-dimensional arrays are not supported", name);
+				count = (int)n;
+			}
+			if (is_aggt(t) && !t.agg->complete)
+				fail("member '%s' has incomplete type %s (a struct cannot contain itself; use a pointer)", name, agg_name(t.agg));
+			agg_add(a, name, t, count);
+		} while (accept_p(","));
+		expect_p(";");
+	}
+	advance();		/* the } */
+	if (a->nmem == 0) fail("%s has no members", agg_name(a));
+	a->size = (a->size + 3) & ~3;
+	a->complete = 1;
+}
+
+/* struct x, struct x { ... }, struct { ... } and the same for union */
+void parse_agg_spec (Type *t) {
+	int isunion = is_kw("union");
+	char tag[80] = "", name[96];
+	Agg *a;
+	Sym *s;
+
+	advance();
+	if (cur()->kind == T_IDENT && !is_reserved(cur()->text)) {
+		snprintf(tag, sizeof tag, "%s", cur()->text);
+		advance();
+	}
+	if (!tag[0]) {
+		if (!is_p("{")) fail("expected a tag or '{' after '%s'", isunion ? "union" : "struct");
+		a = agg_new("", isunion);
+	} else {
+		snprintf(name, sizeof name, "%s %s", isunion ? "union" : "struct", tag);
+		/* "struct x;" and "struct x {" name a tag of this scope; a bare use finds any visible one */
+		s = (is_p("{") || is_p(";")) ? lookup_here(name) : lookup(name);
+		if (s && is_p("{") && s->agg->complete) fail("%s is already defined", name);
+		if (!s) {
+			s = sym_add(name, S_TAG);
+			s->agg = agg_new(tag, isunion);
+		}
+		a = s->agg;
+	}
+	if (is_p("{")) parse_agg_body(a);
+	*t = mkt(B_AGG);
+	t->agg = a;
+	tagged_type = 1;
+}
+
+void parse_enum_body (void) {
+	long long next = 0;
+
+	advance();		/* the { */
+	if (is_p("}")) fail("an enum needs at least one constant");
+	for (;;) {
+		char *name = expect_ident();
+		Sym *s;
+
+		if (lookup_here(name)) fail("'%s' is already declared in this scope", name);
+		if (accept_p("=")) next = const_expr();
+		if (next < -2147483648LL || next > 4294967295LL) fail("enum constant '%s' does not fit in a word", name);
+		s = sym_add(name, S_CONST);
+		s->type = mkt(B_INT);
+		s->cval = next++;
+		if (!accept_p(",") || is_p("}")) break;
+	}
+	expect_p("}");
+}
+
+/* enum x, enum x { ... } and enum { ... }: an enumeration is simply a word */
+void parse_enum_spec (Type *t) {
+	char tag[80] = "", name[96];
+	Sym *s = NULL;
+
+	advance();
+	if (cur()->kind == T_IDENT && !is_reserved(cur()->text)) {
+		snprintf(tag, sizeof tag, "%s", cur()->text);
+		advance();
+	}
+	if (!tag[0] && !is_p("{")) fail("expected a tag or '{' after 'enum'");
+	if (tag[0]) {
+		snprintf(name, sizeof name, "enum %s", tag);
+		s = is_p("{") ? lookup_here(name) : lookup(name);
+		if (is_p("{")) {
+			if (s && s->defined) fail("%s is already defined", name);
+			if (!s) s = sym_add(name, S_TAG);
+		} else if (!s || !s->defined) {
+			fail("%s is used before it is defined", name);
+		}
+	}
+	if (is_p("{")) {
+		parse_enum_body();
+		if (s) s->defined = 1;
+	}
+	*t = mkt(B_WORD);
+	tagged_type = 1;
+}
+
 void parse_base (Type *t) {
 	int cnst = 0, nw = 0;
 	Sym *td;
 
+	tagged_type = 0;
 	if (is_kw("const")) { cnst = 1; advance(); }
+	if (is_kw("struct") || is_kw("union")) {
+		parse_agg_spec(t);
+		t->bconst = cnst;
+		t->tconst = cnst;
+		return;
+	}
+	if (is_kw("enum")) {
+		parse_enum_spec(t);
+		t->bconst = cnst;
+		t->tconst = cnst;
+		return;
+	}
 	if ((td = typename_at(tp, &nw)) != NULL) {
 		*t = td->type;
 		while (nw-- > 0) advance();
@@ -1070,7 +1383,7 @@ void store_lvalue (Val lhs, Val rhs) {
 		if (lhs.type.tconst) fail("assignment to const variable '%s'", lhs.sym ? lhs.sym->name : "?");
 		emit("Move %s -> %s", rhs.op, lhs.op);
 	} else if (lhs.kind == V_MEM) {
-		if (lhs.type.tconst) fail("assignment through a pointer to const");
+		if (lhs.type.tconst) fail("assignment to a const object (or through a pointer to const)");
 		emit("Store %s Into %s", rhs.op, lhs.op);
 	} else if (lhs.kind == V_ARR) {
 		fail("cannot assign to array '%s'", lhs.sym->name);
@@ -1138,6 +1451,10 @@ void parse_simple_stmt (void) {
 			lv[nd++] = parse_lvalue();
 		}
 		expect_p("=");
+		if (nd == 1 && lhs.kind == V_MEM && is_aggt(lhs.type)) {
+			agg_copy(lhs, parse_expr());
+			return;
+		}
 		{
 			Sym *f = peek_whole_call(nd);
 			char *dests[MAXRET], *args;
@@ -1330,6 +1647,219 @@ void put_string_init (Buf *b, const char *s, unsigned long n, const char *dest) 
 	bprintf(b, "\" -> %s\n", dest);
 }
 
+/* zero n words from the Word Pointer base */
+void zero_words (const char *base, long long n) {
+	Type wp = pointer_to(mkt(B_WORD));
+	long long i;
+
+	if (n <= 4) {
+		for (i = 0; i < n; i++) store_at(base, wp, i, "0");
+	} else {
+		char *idx = new_temp(mkt(B_WORD)), *p = new_temp(wp);
+		char *top = new_label(), *end = new_label();
+
+		emit("Move 0 -> %s", idx);
+		place_label(top);
+		emit("Goto %s If %s >= %lld", end, idx, n);
+		emit("Offset %s By %s -> %s", base, idx, p);
+		emit("Store 0 Into %s", p);
+		emit("Add %s, 1 -> %s", idx, idx);
+		emit("Goto %s", top);
+		place_label(end);
+	}
+}
+
+Val member_val (Val ap, Member *m, int ro) {
+	Type mt = m->type, pt;
+	int bytewise;
+	char *op;
+	Val v;
+
+	if (ro) {
+		mt.tconst = 1;
+		if (mt.ptr == 0) mt.bconst = 1;
+	}
+	/* bytes and bools are reached through a Byte Pointer, everything else through a Word Pointer */
+	bytewise = mt.ptr == 0 && (mt.base == B_BYTE || mt.base == B_BOOL);
+	pt = pointer_to(mt);
+	if (bytewise) {
+		char *b = new_temp(pt);
+
+		emit("Convert %s Into Byte Pointer -> %s", ap.op, b);
+		op = b;
+		if (m->offset) {
+			op = new_temp(pt);
+			emit("Offset %s By %d -> %s", b, m->offset, op);
+		}
+	} else if (m->offset) {
+		op = new_temp(pt);
+		emit("Offset %s By %d -> %s", ap.op, m->offset / 4, op);
+	} else {
+		op = ap.op;
+	}
+	memset(&v, 0, sizeof v);
+	if (m->count) {
+		v.kind = V_REG;
+		v.type = pt;
+		v.acount = m->count;
+	} else {
+		v.kind = V_MEM;
+		v.type = mt;
+	}
+	snprintf(v.op, sizeof v.op, "%s", op);
+	v.aligned = bytewise ? m->offset % 4 == 0 : 1;
+	return v;
+}
+
+/* base.name and base->name */
+Val parse_member (Val base, const char *name, int arrow) {
+	Agg *a;
+	Member *m;
+	Val ap;
+	int ro;
+
+	if (arrow) {
+		if (base.kind == V_MEM && is_aggt(base.type))
+			fail("'->' needs a pointer to a struct or union, but this is a %s itself (use '.')", agg_name(base.type.agg));
+		base = rv(base);
+		if (!(base.type.ptr == 1 && base.type.base == B_AGG))
+			fail("'->' needs a pointer to a struct or union, not %s", tstr(base.type));
+		ap = base;
+		ro = base.type.bconst;
+	} else {
+		if (base.kind != V_MEM || !is_aggt(base.type))
+			fail("'.' needs a struct or union, not %s", tstr(base.type));
+		ap = reg_val(pointer_to(base.type), base.op);
+		ro = base.type.tconst;
+	}
+	a = base.type.agg;
+	if (!a->complete) fail("%s is incomplete: its members have not been declared yet", agg_name(a));
+	m = find_member(a, name);
+	if (!m) fail("%s has no member '%s'", agg_name(a), name);
+	return member_val(ap, m, ro);
+}
+
+/* dst = src for two structs or unions of the same type: a copy, word by word */
+void agg_copy (Val dst, Val src) {
+	Type wp = pointer_to(mkt(B_WORD));
+	Agg *a = dst.type.agg;
+	long long words, i;
+
+	if (dst.type.tconst) fail("assignment to a const %s", agg_name(a));
+	if (src.kind != V_MEM || !is_aggt(src.type) || src.type.agg != a)
+		fail("cannot assign %s to %s", src.kind == V_MEM || src.kind == V_REG ? tstr(src.type) : "this", tstr(dst.type));
+	words = a->size / 4;
+	if (strcmp(src.op, dst.op) == 0) return;
+	if (words <= 8) {
+		for (i = 0; i < words; i++) {
+			char *w = new_temp(mkt(B_WORD)), *sp = src.op, *dp = dst.op;
+
+			if (i) {
+				sp = new_temp(wp);
+				emit("Offset %s By %lld -> %s", src.op, i, sp);
+				dp = new_temp(wp);
+				emit("Offset %s By %lld -> %s", dst.op, i, dp);
+			}
+			emit("Load %s -> %s", sp, w);
+			emit("Store %s Into %s", w, dp);
+		}
+	} else {
+		char *idx = new_temp(mkt(B_WORD)), *w = new_temp(mkt(B_WORD));
+		char *sp = new_temp(wp), *dp = new_temp(wp);
+		char *top = new_label(), *end = new_label();
+
+		emit("Move 0 -> %s", idx);
+		place_label(top);
+		emit("Goto %s If %s >= %lld", end, idx, words);
+		emit("Offset %s By %s -> %s", src.op, idx, sp);
+		emit("Load %s -> %s", sp, w);
+		emit("Offset %s By %s -> %s", dst.op, idx, dp);
+		emit("Store %s Into %s", w, dp);
+		emit("Add %s, 1 -> %s", idx, idx);
+		emit("Goto %s", top);
+		place_label(end);
+	}
+}
+
+void init_agg (const char *addr, Type at);
+
+void init_into (Val mv) {
+	mv.type.tconst = 0;
+	if (is_aggt(mv.type)) {
+		if (is_p("{")) {
+			advance();
+			init_agg(mv.op, mv.type);
+		} else {
+			agg_copy(mv, parse_expr());
+		}
+	} else {
+		if (is_p("{")) fail("braces around a single value are not supported");
+		store_lvalue(mv, implicit(parse_expr(), mv.type, "initializer"));
+	}
+}
+
+void init_array_items (Val arr, long long count, const char *what) {
+	long long j = 0;
+
+	if (cur()->kind == T_STR) {
+		Tok *str = cur();
+		unsigned long i;
+
+		if (!(pointee(arr.type).ptr == 0 && pointee(arr.type).base == B_BYTE))
+			fail("'%s': only a byte array can be initialized from a string", what);
+		if ((long long)str->slen > count) fail("'%s' has %lld elements but the string has %lu characters", what, count, str->slen);
+		advance();
+		for (i = 0; i < str->slen; i++) {
+			Val e = parse_index(arr, lit_int((long long)i));
+			Val c = lit_int((unsigned char)str->str[i]);
+
+			c.type = mkt(B_BYTE);
+			e.type.tconst = 0;
+			store_lvalue(e, c);
+		}
+		return;
+	}
+	expect_p("{");
+	while (!is_p("}")) {
+		if (j >= count) fail("too many initializers for '%s' (it has %lld elements)", what, count);
+		init_into(parse_index(arr, lit_int(j++)));
+		if (!accept_p(",")) break;
+	}
+	expect_p("}");
+}
+
+void init_agg (const char *addr, Type at) {
+	Agg *a = at.agg;
+	Val ap = reg_val(pointer_to(at), addr);
+	int i = 0;
+
+	if (!a->complete) fail("%s is incomplete: its members have not been declared yet", agg_name(a));
+	while (!is_p("}")) {
+		Member *m;
+		Val mv;
+
+		if (is_p(".")) {
+			char *name;
+
+			advance();
+			name = expect_ident();
+			m = find_member(a, name);
+			if (!m) fail("%s has no member '%s'", agg_name(a), name);
+			i = (int)(m - a->mem);
+			expect_p("=");
+		} else {
+			if (i >= a->nmem || (a->isunion && i >= 1)) fail("too many initializers for %s", agg_name(a));
+			m = &a->mem[i];
+		}
+		i++;
+		mv = member_val(ap, m, 0);
+		if (m->count) init_array_items(mv, m->count, m->name);
+		else init_into(mv);
+		if (!accept_p(",")) break;
+	}
+	expect_p("}");
+}
+
 void parse_array (Type et, const char *name, int file) {
 	int unit = type_bytes(et), sized = 0, kind = 0;	/* kind: 1 braces, 2 string */
 	long long cnt = 0, size = -1, i;
@@ -1337,7 +1867,7 @@ void parse_array (Type et, const char *name, int file) {
 	Type pt;
 	Val n;
 	Arr a;
-	char *ir, *sz;
+	char *ir, *sz, *asz;
 	Sym *s;
 
 	advance();
@@ -1416,8 +1946,36 @@ void parse_array (Type et, const char *name, int file) {
 		return;
 	}
 
-	emit("Allocate %s %s Aligned Word -> %s", unit == 1 ? "Bytes" : "Words", sz, ir);
+	asz = sz;
+	if (is_aggt(et) && unit > 4) {
+		/* an element is several words long */
+		int k, digits = 1;
+
+		for (k = 0; sz[k]; k++) if (!isdigit((unsigned char)sz[k])) digits = 0;
+		if (digits) {
+			asz = xsprintf("%lld", atoll(sz) * (unit / 4));
+		} else {
+			asz = new_temp(mkt(B_WORD));
+			emit("Multiply %s, %d -> %s", sz, unit / 4, asz);
+		}
+	}
+	emit("Allocate %s %s Aligned Word -> %s", unit == 1 ? "Bytes" : "Words", asz, ir);
 	if (!kind) return;
+
+	if (is_aggt(et)) {
+		/* every element is a { } list of its own (or another struct to copy) */
+		Val av = reg_val(pt, ir);
+
+		if (!file) zero_words(ir, size * (unit / 4));
+		for (i = 0; i < cnt; i++) {
+			init_into(parse_index(av, lit_int(i)));
+			if (i < cnt - 1) { if (!accept_p(",")) fail("expected ',' or '}' in the initializer of '%s'", name); }
+			else accept_p(",");
+		}
+		if (!is_p("}")) fail("expected ',' or '}' in the initializer of '%s'", name);
+		advance();
+		return;
+	}
 
 	memset(&a, 0, sizeof a);
 	a.ir = ir;
@@ -1447,10 +2005,55 @@ void parse_array (Type et, const char *name, int file) {
 	if (!file) arr_zero(&a, unit == 4 ? cnt : (cnt + 3) / 4, unit == 4 ? size : (size + 3) / 4);
 }
 
+void parse_agg_var (Type t, char *name, int file) {
+	Type pt = pointer_to(t);
+	int words;
+	char *ir;
+	Sym *s;
+	Val dv;
+
+	if (lookup_here(name)) fail("'%s' is already declared%s", name, file ? "" : " in this scope");
+	words = type_bytes(t) / 4;		/* fails for an incomplete type */
+	if (file) {
+		ir = global_ir(name);
+		s = sym_add(name, S_VAR);
+		s->ir = ir;
+		s->type = t;
+		s->global = 1;
+		bprintf(&gdefs, "Define Constant %s %s\n", irtype(pt), ir);
+	} else {
+		ir = new_local(name, t, &s, 0);
+		bprintf(&F->defs, "\tDefine %s %s\n", irtype(pt), ir);
+	}
+	emit("Allocate Words %d Aligned Word -> %s", words, ir);
+	memset(&dv, 0, sizeof dv);
+	dv.kind = V_MEM;
+	dv.type = t;
+	dv.type.tconst = 0;
+	dv.aligned = 1;
+	snprintf(dv.op, sizeof dv.op, "%s", ir);
+	if (accept_p("=")) {
+		if (is_p("{")) {
+			advance();
+			/* file scope memory starts out as zeros; a local's may be left from before */
+			if (!file) zero_words(ir, words);
+			init_agg(ir, t);
+		} else {
+			agg_copy(dv, parse_expr());
+		}
+	} else if (t.tconst) {
+		fail("const variable '%s' needs an initializer", name);
+	}
+}
+
 void parse_decl (void) {
 	Type base;
 
 	parse_base(&base);
+	if (tagged_type && is_p(";")) {	/* "struct t { ... };", "enum { ... };": only declares */
+		advance();
+		return;
+	}
 	do {
 		Type t = base;
 		char *name;
@@ -1460,6 +2063,8 @@ void parse_decl (void) {
 		if (is_voidt(t)) fail("variable '%s' cannot be void", name);
 		if (is_p("[")) {
 			parse_array(t, name, 0);
+		} else if (is_aggt(t)) {
+			parse_agg_var(t, name, 0);
 		} else {
 			char *ir = unique_ir(name);
 			Sym *s;
@@ -1581,6 +2186,74 @@ void parse_global_decl (void) {
 	free(keep);
 }
 
+void parse_switch (void) {
+	Sw sw;
+	Val v;
+	char *t;
+	int i;
+
+	advance();
+	expect_p("(");
+	v = implicit(parse_expr(), mkt(B_WORD), "switch expression");
+	expect_p(")");
+	/* the value is read once, and not from a variable the body might change */
+	t = new_temp(mkt(B_WORD));
+	emit("Move %s -> %s", v.op, t);
+
+	memset(&sw, 0, sizeof sw);
+	sw.up = F->sw;
+	sw.dispatch = new_label();
+	sw.end = new_label();
+	F->sw = &sw;
+	emit("Goto %s", sw.dispatch);
+	loop_push(sw.end, F->nloop ? F->cont[F->nloop - 1] : NULL);
+	parse_stmt();
+	F->nloop--;
+	emit("Goto %s", sw.end);
+	place_label(sw.dispatch);
+	for (i = 0; i < sw.n; i++) emit("Goto %s If %s == %lld", sw.lab[i], t, sw.val[i]);
+	if (sw.deflt) emit("Goto %s", sw.deflt);
+	place_label(sw.end);
+	F->sw = sw.up;
+}
+
+/* case constant-expression:   and   default:   (the statement after the colon is parsed next) */
+void parse_case_label (void) {
+	Sw *sw = F->sw;
+	char *l;
+
+	if (is_kw("default")) {
+		advance();
+		if (!sw) fail("'default' outside a switch");
+		if (sw->deflt) fail("a switch can have only one 'default'");
+		expect_p(":");
+		l = new_label();
+		sw->deflt = l;
+		place_label(l);
+	} else {
+		long long v;
+		int i;
+
+		advance();
+		if (!sw) fail("'case' outside a switch");
+		v = const_expr();
+		expect_p(":");
+		if (v < -2147483648LL || v > 4294967295LL) fail("case value %lld does not fit in a word", v);
+		/* -1 and 4294967295 are the same word */
+		for (i = 0; i < sw->n; i++)
+			if ((sw->val[i] & 0xFFFFFFFFLL) == (v & 0xFFFFFFFFLL)) fail("duplicate case value %lld", v);
+		if (sw->n >= sw->cap) {
+			sw->cap = sw->cap ? sw->cap * 2 : 8;
+			sw->val = xrealloc(sw->val, (unsigned long)sw->cap * sizeof *sw->val);
+			sw->lab = xrealloc(sw->lab, (unsigned long)sw->cap * sizeof *sw->lab);
+		}
+		l = new_label();
+		sw->val[sw->n] = v;
+		sw->lab[sw->n++] = l;
+		place_label(l);
+	}
+}
+
 void parse_stmt (void) {
 	if (is_kw("global")) { parse_global_decl(); return; }
 	if (is_p("{")) {
@@ -1682,12 +2355,16 @@ void parse_stmt (void) {
 		scope_pop();
 		return;
 	}
+	if (is_kw("switch")) { parse_switch(); return; }
+	if (is_kw("case") || is_kw("default")) { parse_case_label(); return; }
 	if (is_kw("break") || is_kw("continue")) {
 		int brk = is_kw("break");
 
 		advance();
 		expect_p(";");
-		if (F->nloop == 0) fail("%s outside a loop", brk ? "break" : "continue");
+		if (F->nloop == 0) fail("%s outside a loop%s", brk ? "break" : "continue", brk ? " or switch" : "");
+		/* a switch is left by break, but continue belongs to the loop around it */
+		if (!brk && !F->cont[F->nloop - 1]) fail("continue outside a loop");
 		emit("Goto %s", brk ? F->brk[F->nloop - 1] : F->cont[F->nloop - 1]);
 		return;
 	}
@@ -1729,6 +2406,8 @@ void parse_function (Type *rets, int nrets, char *name) {
 			if (nparams >= MAXPARAM) fail("too many parameters");
 			params[nparams] = parse_type_full();
 			if (is_voidt(params[nparams])) fail("parameter cannot be void");
+			if (is_aggt(params[nparams]))
+				fail("parameter %d of '%s' is a %s; pass a pointer to it instead", nparams + 1, name, agg_name(params[nparams].agg));
 			pnames[nparams] = (cur()->kind == T_IDENT && !is_reserved(cur()->text)) ? expect_ident() : NULL;
 			nparams++;
 		} while (accept_p(","));
@@ -1808,6 +2487,8 @@ void parse_global_var (Type base, Type first, char *name) {
 
 		if (is_p("[")) {
 			parse_array(t, name, 1);
+		} else if (is_aggt(t)) {
+			parse_agg_var(t, name, 1);
 		} else if (accept_p("=")) {
 			Sym *f;
 			char *ir = global_ir(name);
@@ -1864,6 +2545,10 @@ void parse_top (void) {
 		if (is_kw("typedef")) { parse_typedef(); continue; }
 		accept_kw("global");		/* redundant out here; it is for use inside functions */
 		parse_base(&base);
+		if (tagged_type && is_p(";")) {	/* "struct t { ... };", "enum { ... };": only declares */
+			advance();
+			continue;
+		}
 		first = base;
 		parse_stars(&first);
 		rets[0] = first;
@@ -1877,6 +2562,9 @@ void parse_top (void) {
 		if (is_p("(")) {
 			int i;
 
+			for (i = 0; i < nrets; i++)
+				if (is_aggt(rets[i]))
+					fail("'%s' returns a %s; return a pointer to it instead", name, agg_name(rets[i].agg));
 			for (i = 0; i < nrets; i++)
 				if (is_voidt(rets[i])) {
 					if (nrets > 1) fail("void cannot appear in a result list");

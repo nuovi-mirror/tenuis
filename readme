@@ -33,5 +33,4 @@ todo:
 	- write documentaion on the IR and C dialects
 	- improve the IR optimizer
 	- add an assembler optimizer
-	- add structs, enums, and unions to the C subdialect
 	- get ANSI C compat
