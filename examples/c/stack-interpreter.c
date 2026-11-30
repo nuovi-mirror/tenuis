@@ -12,6 +12,7 @@
 
 #define sbbsize 32
 #define smax 128
+#define memsize 128
 
 #define op_nop 0
 #define op_exit 1
@@ -27,10 +28,13 @@
 #define op_mod 11
 #define op_term 12
 #define op_noterm 13
+#define op_setvar 14
+#define op_getvar 15
 
 bool stopped = false;
 bool term = false;
 struct tsalloc_allocator *stack = null;
+word memory[memsize] = {0};
 
 word, byte *parse (byte *line) {
 	byte *fend;
@@ -46,9 +50,16 @@ word, byte *parse (byte *line) {
 	}
 
 	bool n;
+	word special;
 
-	n, _ = cmpstr(cmd, "q");
-	if (n) return(op_exit, aop);
+	n, _ = cmpstr(cmd, "v");
+	if (n) return(op_setvar, aop);
+
+	n, _ = cmpstr(cmd, "g");
+	if (n) return(op_getvar, aop);
+
+	_, special = cmpstr(cmd, "q");
+	if (special == 5) return(op_exit, aop); /* same length, equal */
 
 	n, _ = cmpstr(cmd, "d");
 	if (n) return(op_drop, aop);
@@ -96,6 +107,17 @@ void execute (word opcode, byte *line) {
 		case op_exit:
 			stopped = true;
 			break;
+		case op_setvar:
+			_, d0 = tsalloc_pop(stack);
+			_, d1 = tsalloc_pop(stack);
+			memory[d1] = d0;
+			break;
+
+		case op_getvar:
+			_, d0 = tsalloc_pop(stack);
+			tsalloc_push(stack, memory[d0]);
+			break;			
+
 		case op_push:
 			b0, d0 = strtoword(line);
 			if (!b0) error(terrcode_generic, terrclass_fatal, "execute", "Failed to convert to word");
