@@ -24,7 +24,7 @@ void int_inputb (struct vm *vm) {
 
 	while (n < len) {
 		int c = getchar();
-		bwrite(vm, base + n / 4, n % 4, (byte)c);
+		bwrite(vm, (base + n) / 4, (base + n) & 3u, (byte)c);
 		n++;
 	}
 
