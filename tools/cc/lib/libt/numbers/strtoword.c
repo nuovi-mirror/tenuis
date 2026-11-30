@@ -1,4 +1,4 @@
-word strtoword (const byte *ptr) {
+bool, word strtoword (const byte *ptr) {
 	bool neg = false;
 	byte c = 0;
 	word res = 0;
@@ -12,7 +12,7 @@ word strtoword (const byte *ptr) {
 
 	while (ptr[c] != '\0')
 	{
-		if (ptr[c] < 48 || ptr[c] > 57) return 0;
+		if (ptr[c] < 48 || ptr[c] > 57) return(false, 0);
 		word temp = ptr[c] - '0';
 		res = res * 10 + temp;
 		c++;
@@ -20,5 +20,5 @@ word strtoword (const byte *ptr) {
 
 	if (neg == true) res = -(res);
 
-	return res;
+	return(true, res);
 }

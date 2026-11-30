@@ -3,10 +3,13 @@
 #include <libt/numbers.h>
 #include <libt/stdio.h>
 #include <libt/error.h>
+
+#define ibsize 128
+#define thalloc_size ibsize
+
 #include <libt/allocators/thalloc.h>
 #include <libt/allocators/tsalloc.h>
 
-#define ibsize 128
 #define sbbsize 32
 #define smax 128
 
@@ -85,6 +88,7 @@ word, byte *parse (byte *line) {
 
 void execute (word opcode, byte *line) {
 	word d0, d1, d2, d3, r;
+	bool b0, b1, b2, b3;
 	byte sbb[sbbsize];
 
 	switch (opcode) {
@@ -93,8 +97,9 @@ void execute (word opcode, byte *line) {
 			stopped = true;
 			break;
 		case op_push:
-			word data = strtoword(line);
-			tsalloc_push(stack, data);
+			b0, d0 = strtoword(line);
+			if (!b0) error(terrcode_generic, terrclass_fatal, "execute", "Failed to convert to word");
+			tsalloc_push(stack, d0);
 			break;
 
 		case op_drop:

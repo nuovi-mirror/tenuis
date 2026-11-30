@@ -1,7 +1,7 @@
-word wordtostr (byte *buff, word buffsize, word n) {
+bool, word wordtostr (byte *buff, word buffsize, word n) {
 	word i = 0;
 	bool neg = (n < 0);
-	if (buffsize == 0) return 0;
+	if (buffsize == 0) return(false, 0);
 
 	do
 	{
@@ -9,7 +9,7 @@ word wordtostr (byte *buff, word buffsize, word n) {
 		{
 			buff[i] = '\0';
 			i++;
-			return i;
+			return(true, i);
 		}
 
 		word d = n % 10;
@@ -33,5 +33,5 @@ word wordtostr (byte *buff, word buffsize, word n) {
 		buff[i - j - 1] = tmp;
 	}
 
-	return i;
+	return(true, i);
 }
