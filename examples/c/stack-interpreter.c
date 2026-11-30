@@ -32,6 +32,9 @@
 #define op_fcall 17
 #define op_fend 18
 #define op_aprint 19
+#define op_fcallz 20
+#define op_gt 21
+#define op_et 22
 
 bool stopped, compiling = false;
 bool term = false;
@@ -83,6 +86,9 @@ word, byte *parse (byte *cmd) {
 	n, _ = cmpstr(cmd, "j");
 	if (n) return(op_fcall, cmd);
 
+	n, _ = cmpstr(cmd, "z");
+	if (n) return(op_fcallz, cmd);
+
 	n, _ = cmpstr(cmd, "v");
 	if (n) return(op_setvar, cmd);
 
@@ -100,6 +106,12 @@ word, byte *parse (byte *cmd) {
 
 	n, _ = cmpstr(cmd, "s");
 	if (n) return(op_swap, cmd);
+
+	n, _ = cmpstr(cmd, ">");
+	if (n) return(op_gt, cmd);
+
+	n, _ = cmpstr(cmd, "=");
+	if (n) return(op_et, cmd);
 
 	n, _ = cmpstr(cmd, "+");
 	if (n) return(op_add, cmd);
@@ -218,6 +230,18 @@ void execute (word opcode, byte *line) {
 		case op_swap:
 			tsalloc_swap(stack);
 			break;
+		case op_gt:
+			_, d0 = tsalloc_pop(stack);
+			_, d1 = tsalloc_pop(stack);
+			if (d1 > d0) tsalloc_push(stack, 0);
+			else tsalloc_push(stack, 1);
+			break;
+		case op_et:
+			_, d0 = tsalloc_pop(stack);
+			_, d1 = tsalloc_pop(stack);
+			if (d0 == d1) tsalloc_push(stack, 0);
+			else tsalloc_push(stack, 1);
+			break;
 		case op_add:
 			_, d0 = tsalloc_pop(stack);
 			_, d1 = tsalloc_pop(stack);
@@ -298,13 +322,27 @@ void loop (void) {
 
 				if (!tsalloc_push(cstack, current_func)) error(terrcode_generic, terrclass_fatal, "loop", "Call stack overflow");
 				if (!tsalloc_push(cstack, current_ip)) error(terrcode_generic, terrclass_fatal, "loop", "Call stack overflow");
-
 				call_depth++;
-
 				current_func = func;
 				current_ip = 0;
 
 				continue;
+			}
+
+			if (opcode == op_fcallz) {
+				word func, cond;
+				_, cond = tsalloc_pop(stack);
+				_, func = tsalloc_pop(stack);
+
+				if (cond == 0) {
+					if (!tsalloc_push(cstack, current_func)) error(terrcode_generic, terrclass_fatal, "loop", "Call stack overflow");
+					if (!tsalloc_push(cstack, current_ip)) error(terrcode_generic, terrclass_fatal, "loop", "Call stack overflow");
+					call_depth++;
+					current_func = func;
+					current_ip = 0;
+
+					continue;
+				}
 			}
 
 			if (opcode == op_push) {
@@ -352,6 +390,21 @@ void loop (void) {
 			in_function = true;
 			continue;
 		}
+
+		if (opcode == op_fcallz) {
+			word func, cond;
+			_, cond = tsalloc_pop(stack);
+			_, func = tsalloc_pop(stack);
+			if (cond == 0) {
+				current_func = func;
+				current_ip = 0;
+				call_depth = 0;
+				in_function = true;
+			}
+			continue;
+		}
+
+
 
 		execute(opcode, line);
 	}

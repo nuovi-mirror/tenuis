@@ -1,5 +1,5 @@
 bool copystr (const byte *src, byte *dst) {
-	word i;
+	word i = 0;
 
 	while (src[i] != '\0') {
 		dst[i] = src[i];
