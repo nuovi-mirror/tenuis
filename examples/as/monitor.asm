@@ -7,8 +7,13 @@ entry start
 ; heap layout (words): 1024..1151 cells (v/g), 1536..2047 call stack, 3000 input scratch byte,
 ;   2048..  typed-line buffer (byte address 8192), 4096..6143 function bodies (N at byte address 16384 + N*128). Word 12000 is where the VM's
 ;   inputb padding write lands (4 * scratch byte address), so keep it unused.
+; registers r50 - r61 defined for the fault handlers
 
-start:
+start:				; program entry point
+idt_init:			; set up the idt table
+	loadlh fault_div, idt_div
+	loadlr idt, r62		; the fault pointer
+entry:				; normal entry point
 	loadlr 8192, r27	; typed-line buffer start (byte address)
 	loadlr 10, r8
 	loadlr 0, r14
@@ -241,9 +246,35 @@ print:
 quit:
 	halt
 
+				; IDT / fault table
+fault_div:			; divide by zero
+	popr r60
+	popr r61
+	fjmpnerll r60, 2, quit	; something very bad happened
+				; (the fault type given is not the
+				; fault the happened, so something got
+				; corrupted in the virtual machine)
+	printl "Divi"
+	printl "de B"
+	printl "y Ze"
+	printl "ro; "
+	printl "Push"
+	printl "ing "
+	printl "zero"
+	printl "\n\0\0\0"
+	loadlr 0, r3		; div uses r3, so we skip the
+				; faulting instruction and swap out
+				; it's register, causing it to push 0
+	iret			; return from fault
+
 .data
-prompt: .word "> \0\0"
-nl:	.word "\n\0\0\0"
-erase:	.word 136316928		; backspace, space, backspace
-nbuf:	.word 0
-nbuf1:	.word x3 0
+prompt: 	.word "> \0\0"
+nl:		.word "\n\0\0\0"
+erase:		.word 136316928	; backspace, space, backspace
+nbuf:		.word 0
+nbuf1:		.word x3 0
+
+idt:		.word 0		; 0   : invalid opcode
+idt_heap:	.word 0		; 1   : heap overflow
+idt_div:	.word 0		; 2   : divive by zero
+idt_spare:	.word x5 0	; 3-7 : unused here
