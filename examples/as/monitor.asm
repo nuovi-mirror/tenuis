@@ -90,27 +90,28 @@ nondigit:
 	loadlr 0, r11
 
 dispatch:
-	fjmperll r6, 43, add
-	fjmperll r6, 45, sub
-	fjmperll r6, 42, mul
-	fjmperll r6, 47, div
-	fjmperll r6, 37, mod
-	fjmperll r6, 112, print
-	fjmperll r6, 99, dup
-	fjmperll r6, 115, swap
-	fjmperll r6, 100, drop
-	fjmperll r6, 62, gt
-	fjmperll r6, 61, eq
-	fjmperll r6, 58, define
-	fjmperll r6, 106, call
-	fjmperll r6, 122, callz
-	fjmperll r6, 118, setv
-	fjmperll r6, 103, getv
-	fjmperll r6, 119, poke
-	fjmperll r6, 114, peek
-	fjmperll r6, 108, vgoto
-	fjmperll r6, 0, ret
-	fjmperll r6, 113, quit
+	fjmperll r6, 43, add		; +
+	fjmperll r6, 45, sub		; -
+	fjmperll r6, 42, mul		; *
+	fjmperll r6, 47, div		; /
+	fjmperll r6, 37, mod		; %
+	fjmperll r6, 112, print		; p
+	fjmperll r6, 99, dup		; c
+	fjmperll r6, 115, swap		; s
+	fjmperll r6, 100, drop		; d
+	fjmperll r6, 62, gt		; >
+	fjmperll r6, 61, eq		; =
+	fjmperll r6, 58, define		; :
+	fjmperll r6, 106, call		; j
+	fjmperll r6, 122, callz		; z
+	fjmperll r6, 118, setv		; v
+	fjmperll r6, 103, getv		; g
+	fjmperll r6, 119, poke		; w
+	fjmperll r6, 114, peek		; r
+	fjmperll r6, 108, vgoto		; l
+	fjmperll r6, 35, ppc		; #
+	fjmperll r6, 0, ret		; NUL
+	fjmperll r6, 113, quit		; q
 	jmpl next
 
 digit:
@@ -163,6 +164,10 @@ swap:
 drop:
 	popr r2
 	jmpl next
+ppc:
+	loadpcr r2
+	pushr r2
+	jmpl next
 gt:
 	popr r2
 	popr r3
@@ -210,8 +215,8 @@ define:				; N :  -> start recording into function N
 	loadlr 1, r24
 	jmpl next
 vgoto:
-	popr r1
-	jmpr r1
+	popr r2
+	jmpr r2
 	jmpl next		; just incase we somehow end up back here
 callz:				; func cond z -> call func if cond == 0
 	popr r4
