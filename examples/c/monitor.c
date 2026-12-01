@@ -114,13 +114,15 @@ void listwords (void) {
 	print(tstdout, ": : Pop a value and define a function under the numerical name popped\n");
 	print(tstdout, "; : End a function definition, mapping all words entered to the function related\n");
 	print(tstdout, "j : Pop a value and call the function of the numerical name\n");
+	print(tstdout, "z : Pop two values and call the function of the numeric name of the second pop if the first equalz zero");
 	print(tstdout, "v : Pop two values and store the first into the numerical heap address of the second\n");
 	print(tstdout, "g : Pop a value and push the data in the numerical heap address popped\n");
 	print(tstdout, "c : Duplicate the top value\n");
 	print(tstdout, "s : Swap the top two values\n");
+	print(tstdout, "d : Drop the top value\n");
 	print(tstdout, "r : Pop a value and push the data in the VM word address\n");
-	print(tstdout, "w : Pop two values and write the data at the second pop into the VM word address of the first\n");
-	print(tstdout, "l : Pop a value and jump to the VM word address specified. This WILL leave the monitor.\n");
+	print(tstdout, "w : Pop two values and write the data at the second pop into the address of the first\n");
+	print(tstdout, "l : Pop a value and jump to the VM word address specified. This WILL leave the monitor\n");
 	print(tstdout, "# : Push the current VM PC onto the stack\n");
 	print(tstdout, "} : Pop from the stack and push onto the VM stack. May break the monitor\n");
 	print(tstdout, "{ : Pop from the VM stack and push onto the stack. May break the monitor\n");

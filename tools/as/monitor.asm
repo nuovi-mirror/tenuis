@@ -1,0 +1,230 @@
+heap 16384
+entry start
+
+; clone of examples/c/monitor.c but in asm so 1000x better
+; r8=10 r14=0 r10=number r11=pending r20=replay byte ptr (0=stdin)
+; r22=call stack ptr (word addr 1536..)  r23=record byte ptr  r24=recording flag
+; heap layout (words): 1024..1151 cells (v/g), 1536..2047 call stack, 3000 input scratch byte,
+;   2048..  typed-line buffer (byte address 8192), 4096..6143 function bodies (N at byte address 16384 + N*128). Word 12000 is where the VM's
+;   inputb padding write lands (4 * scratch byte address), so keep it unused.
+
+start:
+	loadlr 8192, r27	; typed-line buffer start (byte address)
+	loadlr 10, r8
+	loadlr 0, r14
+	loadlr 0, r10
+	loadlr 0, r11
+	loadlr 0, r20
+	loadlr 1536, r22
+	loadlr 0, r24
+
+next:
+	loadlr 0, r6
+	fjmpzrl r20, readline
+	bloadfhirr r20, r6	; replaying a line or a function body
+	incr r20
+	jmpl got_char
+
+readline:			; collect a line of input
+	printh prompt
+	loadlr 8192, r25
+rl_char:
+	loadlr 12000, r0	; byte address of scratch word 3000
+	loadlr 1, r1
+	intl 4			; read one byte (echoed)
+	loadlr 0, r6
+	bloadfhirr r0, r6
+	fjmperll r6, 10, rl_done
+	fjmperll r6, 13, rl_done
+	fjmperll r6, 127, rl_bs
+	fjmperll r6, 8, rl_bs
+	bloadrfhir r6, r25
+	incr r25
+	jmpl rl_char
+rl_bs:				; backspace handling
+	fjmperrl r25, r27, rl_char
+	decr r25
+	printh erase
+	jmpl rl_char
+rl_done:			; Enter handling
+	loadlr 0, r6
+	bloadrfhir r6, r25
+	loadrfhir r20, r22	; save r20 (0 = terminal) on the call stack
+	incr r22
+	loadlr 8192, r20
+	jmpl next
+
+got_char:
+	fjmpzrl r24, normal
+	fjmperll r6, 59, endrec	; ';' ends a definition
+	fjmperll r6, 0, recnl	; end of a typed line while recording
+	bloadrfhir r6, r23	; record the char
+	incr r23
+	jmpl next
+recnl:
+	loadlr 32, r6
+	bloadrfhir r6, r23	; line break becomes a space in the body
+	incr r23
+	jmpl ret
+endrec:
+	loadlr 0, r6
+	bloadrfhir r6, r23	; NUL terminator
+	loadlr 0, r24
+	jmpl next
+
+normal:
+	addlrr 4294967248, r6, r7
+	cmprrr r14, r7, r9
+	jmpgrl r9, nondigit	; negative (signed compare) -> not a digit
+	cmprrr r8, r7, r9
+	jmpgrl r9, digit	; 10 > r7 -> digit
+nondigit:
+	fjmpzrl r11, dispatch
+	pushr r10
+	loadlr 0, r10
+	loadlr 0, r11
+
+dispatch:
+	fjmperll r6, 43, add
+	fjmperll r6, 45, sub
+	fjmperll r6, 42, mul
+	fjmperll r6, 112, print
+	fjmperll r6, 99, dup
+	fjmperll r6, 115, swap
+	fjmperll r6, 100, drop
+	fjmperll r6, 62, gt
+	fjmperll r6, 61, eq
+	fjmperll r6, 58, define
+	fjmperll r6, 106, call
+	fjmperll r6, 122, callz
+	fjmperll r6, 118, setv
+	fjmperll r6, 103, getv
+	fjmperll r6, 119, poke
+	fjmperll r6, 114, peek
+	fjmperll r6, 0, ret
+	fjmperll r6, 113, quit
+	jmpl next
+
+digit:
+	mullrr 10, r10, r10
+	addrrr r10, r7, r10
+	loadlr 1, r11
+	jmpl next
+
+add:
+	popr r2
+	popr r3
+	addrrr r3, r2, r3
+	pushr r3
+	jmpl next
+sub:
+	popr r2
+	popr r3
+	subrrr r3, r2, r3
+	pushr r3
+	jmpl next
+mul:
+	popr r2
+	popr r3
+	mulrrr r3, r2, r3
+	pushr r3
+	jmpl next
+dup:
+	popr r2
+	pushr r2
+	pushr r2
+	jmpl next
+swap:
+	popr r2
+	popr r3
+	pushr r2
+	pushr r3
+	jmpl next
+drop:
+	popr r2
+	jmpl next
+gt:
+	popr r2
+	popr r3
+	cmprrr r3, r2, r4
+	jmpgrl r4, push0
+	pushl 1
+	jmpl next
+eq:
+	popr r2
+	popr r3
+	cmprrr r3, r2, r4
+	jmperl r4, push0
+	pushl 1
+	jmpl next
+push0:
+	pushl 0
+	jmpl next
+
+setv:				; addr value v -> cell[addr] = value
+	popr r2
+	popr r3
+	addlrr 1024, r3, r3
+	jmpl wr
+getv:				; addr g -> push cell[addr]
+	popr r3
+	addlrr 1024, r3, r3
+	jmpl rd
+poke:				; data addr w -> VM word [addr] = data
+	popr r3
+	popr r2
+wr:
+	loadrfhir r2, r3
+	jmpl next
+peek:				; addr r -> push VM word [addr]
+	popr r3
+rd:
+	loadfhirr r3, r2
+	pushr r2
+	jmpl next
+
+define:				; N :  -> start recording into function N
+	popr r2
+	mullrr 128, r2, r23
+	addlrr 16384, r23, r23
+	loadlr 1, r24
+	jmpl next
+callz:				; func cond z -> call func if cond == 0
+	popr r4
+	popr r2
+	fjmpnerll r4, 0, next
+	jmpl docall
+call:				; N j
+	popr r2
+docall:
+	loadrfhir r20, r22	; save return pointer on the call stack
+	incr r22
+	mullrr 128, r2, r20
+	addlrr 16384, r20, r20
+	jmpl next
+ret:
+	decr r22
+	loadfhirr r22, r20
+	jmpl next
+
+print:
+	loadlh 0, nbuf
+	loadlh 0, nbuf1
+	popr r0
+	loadlr nbuf, r1
+	loadlr 4, r2
+	intl 2
+	loadrr r0, r1
+	loadlr nbuf, r0
+	intl 0
+	printh nl
+	jmpl next
+quit:
+	halt
+
+.data
+prompt: .word "> \0\0"
+nl:	.word "\n\0\0\0"
+erase:	.word 136316928		; backspace, space, backspace
+nbuf:	.word 0
+nbuf1:	.word x3 0
