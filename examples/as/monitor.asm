@@ -7,7 +7,7 @@ entry start
 ; heap layout (words): 1024..1151 cells (v/g), 1536..2047 call stack, 3000 input scratch byte,
 ;   2048..  typed-line buffer (byte address 8192), 4096..6143 function bodies (N at byte address 16384 + N*128). Word 12000 is where the VM's
 ;   inputb padding write lands (4 * scratch byte address), so keep it unused.
-; registers r50 - r61 defined for the fault handlers
+; standards for fault handlers are followed
 
 start:				; program entry point
 idt_init:			; set up the idt table
@@ -253,9 +253,9 @@ quit:
 
 				; IDT / fault table
 fault_div:			; divide by zero
-	popr r60
-	popr r61
-	fjmpnerll r60, 2, quit	; something very bad happened
+	popr r54
+	popr r55
+	fjmpnerll r54, 2, quit	; something very bad happened
 				; (the fault type given is not the
 				; fault the happened, so something got
 				; corrupted in the virtual machine)
@@ -270,6 +270,8 @@ fault_div:			; divide by zero
 	loadlr 0, r3		; div uses r3, so we skip the
 				; faulting instruction and swap out
 				; it's register, causing it to push 0
+	addlrr 4, r55, r55	; divrrr/modrrr is 4 words; skip the opcode
+	pushr r55		; the return address
 	iret			; return from fault
 
 .data

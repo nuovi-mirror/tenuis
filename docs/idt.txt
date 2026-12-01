@@ -29,4 +29,17 @@ fault handler, the virtual machine will halt.
 The handling code will be given the start of the faulting instruction,
 followed by the fault code, pushed onto the stack, in that order.
 
-To return from a fault handler, use the iret opcode with no arguments.
+Registers r54 to r59 are reserved for usage within a fault handler. A
+fault handler should not use anything outside of those and normal code
+should not use those registers. Fault handlers may also use the machine
+stack. Interrupts are allowed, but should be used very cautiously as to
+abide by this standard. This standard is allowed to be broken in the case
+where the program is closed-loop and can guarantee the standard defined
+by them is to be followed exactly. All code called or used inside of a
+fault handler must follow these rules.
+
+To return from a fault handler, push the return address onto the stack and
+use the iret opcode with no arguments. The top value on the stack must be
+a valid instruction, or else another fault will be raised immediatly after.
+This will not cause a double fault, but will instead cause an invalid opcode
+fault immediatly after the fault handler finishes.
