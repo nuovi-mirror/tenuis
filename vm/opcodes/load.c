@@ -1,6 +1,14 @@
 #include "vm.h"
 #include "../locks.c"
 
+/* pc -> register */
+static inline void opcode_loadpcr (struct vm *vm) {
+	rlockmem(vm);
+	word reg = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	vm->registers[reg] = vm->pc;
+}
+
 /* inline -> register */
 static inline void opcode_loadlr (struct vm *vm) {
 	rlockmem(vm);

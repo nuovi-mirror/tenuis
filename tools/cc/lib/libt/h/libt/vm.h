@@ -4,5 +4,8 @@
 bool readword (word addr, word *buff);
 bool writeword (word addr, word data);
 bool fgoto (word addr);
+bool readpc (word *buff);
+bool vmpush (word data);
+bool vmpop (word *buff);
 
 #endif

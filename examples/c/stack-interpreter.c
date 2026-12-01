@@ -43,6 +43,9 @@
 #define op_readword 24
 #define op_writeword 25
 #define op_vmgoto 26
+#define op_vmgetpc 27
+#define op_vmpush 28
+#define op_vmpop 29
 
 bool stopped, compiling = false;
 bool in_function = false;
@@ -62,7 +65,7 @@ word current_ip = 0;
 word call_depth = 0;
 
 word memory[memsize] = {0};
-word *functions[];
+word *functions[funcdsize];
 
 byte ib[ibsize];
 byte *input_cursor;
@@ -118,6 +121,9 @@ void listwords (void) {
 	print(tstdout, "r : Pop a value and push the data in the VM word address\n");
 	print(tstdout, "w : Pop two values and write the data at the second pop into the VM word address of the first\n");
 	print(tstdout, "l : Pop a value and jump to the VM word address specified. This WILL leave the monitor.\n");
+	print(tstdout, "# : Push the current VM PC onto the stack\n");
+	print(tstdout, "} : Pop from the stack and push onto the VM stack. May break the monitor\n");
+	print(tstdout, "{ : Pop from the VM stack and push onto the stack. May break the monitor\n");
 }
 
 word, byte *parse (byte *cmd) {
@@ -132,6 +138,15 @@ word, byte *parse (byte *cmd) {
 
 	n, _ = cmpstr(cmd, "l");
 	if (n) return(op_vmgoto, cmd);
+
+	n, _ = cmpstr(cmd, "#");
+	if (n) return(op_vmgetpc, cmd);
+
+	n, _ = cmpstr(cmd, "}");
+	if (n) return(op_vmpush, cmd);
+
+	n, _ = cmpstr(cmd, "{");
+	if (n) return(op_vmpop, cmd);
 
 	n, _ = cmpstr(cmd, ":");
 	if (n) return(op_fdefine, cmd);
@@ -275,6 +290,18 @@ void execute (word opcode, byte *line) {
 		case op_vmgoto:
 			_, d0 = tsalloc_pop(stack);
 			fgoto(d0);
+			break;
+		case op_vmgetpc:
+			readpc(&d0);
+			tsalloc_push(stack, d0);
+			break;
+		case op_vmpush:
+			_, d0 = tsalloc_pop(stack);
+			vmpush(d0);
+			break;
+		case op_vmpop:
+			vmpop(&d0);
+			tsalloc_push(stack, d0);
 			break;
 		case op_listwords: listwords(); break;
 		case op_setvar:

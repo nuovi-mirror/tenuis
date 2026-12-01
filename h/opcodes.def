@@ -7,8 +7,11 @@ OPCODE(LOADRH, 0x0A, loadrh, "rh")
 OPCODE(LOADHR, 0x0B, loadhr, "hr")
 OPCODE(LOADRR, 0x12, loadrr, "rr")
 OPCODE(LOADHH, 0x14, loadhh, "hh")
+
 OPCODE(LOADRFHIR, 0x29, loadrfhir, "rr")
 OPCODE(LOADFHIRR, 0x13, loadfhirr, "rr")
+
+OPCODE(LOADPCR, 0xAE, loadpcr, "r")
 
 OPCODE(BLOADLH, 0x67, bloadlh, "lh")
 OPCODE(BLOADRH, 0x68, bloadrh, "rh")
@@ -186,4 +189,4 @@ OPCODE(SPAWNLL, 0x2F, spawnll, "ll")
 OPCODE(SPAWNRL, 0x30, spawnrl, "rl")
 OPCODE(STOP, 0x31, stop, "")
 
-OPCODE(__END, 0xAE, __end, "")
+OPCODE(__END, 0xAF, __end, "")

@@ -22,5 +22,8 @@ cat "$1" | ./bin/cpp \
 		cat "$dir/tools/cc/lib/libt/vm/readword.asm"
 		cat "$dir/tools/cc/lib/libt/vm/writeword.asm"
 		cat "$dir/tools/cc/lib/libt/vm/fgoto.asm"
+		cat "$dir/tools/cc/lib/libt/vm/readpc.asm"
+		cat "$dir/tools/cc/lib/libt/vm/vmpush.asm"
+		cat "$dir/tools/cc/lib/libt/vm/vmpop.asm"
 	} | "$dir/bin/asappnd" \
 	| "$dir/bin/as" > "$2"
