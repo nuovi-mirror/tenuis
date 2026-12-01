@@ -1,11 +1,19 @@
 #include "vm.h"
 
+static inline void divzero (struct vm *vm) {
+	vm->error = VMERRFATAL;
+	vm->errcode = VMERRCODEDIVZERO;
+	vm->errmsg = "Divide by zero!";
+	error(vm);
+}
+
 static inline void opcode_divrrr (struct vm *vm) {
 	rlockmem(vm);
 	word reg0 = vm->heap[++vm->pc];
 	word reg1 = vm->heap[++vm->pc];
 	word dst = vm->heap[++vm->pc];
 	frlockmem(vm);
+	if (vm->registers[reg1] == 0) { divzero(vm); return; }
 	word res = (sword)vm->registers[reg0] / (sword)vm->registers[reg1];
 	vm->registers[dst] = res;
 }

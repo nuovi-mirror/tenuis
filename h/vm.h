@@ -2,6 +2,7 @@
 #define h_vm_
 
 #include <stdint.h>
+#include <setjmp.h>
 
 /* general stuff */
 #undef NULL
@@ -27,6 +28,8 @@
 /* error codes */
 #define VMERRCODEMALFORMEDINPUT 0
 #define VMERRCODEHEAPOVERRUN 1
+#define VMERRCODEDIVZERO 2
+#define VMNFAULTS 8	/* entries in a fault vector table */
 
 typedef uint32_t word;
 typedef int32_t sword;
@@ -60,9 +63,16 @@ struct vm {
 	unsigned long codesize;
 	unsigned long datasize;
 	word pc;
+	word ipc;		/* pc of the instruction being executed */
+
+	/* faults and such */
+	unsigned int infault;
+	unsigned int lk;	/* lock held by this thread: 0 none, 1 read, 2 write */
+	jmp_buf jb;		/* fault landing pad, see interpret() */
 };
 
 void error (struct vm *vm);
+void fatal (struct vm *vm);
 void vmdump (struct vm *vm);
 const char *opcname (word opcode);
 
@@ -85,4 +95,3 @@ enum {
 };
 
 #endif
-

@@ -271,3 +271,4 @@ Interrupts - Perform an interrupt
 Miscelanious functions
 	nop		- No operation
 	halt		- Halt the processor	
+	iret		- Return from a fault handler

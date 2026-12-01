@@ -4,12 +4,36 @@
 #include "vm.h"
 #include "locks.c"
 
+void fatal (struct vm *vm) {
+	printf("ERRFATAL: %u: %s\n", vm->errcode, vm->errmsg);
+	vmdump(vm);
+	exit(vm->errcode);
+}
+
 void error (struct vm *vm) {
-	if (vm->error == VMERRFATAL) {
-		printf("ERRFATAL: %u: %s\n", vm->errcode, vm->errmsg); 
-		vmdump(vm);
-		exit(vm->errcode); 
-	}
+	if (vm->error != VMERRFATAL) return;
+
+	word idt  = vm->registers[62];
+	word sp   = vm->registers[63];
+	word code = vm->errcode;
+
+	if (vm->infault || idt == 0 || code >= VMNFAULTS ||
+		(dword)idt + code >= vm->heapsize ||
+		(dword)sp + 2 >= vm->heapsize) fatal(vm);
+
+	word h = vm->heap[idt + code];
+	if (h == 0 || h >= vm->codesize) fatal(vm);
+
+	vm->heap[++sp] = vm->ipc;	/* start of the faulting instruction */
+	vm->heap[++sp] = code;
+	vm->registers[63] = sp;
+
+	if (vm->lk == 1) frlockmem(vm);	/* the faulting instruction may hold a lock; */
+	else if (vm->lk == 2) fwlockmem(vm);	/* longjmp would leak it */
+
+	vm->infault = 1;
+	vm->pc = h;
+	longjmp(vm->jb, 1);		/* abandon the instruction */
 }
 
 void vmdump (struct vm *vm) {

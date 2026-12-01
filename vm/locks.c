@@ -54,11 +54,13 @@ static inline void rlockmem (struct vm *vm) {
 	if (VM_MULTI(vm) == 0) return;
 	while (atomic_load(&writelock) == 1) ;	/* wait for no writers */
 	atomic_fetch_add(&readers, 1);		/* add a reader */
+	vm->lk = 1;
 }
 
 static inline void frlockmem (struct vm *vm) {
 	if (VM_MULTI(vm) == 0) return;
 	atomic_fetch_sub(&readers, 1);		/* remove a reader */
+	vm->lk = 0;
 }
 
 static inline void wlockmem (struct vm *vm) {
@@ -66,10 +68,12 @@ static inline void wlockmem (struct vm *vm) {
 	while (atomic_load(&writelock) == 1) ;  /* wait for write lock */
 	atomic_store(&writelock, 1);		/* lock the write lock */
 	while (atomic_load(&readers) > 0) ;	/* wait for readers */
+	vm->lk = 2;
 }
 
 static inline void fwlockmem (struct vm *vm) {
 	if (VM_MULTI(vm) == 0) return;
 	atomic_store(&writelock, 0);		/* unlock write lock */
+	vm->lk = 0;
 }
 #endif

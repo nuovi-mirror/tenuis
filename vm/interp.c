@@ -15,6 +15,7 @@
 /* dispatch on the opcode at pc without advancing */
 #define DISPATCH() do { \
 	if (vm->pc >= vm->codesize) return; \
+	vm->ipc = vm->pc; \
 	word op_ = vm->heap[vm->pc]; \
 	if (op_ >= VMOPCODE_COUNT) goto op_invalid; \
 	goto *dispatch[op_]; \

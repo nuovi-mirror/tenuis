@@ -1,0 +1,32 @@
+The IDT (Interrupt Descriptor Table, or better described as the Fault
+Descriptor Table), is a table held in memory which holds the addresses
+to go to for each type of fault that can occur in the virtual machine.
+The addresses are calculated simply as the register r62 + the fault
+code. All total fault codes are:
+
+	0 : Malformed Input
+	1 : Heap Overrun
+	2 : Divide By Zero
+
+Malformed input refers to any time an opcode or operand of it is invalid
+within the current context. This usually means the bytecode program
+loaded contained invalid instructions.
+
+Heap overrun refers to a read or write to a heap (memory) address which
+is invalid. It is very important to handle this one carefully, as
+choosing to pass over this may cause a segmentation fault on the host
+system.
+
+Divide by zero refers to an attempt to divide by zero. Choosing to pass
+over this may cause a fault on the host processor.
+
+By default, all of the entries which are zero or if register 62 is zero,
+the virtual machine halts itself.
+
+In the case of a double fault, meaning a fault has occurred within a
+fault handler, the virtual machine will halt.
+
+The handling code will be given the start of the faulting instruction,
+followed by the fault code, pushed onto the stack, in that order.
+
+To return from a fault handler, use the iret opcode with no arguments.

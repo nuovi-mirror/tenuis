@@ -13,6 +13,23 @@ static inline void opcode_halt (struct vm *vm) {
 	exit(0);
 }
 
+/* return from fault handler */
+static inline void opcode_iret (struct vm *vm) {
+	word sp = vm->registers[63];
+
+	if (!vm->infault || sp >= vm->heapsize) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "iret outside a fault handler";
+		error(vm);
+		return;
+	}
+
+	vm->pc = vm->heap[sp] - 1;	/* NEXT() adds one back */
+	vm->registers[63] = sp - 1;
+	vm->infault = 0;
+}
+
 /* special; used to mark the end of a table */
 static inline void opcode___end (struct vm *vm) {
 	(void)vm;

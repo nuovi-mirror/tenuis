@@ -1,5 +1,6 @@
 OPCODE(NOP, 0x00, nop, "")
 OPCODE(HALT, 0x01, halt, "")
+OPCODE(IRET, 0x77, iret, "")
 
 OPCODE(LOADLH, 0x02, loadlh, "lh")
 OPCODE(LOADLR, 0x03, loadlr, "lr")
