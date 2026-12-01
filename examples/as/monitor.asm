@@ -11,7 +11,8 @@ entry start
 
 start:				; program entry point
 idt_init:			; set up the idt table
-	loadlh fault_div, idt_div
+	loadlh fault_byzero, idt_div
+	loadlh fault_byzero, idt_mod
 	loadlr idt, r62		; the fault pointer
 entry:				; normal entry point
 	loadlr 8192, r27	; typed-line buffer start (byte address)
@@ -251,23 +252,27 @@ print:
 quit:
 	halt
 
+byzero_modcheck:
+	fjmpnerll r54, 3, quit
+	jmpl fault_byzero_return
+
 				; IDT / fault table
-fault_div:			; divide by zero
+fault_byzero:			; divide or modulo by zero
 	popr r54
 	popr r55
-	fjmpnerll r54, 2, quit	; something very bad happened
-				; (the fault type given is not the
-				; fault the happened, so something got
-				; corrupted in the virtual machine)
+	fjmpnerll r54, 2, byzero_modcheck
+fault_byzero_return:
 	printl "Divi"
-	printl "de B"
-	printl "y Ze"
-	printl "ro; "
-	printl "Push"
-	printl "ing "
-	printl "zero"
-	printl "\n\0\0\0"
-	loadlr 0, r3		; div uses r3, so we skip the
+	printl "de o"
+	printl "r mo"
+	printl "dulo"
+	printl " By "
+	printl "Zero"
+	printl "; pu"
+	printl "shin"
+	printl "g ze"
+	printl "ro\n\0"
+	loadlr 0, r3		; div and mod uses r3, so we skip the
 				; faulting instruction and swap out
 				; it's register, causing it to push 0
 	addlrr 4, r55, r55	; divrrr/modrrr is 4 words; skip the opcode
@@ -283,4 +288,5 @@ nbuf1:		.word x3 0
 
 idt:		.word x2 0	; 0-1 : unused here
 idt_div:	.word 0		; 2   : divive by zero
-idt_spare:	.word x5 0	; 3-7 : unused here
+idt_mod:	.word 0		; 3   : modulo by zero
+idt_spare:	.word x4 0	; 4-7 : unused here

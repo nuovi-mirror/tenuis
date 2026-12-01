@@ -5,7 +5,7 @@
 #include "locks.c"
 
 void fatal (struct vm *vm) {
-	printf("ERRFATAL: %u: %s\n", vm->errcode, vm->errmsg);
+	printf("Double fault: Fault %u: %s\n", vm->errcode, vm->errmsg);
 	vmdump(vm);
 	exit(vm->errcode);
 }
