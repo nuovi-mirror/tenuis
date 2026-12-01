@@ -279,7 +279,6 @@ erase:		.word 136316928	; backspace, space, backspace
 nbuf:		.word 0
 nbuf1:		.word x3 0
 
-idt:		.word 0		; 0   : invalid opcode
-idt_heap:	.word 0		; 1   : heap overflow
+idt:		.word x2 0	; 0-1 : unused here
 idt_div:	.word 0		; 2   : divive by zero
 idt_spare:	.word x5 0	; 3-7 : unused here
