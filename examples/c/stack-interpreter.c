@@ -3,6 +3,7 @@
 #include <libt/numbers.h>
 #include <libt/stdio.h>
 #include <libt/error.h>
+#include <libt/vm.h>
 #include <libt/allocators/thalloc.h>
 #include <libt/allocators/tsalloc.h>
 
@@ -39,6 +40,9 @@
 #define op_gt 21
 #define op_et 22
 #define op_listwords 23
+#define op_readword 24
+#define op_writeword 25
+#define op_vmgoto 26
 
 bool stopped, compiling = false;
 bool in_function = false;
@@ -47,7 +51,7 @@ bool input_pending = false;
 #ifdef interactive
 bool term = true;
 #else
-bool term = true;
+bool term = false;
 #endif
 
 struct tsalloc_allocator *stack, *cstack = null;
@@ -111,11 +115,23 @@ void listwords (void) {
 	print(tstdout, "g : Pop a value and push the data in the numerical heap address popped\n");
 	print(tstdout, "c : Duplicate the top value\n");
 	print(tstdout, "s : Swap the top two values\n");
+	print(tstdout, "r : Pop a value and push the data in the VM word address\n");
+	print(tstdout, "w : Pop two values and write the data at the second pop into the VM word address of the first\n");
+	print(tstdout, "l : Pop a value and jump to the VM word address specified. This WILL leave the monitor.\n");
 }
 
 word, byte *parse (byte *cmd) {
 	bool n;
 	word special;
+
+	n, _ = cmpstr(cmd, "r");
+	if (n) return(op_readword, cmd);
+
+	n, _ = cmpstr(cmd, "w");
+	if (n) return(op_writeword, cmd);
+
+	n, _ = cmpstr(cmd, "l");
+	if (n) return(op_vmgoto, cmd);
 
 	n, _ = cmpstr(cmd, ":");
 	if (n) return(op_fdefine, cmd);
@@ -237,7 +253,7 @@ void ffinish (word func) {
 
 
 void execute (word opcode, byte *line) {
-	word d0, d1, r;
+	word d0, d1, d2, r;
 	bool b0, b1;
 	byte sbb[sbbsize];
 
@@ -245,6 +261,20 @@ void execute (word opcode, byte *line) {
 		case op_nop: break;
 		case op_exit:
 			stopped = true;
+			break;
+		case op_readword:
+			_, d0 = tsalloc_pop(stack);
+			readword(d0, &d1);
+			tsalloc_push(stack, d1);
+			break;
+		case op_writeword:
+			_, d0 = tsalloc_pop(stack);
+			_, d1 = tsalloc_pop(stack);
+			writeword(d0, d1);
+			break;
+		case op_vmgoto:
+			_, d0 = tsalloc_pop(stack);
+			fgoto(d0);
 			break;
 		case op_listwords: listwords(); break;
 		case op_setvar:
