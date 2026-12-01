@@ -3,6 +3,8 @@
 
 #define terrcode_generic 0
 #define terrcode_ioerr 1
+#define terrcode_dividebyzero 2
+#define terrcode_modulobyzero 3
 
 #define terrclass_fatal 0
 #define terrclass_warning 1

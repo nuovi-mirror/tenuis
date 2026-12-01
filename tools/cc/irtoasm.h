@@ -5,7 +5,7 @@
 #include <string.h>
 #include "helper.h"
 
-#define AS_MAX_LABELS 1024	/* MAX_LABELS in tools/as/as.h */
+#define AS_MAX_LABELS 16386	/* MAX_LABELS in tools/as/as.h */
 #define MAXARGS 32		/* more than the front end allows */
 
 enum { T_WORD, T_BYTE, T_BOOL, T_BPTR, T_WPTR };

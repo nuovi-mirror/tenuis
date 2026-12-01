@@ -12,6 +12,9 @@
 #define memsize 128
 #define funcdsize 256
 
+#define version "In-Development"
+#define interactive
+
 #define op_nop 0
 #define op_exit 1
 #define op_push 2
@@ -35,11 +38,17 @@
 #define op_fcallz 20
 #define op_gt 21
 #define op_et 22
+#define op_listwords 23
 
 bool stopped, compiling = false;
-bool term = false;
 bool in_function = false;
 bool input_pending = false;
+
+#ifdef interactive
+bool term = true;
+#else
+bool term = true;
+#endif
 
 struct tsalloc_allocator *stack, *cstack = null;
 
@@ -72,6 +81,37 @@ byte *next_token (byte **line) {
 	return token;
 }
 
+void greet (void) {
+	print(tstdout, "Tenus Monitor Program, Version ");
+	print(tstdout, version);
+	print(tstdout, ".\n");
+
+	print(tstdout, "Type 'h' followed by a newline to list valid words\n");
+	print(tstdout, "Type 'q' followed by a newline to shut down the virtual machine\n");
+}
+
+void listwords (void) {
+	print(tstdout, "h : Print this message\n");
+	print(tstdout, "q : Halt the processor\n");
+	print(tstdout, "i : Enter interactive / REPL mode\n");
+	print(tstdout, "n : Leave interactive / REPL mode\n");
+	print(tstdout, "p : Pop a number, convert it to a string and print it with a newline\n");
+	print(tstdout, "a : Pop and print it, assuming it is valid ASCII\n");
+	print(tstdout, "% : Pop two values and modulo, reverse order of the pop, pushing the result\n");
+	print(tstdout, "- : Pop two values and subtract, reverse order of the pop, pushing the result\n");
+	print(tstdout, "/ : Pop two values and divide, reverse order of the pop, pushing the result\n");
+	print(tstdout, "+ : Pop two values and add, pushing the result\n");
+	print(tstdout, "* : Pop two values and multiply, pushing the result\n");
+	print(tstdout, "= : Pop two values and compare. Push 0 if they are equal and 1 if not\n");
+	print(tstdout, "> : Pop two values and compare. Push 0 if the second is greater than the first and 1 if not\n");
+	print(tstdout, ": : Pop a value and define a function under the numerical name popped\n");
+	print(tstdout, "; : End a function definition, mapping all words entered to the function related\n");
+	print(tstdout, "j : Pop a value and call the function of the numerical name\n");
+	print(tstdout, "v : Pop two values and store the first into the numerical heap address of the second\n");
+	print(tstdout, "g : Pop a value and push the data in the numerical heap address popped\n");
+	print(tstdout, "c : Duplicate the top value\n");
+	print(tstdout, "s : Swap the top two values\n");
+}
 
 word, byte *parse (byte *cmd) {
 	bool n;
@@ -94,6 +134,9 @@ word, byte *parse (byte *cmd) {
 
 	n, _ = cmpstr(cmd, "g");
 	if (n) return(op_getvar, cmd);
+
+	n, _ = cmpstr(cmd, "h");
+	if (n) return(op_listwords, cmd);
 
 	_, special = cmpstr(cmd, "q");
 	if (special == 5) return(op_exit, cmd);
@@ -156,7 +199,8 @@ void fdefine (word func) {
 
 
 void frecord (word func, word opcode, byte *line) {
-	word i, n = 0;
+	word n = 0;
+	word i = 0;
 	word *fptr = functions[func];
 
 	while (fptr[i] != op_nop) i++;
@@ -169,7 +213,7 @@ void frecord (word func, word opcode, byte *line) {
 		bool s;
 
 		s, v = strtoword(line);
-		if (!s) error(terrcode_generic, terrclass_fatal, "frecord", "Failed to convert number");
+		if (!s) error(terrcode_generic, terrclass_warning, "frecord", "Failed to convert to number; sending zero");
 		fptr[i] = v;
 		i++;
 	}
@@ -202,6 +246,7 @@ void execute (word opcode, byte *line) {
 		case op_exit:
 			stopped = true;
 			break;
+		case op_listwords: listwords(); break;
 		case op_setvar:
 			_, d0 = tsalloc_pop(stack);
 			_, d1 = tsalloc_pop(stack);
@@ -217,9 +262,9 @@ void execute (word opcode, byte *line) {
 			break;
 		case op_push:
 			b0, d0 = strtoword(line);
-			if (!b0) error(terrcode_generic, terrclass_fatal, "execute", "Failed to convert to word");
+			if (!b0) error(terrcode_generic, terrclass_warning, "execute", "Failed to convert to number; sending zero");
 			b1 = tsalloc_push(stack, d0);
-			if (!b1) error(terrcode_generic, terrclass_fatal, "execute", "Failed to push value");
+			if (!b1) error(terrcode_generic, terrclass_fatal, "execute", "Failed to push value: probably OOM");
 			break;
 		case op_drop:
 			_, _ = tsalloc_pop(stack);
@@ -263,13 +308,17 @@ void execute (word opcode, byte *line) {
 		case op_div:
 			_, d0 = tsalloc_pop(stack);
 			_, d1 = tsalloc_pop(stack);
-			r = d1 / d0;
+			r = 0;
+			if (d0 != 0 || d1 != 0) r = d1 / d0;
+			else error(terrcode_dividebyzero, terrclass_warning, "execute", "Divide by zero; sending zero");
 			tsalloc_push(stack, r);
 			break;
 		case op_mod:
 			_, d0 = tsalloc_pop(stack);
 			_, d1 = tsalloc_pop(stack);
-			r = d1 % d0;
+			r = 0;
+			if (d0 != 0 || d1 != 0) r = d1 % d0;
+			else error(terrcode_modulobyzero, terrclass_warning, "execute", "Modulo by zero; sending zero");
 			tsalloc_push(stack, r);
 			break;
 		case op_print:
@@ -283,7 +332,7 @@ void execute (word opcode, byte *line) {
 			iowrite(tstdout, (const byte *)&d0, 1);
 			break;
 		case op_term:
-			print(tstdout, "Hi!\n");
+			greet();
 			term = true;
 			break;
 		case op_noterm:
@@ -420,6 +469,6 @@ void main (void) {
 	if (stack == null) error(terrcode_generic, terrclass_fatal, "main", "failed to init");
 	if (cstack == null) error(terrcode_generic, terrclass_fatal, "main", "failed to init");
 
-	if (term) print(tstdout, "Hi!\n");
+	if (term) greet();
 	loop();
 }

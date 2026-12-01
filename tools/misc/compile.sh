@@ -19,5 +19,8 @@ cat "$1" | ./bin/cpp \
 		cat "$dir/tools/cc/lib/libt/stdio/riowrite.asm"
 		cat "$dir/tools/cc/lib/libt/stdio/rioread.asm"
 		cat "$dir/tools/cc/lib/libt/error/vmhalt.asm"
+		cat "$dir/tools/cc/lib/libt/vm/readword.asm"
+		cat "$dir/tools/cc/lib/libt/vm/writeword.asm"
+		cat "$dir/tools/cc/lib/libt/vm/fgoto.asm"
 	} | "$dir/bin/asappnd" \
 	| "$dir/bin/as" > "$2"
