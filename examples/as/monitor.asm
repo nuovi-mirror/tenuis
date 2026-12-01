@@ -88,6 +88,8 @@ dispatch:
 	fjmperll r6, 43, add
 	fjmperll r6, 45, sub
 	fjmperll r6, 42, mul
+	fjmperll r6, 47, div
+	fjmperll r6, 37, mod
 	fjmperll r6, 112, print
 	fjmperll r6, 99, dup
 	fjmperll r6, 115, swap
@@ -127,6 +129,18 @@ mul:
 	popr r2
 	popr r3
 	mulrrr r3, r2, r3
+	pushr r3
+	jmpl next
+div:
+	popr r2
+	popr r3
+	divrrr r3, r2, r3
+	pushr r3
+	jmpl next
+mod:
+	popr r2
+	popr r3
+	modrrr r3, r2, r3
 	pushr r3
 	jmpl next
 dup:
