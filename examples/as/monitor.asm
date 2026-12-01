@@ -103,6 +103,7 @@ dispatch:
 	fjmperll r6, 103, getv
 	fjmperll r6, 119, poke
 	fjmperll r6, 114, peek
+	fjmperll r6, 108, vgoto
 	fjmperll r6, 0, ret
 	fjmperll r6, 113, quit
 	jmpl next
@@ -203,6 +204,10 @@ define:				; N :  -> start recording into function N
 	addlrr 16384, r23, r23
 	loadlr 1, r24
 	jmpl next
+vgoto:
+	popr r1
+	jmpr r1
+	jmpl next		; just incase we somehow end up back here
 callz:				; func cond z -> call func if cond == 0
 	popr r4
 	popr r2
