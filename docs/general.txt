@@ -6,6 +6,14 @@ to memory operations. External interfaces are interacted with via
 generating interrupts, which hand control over to the code path
 implementing the routine. These interfaces are used for things like
 printing text, generating random data, and so on. In this architecture,
-all operations act on words, which is a 32-bit big endian byte, unless
+all operations act on words, which is a 32-bit big endian blob, unless
 specified otherwise. Registers are one word, memory is word addressed,
-and so on. Point is, it is all words.
+and so on. Point is, it is all words. Byte operations are allowed, but
+are second-class, not having true memory to memory operations on
+the full range of instructions, unlike word-oriented instructions. Eg.
+to add two words and store to memory using words, I use addhhh, the
+dedicated word instruction for memory to memory. Byte operations have
+no such instructions, needing a load and store, eg. bloadhr into a
+register twice, addrrr to add the registers, then bloadrh to store back
+into a byte address. It is a good idea to try to use words as much as
+possible until it becomes inconvenient.
