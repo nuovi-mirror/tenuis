@@ -8,6 +8,7 @@ code. All total fault codes are:
 	1 : Heap Overrun
 	2 : Divide By Zero
 	3 : Modulo By Zero
+	4 : Invalid interrupt
 
 Malformed input refers to any time an opcode or operand of it is invalid
 within the current context. This usually means the bytecode program
@@ -21,6 +22,9 @@ division operation using zero.
 
 Modulo By Zero refers to an instruction which attempts to perform a
 modulo operation using zero.
+
+Invalid interrupt refers to an instruction calling an interrupt which
+is not present, enabled, allowed or valid.
 
 By default, all of the entries which are zero or if register 62 is zero,
 the virtual machine halts itself.

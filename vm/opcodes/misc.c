@@ -20,7 +20,7 @@ static inline void opcode_iret (struct vm *vm) {
 	if (!vm->infault || sp >= vm->heapsize) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEMALFORMEDINPUT;
-		vm->errmsg = "iret outside a fault handler";
+		vm->errmsg = "iret outside a fault handler!";
 		error(vm);
 		return;
 	}
@@ -86,6 +86,15 @@ static inline void opcode_intl (struct vm *vm) {
 	rlockmem(vm);
 	word value = vm->heap[++vm->pc];
 	frlockmem(vm);
+
+	if (vm->interrupts[value] == NULL) {
+		vm->error = VMERRFATAL,
+		vm->errcode = VMERRCODEINVALINT,
+		vm->errmsg = "Invalid interrupt!";
+		error(vm);
+		return;
+	}
+
 	vm->interrupts[value](vm);
 }
 
