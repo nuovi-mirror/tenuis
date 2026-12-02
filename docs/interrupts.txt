@@ -17,3 +17,10 @@
 	size held in r1 in words. Blocks until the buffer is filled.
 	If too much data is given, it does not fill the buffer all
 	the way.
+
+4 - Read from input (bytes)
+	Much like interrupt 3, but based on bytes; accepts a byte address
+	in place of a word address and a byte count in place of a word
+	count, and reads bytes of input. This was added to solve issues
+	with text processing, since most text is based on byte values.
+	

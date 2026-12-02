@@ -7,18 +7,20 @@ code. All total fault codes are:
 	0 : Malformed Input
 	1 : Heap Overrun
 	2 : Divide By Zero
+	3 : Modulo By Zero
 
 Malformed input refers to any time an opcode or operand of it is invalid
 within the current context. This usually means the bytecode program
 loaded contained invalid instructions.
 
 Heap overrun refers to a read or write to a heap (memory) address which
-is invalid. It is very important to handle this one carefully, as
-choosing to pass over this may cause a segmentation fault on the host
-system.
+is invalid.
 
-Divide by zero refers to an attempt to divide by zero. Choosing to pass
-over this may cause a fault on the host processor.
+Divide By Zero refers to an instruction which attempts to perform a
+division operation using zero.
+
+Modulo By Zero refers to an instruction which attempts to perform a
+modulo operation using zero.
 
 By default, all of the entries which are zero or if register 62 is zero,
 the virtual machine halts itself.
