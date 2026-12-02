@@ -1,7 +1,4 @@
 #!/bin/sh
-# ASOP='-finline N' ./bin/compile in.c out.bin   
-# also runs the assembler optimizer and IR optimizer over the program, 
-# libraries included
 
 dir=$(pwd)
 asop="-finline 80"
