@@ -269,7 +269,7 @@ int reach (Fn *a, Fn *b) {
 	return r;
 }
 
-/* Function (types) name (types names) */
+/* Function (types) name (types names [, ...]) */
 void parse_hdr (Toks *t, Hdr *h) {
 	int i, j, s;
 
@@ -286,12 +286,18 @@ void parse_hdr (Toks *t, Hdr *h) {
 	want(t, j + 2, "(");
 	want(t, t->n - 1, ")");
 	h->nparams = 0;
+	h->variadic = 0;
 	h->ptype = xmalloc((unsigned long)t->n * sizeof *h->ptype);
 	h->pname = xmalloc((unsigned long)t->n * sizeof *h->pname);
 	i = j + 3;
 	if (i == t->n - 1 || (i + 1 == t->n - 1 && !strcmp(t->v[i], "None"))) return;
 	for (s = i; i < t->n; i++) {
 		if (i == t->n - 1 || !strcmp(t->v[i], ",")) {
+			if (i - s == 1 && !strcmp(t->v[s], "...")) {
+				if (i != t->n - 1) fail("'...' must be the last parameter");
+				h->variadic = 1;
+				break;
+			}
 			if (i - s < 2) fail("malformed parameter");
 			h->ptype[h->nparams] = classify(t, s, i - 1);
 			h->pname[h->nparams] = t->v[i - 1];
@@ -618,6 +624,21 @@ void do_allocate (Toks *t) {
 	st(1, d);
 }
 
+void do_vastart (Toks *t) {
+	Opnd p;
+
+	need_n(t, 2);
+	if (!cur_vb) fail("VaStart in a function that does not take '...'");
+	p = opnd(t->v[1]);
+	if (p.lit || p.sym->type != T_WPTR) fail("VaStart needs a Word Pointer, not '%s'", t->v[1]);
+	ld(1, p);
+	ins("loadhr %s, r2", cur_vb->label);
+	ins("loadrfhir r2, r1");
+	ins("loadhr %s, r2", cur_vn->label);
+	ins("addlrr 1, r1, r1");
+	ins("loadrfhir r2, r1");
+}
+
 /* "text" -> p: put the text in .data and point p at it */
 void do_string (Toks *t) {
 	const char *s = t->v[0] + 1, *end = t->v[0] + strlen(t->v[0]) - 1;
@@ -657,7 +678,13 @@ void do_string (Toks *t) {
 void emit_return (int n, Opnd *v) {
 	int i;
 
-	if (cur_fb) ins("loadhr %s, r63", cur_fb);	/* free any Allocate */
+	if (cur_vb) {
+		ins("loadhr %s, r63", cur_vb->label);	/* free any Allocate */
+		ins("loadhr %s, r2", cur_vn->label);
+		ins("subrrr r63, r2, r63");		/* and the extra arguments nobody read */
+	} else if (cur_fb) {
+		ins("loadhr %s, r63", cur_fb);		/* free any Allocate */
+	}
 	for (i = n - 1; i >= 0; i--) push(v[i]);
 	ins("pushl %d", n);
 	ins("loadhr %s, r1", cur_ra);
@@ -819,6 +846,8 @@ void stmt (Toks *t) {
 		do_store(t);
 	} else if (!strcmp(op, "Allocate")) {
 		do_allocate(t);
+	} else if (!strcmp(op, "VaStart")) {
+		do_vastart(t);
 	} else if (!strcmp(op, "Compare")) {
 		need_n(t, 6);			/* Compare a OP b -> d */
 		want(t, 4, "->");
@@ -851,6 +880,7 @@ void begin_body (Fn *f) {
 	bprintf(&data, "%s: .word 0\n", cur_ra);
 	ndata++;
 	cur_fb = NULL;
+	cur_vb = cur_vn = NULL;
 	if (f->usefb) {
 		cur_fb = mklabel(f->name, "fb");
 		bprintf(&data, "%s: .word 0\n", cur_fb);
@@ -869,6 +899,14 @@ void fn_begin (Toks *t) {
 	begin_body(fn_get(h.name));
 	for (i = 0; i < h.nparams; i++)
 		ins("poph %s", sym_add(&ltab, cur->name, h.pname[i], h.ptype[i])->label);
+	if (h.variadic) {
+		/* extra args sit on the stack */
+		cur_vb = sym_add(&ltab, cur->name, ".vb", T_WORD);
+		cur_vn = sym_add(&ltab, cur->name, ".vn", T_WORD);
+		ins("loadrh r63, %s", cur_vb->label);
+		ins("addlrr %s, r1, r2", negate_lit(xsprintf("%d", h.nparams)));
+		ins("loadrh r2, %s", cur_vn->label);
+	}
 	if (cur_fb) ins("loadrh r63, %s", cur_fb);	/* where Allocate starts from */
 }
 
@@ -929,8 +967,7 @@ void gen (void) {
 		if (!strcmp(op, "Entry")) continue;
 		if (!strcmp(op, "External") && !strcmp(tk(&t, 1), "Function")) continue;
 		if (!strcmp(op, "External") || !strcmp(op, "Define")) {
-			/* [Constant] Type name. An external variable has nowhere
-			 * else to be defined, so it gets a zeroed word here */
+			/* stuff */
 			from = !strcmp(tk(&t, 1), "Constant") ? 2 : 1;
 			if (!strcmp(op, "External") && sym_find(&gtab, tk(&t, t.n - 1))) continue;
 			sym_add(infn ? &ltab : &gtab, infn ? cur->name : "g", t.v[t.n - 1],

@@ -91,6 +91,7 @@ typedef struct Sym {
 	int boxed;			/* a scalar whose address is taken: the IR variable points at its storage */
 	char *size;			/* arrays: element count operand */
 	int nrets, nparams, defined;
+	int variadic;			/* functions: takes more arguments after the named ones ("...") */
 	Type rets[MAXRET], params[MAXPARAM];
 	struct Agg *agg;		/* S_TAG */
 	long long cval;			/* S_CONST */
@@ -101,6 +102,7 @@ typedef struct {
 	Buf defs, body;
 	int ntemp, nlabel;
 	int nrets;
+	int variadic;			/* the function being compiled takes "..." */
 	Type rets[MAXRET];
 	char *brk[64], *cont[64];	/* cont is NULL for a switch that is not inside a loop */
 	struct Sw *sw;			/* the innermost switch being parsed */
@@ -139,7 +141,7 @@ typedef struct {
 	int bytewise;		/* the current word is in memory; its other bytes go in one at a time */
 } Arr;
 
-const char *puncts3[] = { "<<=", ">>=", NULL };
+const char *puncts3[] = { "<<=", ">>=", "...", NULL };
 const char *puncts2[] = {
 	"<<", ">>", "<=", ">=", "==", "!=", "&&", "||", "++", "--", "->",
 	"+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", NULL

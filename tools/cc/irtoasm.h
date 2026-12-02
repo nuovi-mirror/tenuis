@@ -66,6 +66,7 @@ typedef struct Toks {
 typedef struct Hdr {
 	char *name;
 	int nrets, nparams;
+	int variadic;		/* the parameter list ends in "..." */
 	int *ptype;
 	char **pname;
 } Hdr;
@@ -86,6 +87,7 @@ static int nfns;
 static Fn *cur;				/* function being compiled */
 static char *cur_ra;			/* its return address slot */
 static char *cur_fb;			/* its saved stack pointer slot, or NULL */
+static Sym *cur_vb, *cur_vn;		/* variadic function: where its extra arguments start, and how many */
 static char **jname, **jlabel;		/* its IR labels */
 static int njl, cjl;
 static unsigned nret, narr, nstr;

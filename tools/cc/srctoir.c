@@ -747,6 +747,12 @@ Val string_literal (const char *s, unsigned long n) {
 	return v;
 }
 
+Val variadic_arg (Val v) {
+	v = mat(v);
+	if (is_aggt(v.type)) fail("cannot pass a %s as a variable argument; pass a pointer to it", agg_name(v.type.agg));
+	return v;
+}
+
 char *parse_args (Sym *f) {
 	Buf b = {0};
 	int n = 0;
@@ -755,14 +761,16 @@ char *parse_args (Sym *f) {
 		do {
 			Val a;
 
-			if (n >= f->nparams) fail("too many arguments to '%s'", f->name);
-			a = implicit(parse_expr(), f->params[n], "argument");
+			if (n >= f->nparams && !f->variadic) fail("too many arguments to '%s'", f->name);
+			if (n < f->nparams) a = implicit(parse_expr(), f->params[n], "argument");
+			else a = variadic_arg(parse_expr());
 			bprintf(&b, "%s%s", n ? ", " : "", a.op);
 			n++;
 		} while (accept_p(","));
 	}
 	expect_p(")");
-	if (n != f->nparams) fail("too few arguments to '%s' (%d needed)", f->name, f->nparams);
+	if (n < f->nparams)
+		fail("too few arguments to '%s' (%s%d needed)", f->name, f->variadic ? "at least " : "", f->nparams);
 	return xstrdup(bstr(&b));
 }
 
@@ -809,6 +817,64 @@ Val parse_call_expr (Sym *f) {
 		emit_call(f, args, &t, 1);
 		return reg_val(f->rets[0], t);
 	}
+}
+
+int is_va_builtin (const char *name) {
+	return !strcmp(name, "va_start") || !strcmp(name, "va_arg") || !strcmp(name, "va_end") ||
+		!strcmp(name, "va_copy") || !strcmp(name, "va_left");
+}
+
+/* the IR operand holding the address of a va_list, given the list or a pointer to it */
+char *va_list_addr (Val v, const char *who) {
+	Type t = v.type;
+
+	if (v.kind == V_MEM && is_aggt(t)) {
+		if (t.agg && !strcmp(t.agg->tag, "__va_list")) return xstrdup(v.op);
+	} else {
+		v = rv(v);
+		t = v.type;
+		if (t.ptr == 1 && t.base == B_AGG && t.agg && !strcmp(t.agg->tag, "__va_list")) return xstrdup(v.op);
+	}
+	fail("%s needs a va_list (from <stdarg.h>), not %s", who, tstr(t));
+}
+
+Sym *va_helper (const char *name) {
+	Sym *f = lookup(name);
+
+	if (!f || f->kind != S_FUNC) fail("the va_ macros need #include <stdarg.h>");
+	return f;
+}
+
+Val parse_va_builtin (const char *name) {
+	Val r = reg_val(mkt(B_VOID), "");
+	char *ap;
+
+	advance();
+	expect_p("(");
+	ap = va_list_addr(parse_expr(), name);
+	if (!strcmp(name, "va_start")) {
+		if (!F->variadic) fail("va_start in a function that does not take '...'");
+		if (accept_p(",")) parse_expr();	/* the last named parameter: not needed */
+		emit("VaStart %s", ap);
+	} else if (!strcmp(name, "va_end")) {
+		/* nothing to give back: unread arguments are dropped when the function returns */
+	} else if (!strcmp(name, "va_copy")) {
+		expect_p(",");
+		emit_call(va_helper("__va_copy"), xsprintf("%s, %s", ap, va_list_addr(parse_expr(), name)), NULL, 0);
+	} else {
+		int left = !strcmp(name, "va_left");
+		Sym *h = va_helper(left ? "__va_left" : "__va_arg");
+		char *t = new_temp(h->rets[0]);
+		Type to = mkt(B_WORD);
+		int typed = 0;
+
+		if (!left && accept_p(",")) { to = parse_type_full(); typed = 1; }
+		emit_call(h, ap, &t, 1);
+		r = reg_val(h->rets[0], t);
+		if (typed) r = do_cast(r, to);
+	}
+	expect_p(")");
+	return r;
 }
 
 Val parse_sizeof (void) {
@@ -899,6 +965,7 @@ Val parse_primary (void) {
 			return v;
 		}
 		if (strcmp(t->text, "sizeof") == 0) return parse_sizeof();
+		if (is_va_builtin(t->text) && tok_is_p(peekn(1), "(")) return parse_va_builtin(t->text);
 		if (strcmp(t->text, "_") == 0 && !lookup("_")) {
 			advance();
 			memset(&v, 0, sizeof v);
@@ -1452,6 +1519,10 @@ void parse_simple_stmt (void) {
 	Sym *cf;
 	Val lhs;
 
+	if (cur()->kind == T_IDENT && is_va_builtin(cur()->text) && tok_is_p(peekn(1), "(")) {
+		parse_va_builtin(cur()->text);		/* va_start(ap); and friends, used as statements */
+		return;
+	}
 	cf = peek_whole_call(-1);
 	if (cf) {
 		char *args;
@@ -2448,10 +2519,10 @@ void parse_stmt (void) {
 	expect_p(";");
 }
 
-int same_sig (Sym *f, Type *rets, int nrets, Type *params, int nparams) {
+int same_sig (Sym *f, Type *rets, int nrets, Type *params, int nparams, int variadic) {
 	int i;
 
-	if (f->nrets != nrets || f->nparams != nparams) return 0;
+	if (f->nrets != nrets || f->nparams != nparams || f->variadic != variadic) return 0;
 	for (i = 0; i < nrets; i++) if (!same_type(f->rets[i], rets[i])) return 0;
 	for (i = 0; i < nparams; i++) if (!same_type(f->params[i], params[i])) return 0;
 	return 1;
@@ -2466,16 +2537,25 @@ char *type_list (Type *v, int n) {
 	return xstrdup(bstr(&b));
 }
 
+/* a function's parameter types as the IR writes them, ending in "..." if it takes more */
+char *param_list (Sym *f) {
+	char *l = type_list(f->params, f->nparams);
+
+	if (!f->variadic) return l;
+	return f->nparams ? xsprintf("%s, ...", l) : xstrdup("...");
+}
+
 void parse_function (Type *rets, int nrets, char *name) {
 	Type params[MAXPARAM];
 	char *pnames[MAXPARAM];
-	int nparams = 0, i;
+	int nparams = 0, i, variadic = 0;
 	Sym *f;
 
 	expect_p("(");
 	for (i = void_param_words(); i > 0; i--) advance();
 	if (!is_p(")")) {
 		do {
+			if (accept_p("...")) { variadic = 1; break; }
 			if (nparams >= MAXPARAM) fail("too many parameters");
 			params[nparams] = parse_type_full();
 			if (is_voidt(params[nparams])) fail("parameter cannot be void");
@@ -2490,13 +2570,14 @@ void parse_function (Type *rets, int nrets, char *name) {
 	f = lookup(name);
 	if (f) {
 		if (f->kind != S_FUNC) fail("'%s' is already declared as %s", name, f->kind == S_TYPE ? "a type" : "a variable");
-		if (!same_sig(f, rets, nrets, params, nparams)) fail("conflicting declaration of '%s'", name);
+		if (!same_sig(f, rets, nrets, params, nparams, variadic)) fail("conflicting declaration of '%s'", name);
 	} else {
 		f = sym_add(name, S_FUNC);
 		f->ir = f->name;
 		f->global = 1;
 		f->nrets = nrets;
 		f->nparams = nparams;
+		f->variadic = variadic;
 		for (i = 0; i < nrets; i++) f->rets[i] = rets[i];
 		for (i = 0; i < nparams; i++) f->params[i] = params[i];
 		use_name(f->ir);
@@ -2517,11 +2598,12 @@ void parse_function (Type *rets, int nrets, char *name) {
 		memset(&fn, 0, sizeof fn);
 		F = &fn;
 		fn.nrets = nrets;
+		fn.variadic = variadic;
 		for (i = 0; i < nrets; i++) fn.rets[i] = rets[i];
 		nused = nglobal_used;
 		scope_push();
 		bprintf(&head, "Function (%s) %s (", type_list(rets, nrets), name);
-		if (nparams == 0) bputs(&head, "None");
+		if (nparams == 0 && !variadic) bputs(&head, "None");
 		for (i = 0; i < nparams; i++) {
 			char *ir;
 			Sym *s;
@@ -2530,6 +2612,7 @@ void parse_function (Type *rets, int nrets, char *name) {
 			ir = new_local(pnames[i], params[i], &s, 0);
 			bprintf(&head, "%s%s %s", i ? ", " : "", irtype(params[i]), ir);
 		}
+		if (variadic) bprintf(&head, "%s...", nparams ? ", " : "");
 		bputs(&head, ")\n");
 		for (i = 0; i < nparams; i++) {
 			Sym *ps = lookup(pnames[i]);
@@ -2677,7 +2760,7 @@ int main (void) {
 		Sym *s = syms[i];
 
 		if (s->kind == S_FUNC && !s->defined) {
-			printf("External Function (%s) %s (%s)\n", type_list(s->rets, s->nrets), s->name, type_list(s->params, s->nparams));
+			printf("External Function (%s) %s (%s)\n", type_list(s->rets, s->nrets), s->name, param_list(s));
 			any = 1;
 		} else if (s->external) {
 			printf("External %s%s %s\n", s->type.tconst ? "Constant " : "", irtype(s->type), s->name);
