@@ -16,4 +16,9 @@ dedicated word instruction for memory to memory. Byte operations have
 no such instructions, needing a load and store, eg. bloadhr into a
 register twice, addrrr to add the registers, then bloadrh to store back
 into a byte address. It is a good idea to try to use words as much as
-possible until it becomes inconvenient.
+possible until it becomes inconvenient. Bytes are handled via a virtual
+memory overlay system. The byte and word address space map 1:1, bytes
+just being a virtual representation over the word address space. Byte
+operations may be slower since extra calculations are needed to perform
+the operations, but they also need more instructions to perform one
+logical operation anyway so the cost is heavily outweighed by that.
