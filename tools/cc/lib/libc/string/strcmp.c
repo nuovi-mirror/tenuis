@@ -2,7 +2,7 @@
 #include <string.h>
 
 /* XXX copied from pebble's platform/freestand/cmpstr.c
- * also nuovi license, v3 or later */
+ * also nuovi license, v3 or later - https://pebblevm.org */
 
 int strcmp (const char *str1, const char *str2)
 {
