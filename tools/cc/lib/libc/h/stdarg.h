@@ -8,22 +8,13 @@ struct __va_list {
 
 typedef struct __va_list va_list;
 
-word __va_arg (va_list *ap) {
-	word *p = ap->next;
+word __va_arg (va_list *ap);
+void __va_copy (va_list *dst, va_list *src);
+word __va_left (va_list *ap);
 
-	if (ap->left == 0) return(0);
-	ap->next = p - 1;
-	ap->left = ap->left - 1;
-	return(*p);
-}
+#include <stdarg/__va_arg.c>
+#include <stdarg/__va_left.c>
+#include <stdarg/__va_copy.c>
 
-word __va_left (va_list *ap) {
-	return(ap->left);
-}
-
-void __va_copy (va_list *dst, va_list *src) {
-	dst->next = src->next;
-	dst->left = src->left;
-}
 
 #endif

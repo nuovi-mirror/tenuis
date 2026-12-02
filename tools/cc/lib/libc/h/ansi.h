@@ -7,6 +7,7 @@
 #define register
 #define auto
 #define volatile
+#define restrict 
 
 #define NULL null
 
