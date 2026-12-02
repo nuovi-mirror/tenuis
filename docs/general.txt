@@ -21,4 +21,7 @@ memory overlay system. The byte and word address space map 1:1, bytes
 just being a virtual representation over the word address space. Byte
 operations may be slower since extra calculations are needed to perform
 the operations, but they also need more instructions to perform one
-logical operation anyway so the cost is heavily outweighed by that.
+logical operation anyway so the cost is heavily outweighed by that. The
+virtual memory system allows for both address ranges to be backed by
+the same physical memory to avoid copying data around, eg. byte address
+5 maps to word address 1, position 0.
