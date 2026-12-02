@@ -1,5 +1,6 @@
-#include <stdarg.h>
 #include <libt/stdio.h>
+#include <stdio.h>
+#include <stdarg.h>
 
 int snprintf (char *out, size_t size, const byte *fmt, ...) {
 	va_list args;

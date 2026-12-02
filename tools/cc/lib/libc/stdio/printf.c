@@ -1,5 +1,6 @@
-#include <stdarg.h>
 #include <libt/stdio.h>
+#include <stdarg.h>
+#include <stdio.h>
 
 int printf (const byte *fmt, ...) {
 	va_list args;
