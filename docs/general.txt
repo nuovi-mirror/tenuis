@@ -24,4 +24,4 @@ the operations, but they also need more instructions to perform one
 logical operation anyway so the cost is heavily outweighed by that. The
 virtual memory system allows for both address ranges to be backed by
 the same physical memory to avoid copying data around, eg. byte address
-5 maps to word address 1, position 0.
+7 maps to word address 1, position 3.
