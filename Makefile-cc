@@ -28,6 +28,14 @@ CC_CPP_SRCS = \
 	tools/cc/cpp.c \
 	tools/cc/helper.c 
 
+CC_ASOP_OBJS = \
+	${OBJDIR}/tools/cc/asop.o \
+	${OBJDIR}/tools/cc/helper.o 
+
+CC_ASOP_SRCS = \
+	tools/cc/asop.c \
+	tools/cc/helper.c
+
 srctoir: ${CC_SRCTOIR_OBJS} ${OUT} ${OBJDIR}/tools/cc
 	${CC} ${CFLAGS} ${CFLAGS_CC} ${LDFLAGS} -o bin/srctoir \
 		${CC_SRCTOIR_OBJS}
@@ -40,11 +48,15 @@ irop: ${CC_IROP_OBJS} ${OUT} ${OBJDIR}/tools/cc
 	${CC} ${CFLAGS} ${CFLAGS_CC} ${LDFLAGS} -o bin/irop \
 		${CC_IROP_OBJS}
 
+asop: ${CC_ASOP_OBJS} ${OUT} ${OBJDIR}/tools/cc
+	${CC} ${CFLAGS} ${CFLAGS_CC} ${LDFLAGS} -o bin/asop \
+		${CC_ASOP_OBJS}
+
 irtoasm: ${CC_IRTOASM_OBJS} ${OUT} ${OBJDIR}/tools/cc
 	${CC} ${CFLAGS} ${CFLAGS_CC} ${LDFLAGS} -o bin/irtoasm \
 		${CC_IRTOASM_OBJS}
 
-cc: cpp srctoir irop irtoasm
+cc: cpp srctoir irop asop irtoasm
 
 ${OBJDIR}/tools/cc:
 	mkdir -p ${OBJDIR}/tools/cc
@@ -64,6 +76,11 @@ ${OBJDIR}/${src:R}.o: ${src} ${OBJDIR}/tools/cc
 	${CC} ${CFLAGS} ${CFLAGS_CC} -c ${src} -o ${.TARGET}
 .endfor
 
+.for src in ${CC_ASOP_SRCS}
+${OBJDIR}/${src:R}.o: ${src} ${OBJDIR}/tools/cc
+	${CC} ${CFLAGS} ${CFLAGS_CC} -c ${src} -o ${.TARGET}
+.endfor
+
 .for src in ${CC_CPP_SRCS}
 ${OBJDIR}/${src:R}.o: ${src} ${OBJDIR}/tools/cc
 	${CC} ${CFLAGS} ${CFLAGS_CC} -c ${src} -o ${.TARGET}
@@ -73,3 +90,4 @@ ${OBJDIR}/tools/cc/srctoir.o: h/vm.h tools/cc/srctoir.h tools/cc/helper.h
 ${OBJDIR}/tools/cc/irtoasm.o: tools/cc/helper.h
 ${OBJDIR}/tools/cc/cpp.o: h/vm.h tools/cc/cpp.h tools/cc/helper.h
 ${OBJDIR}/tools/cc/irop.o: tools/cc/irop.h tools/cc/helper.h
+${OBJDIR}/tools/cc/asop.o: tools/cc/asop.h tools/cc/helper.h

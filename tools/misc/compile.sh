@@ -1,7 +1,10 @@
 #!/bin/sh
-# compile a standard libt program
+# ASOP='-finline N' ./bin/compile in.c out.bin   
+# also runs the assembler optimizer and IR optimizer over the program, 
+# libraries included
 
 dir=$(pwd)
+asop="-finline 80"
 
 cat "$1" | ./bin/cpp \
 	-ansi \
@@ -26,4 +29,5 @@ cat "$1" | ./bin/cpp \
 		cat "$dir/tools/cc/lib/libt/vm/vmpush.asm"
 		cat "$dir/tools/cc/lib/libt/vm/vmpop.asm"
 	} | "$dir/bin/asappnd" \
+	| "$dir/bin/asop" $asop \
 	| "$dir/bin/as" > "$2"

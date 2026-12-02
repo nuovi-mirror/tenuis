@@ -23,7 +23,8 @@ be used simply as
 
 where file.c is the C language file and file.bin is the output bytecode.
 
-
+Settings, such as assembler optimizations flags and what code to link in,
+can be tuned by editing the plaintext build script.
 
 
 todo:
@@ -32,5 +33,4 @@ todo:
 	- add more useful fused opcodes
 	- write documentaion on the IR and C dialects
 	- improve the IR optimizer
-	- add an assembler optimizer
 	- get ANSI C compat
