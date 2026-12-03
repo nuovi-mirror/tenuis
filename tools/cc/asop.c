@@ -491,6 +491,7 @@ const char *analyze (Unit *u) {
 	else NO("no prologue");
 	k = next_ins(l, n, j);
 	if (k < 0 || !is(l[k], "popr", 1) || !isreg(l[k]->arg[0])) NO("no prologue");
+	f->cnt = l[k]->arg[0];
 	for (;;) {
 		Opnd o;
 
@@ -707,6 +708,20 @@ int do_inline (Unit *u, Site *s, Unit *g, int *resume) {
 	for (i = 0; i < s->first; i++) lv_add(&out, u->L.v[i]);
 	lv_add(&out, new_ln(K_TEXT, xsprintf("\t; inlined %s", g->name)));
 	emit_moves(&out, s->arg, f->param, f->nparams);
+
+	/* the prologue's popr is gone, but a variadic body reads the argument count
+	   (to size its '...'), so put the caller's count where the popr would have */
+	{
+		char num[24];
+		int clobbered = 0;
+
+		for (i = 0; i < f->nparams; i++)
+			if (f->param[i].kind == 'r' && reg_eq(f->param[i].text, f->cnt)) clobbered = 1;
+		if (!clobbered) {
+			snprintf(num, sizeof num, "%d", s->nargs);
+			lv_add(&out, mk_insn("loadlr", num, f->cnt, NULL));
+		}
+	}
 
 	{
 		int after_ret = 0;

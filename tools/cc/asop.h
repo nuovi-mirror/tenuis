@@ -82,6 +82,7 @@ typedef struct Func {
 	Opnd param[MAXP];
 	char ra_kind;
 	char *ra;
+	char *cnt;		/* register the prologue pops the argument count into */
 	Ret *ret;
 	int nret, nvals;
 	int size;
