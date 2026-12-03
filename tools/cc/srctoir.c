@@ -515,6 +515,9 @@ Val to_word (Val v) {
 	return v;
 }
 
+/* -flenient-convert: let bool and byte/word convert implicitly, as in C */
+int lenient_convert = 0;
+
 Val implicit (Val v, Type to, const char *what) {
 	Type from;
 
@@ -523,7 +526,16 @@ Val implicit (Val v, Type to, const char *what) {
 	if (to.ptr == 0) {
 		if (to.base == B_BOOL) {
 			if (is_boolt(from)) return v;
+			if (lenient_convert && is_intlike(from)) {
+				char *t;
+
+				if (v.kind == V_LIT) return reg_val(mkt(B_BOOL), v.lit ? "True" : "False");
+				t = new_temp(mkt(B_BOOL));
+				emit("Compare %s != 0 -> %s", v.op, t);
+				return reg_val(mkt(B_BOOL), t);
+			}
 		} else if (to.base == B_BYTE || to.base == B_WORD) {
+			if (lenient_convert && is_boolt(from)) return emit_convert(v, mkt(to.base), 0);
 			if (is_intlike(from)) {
 				if (v.kind == V_LIT) {
 					if (to.base == B_BYTE && (v.lit < 0 || v.lit > 255))
@@ -2744,10 +2756,19 @@ void parse_top (void) {
 	}
 }
 
-int main (void) {
+int main (int argc, char **argv) {
 	char *src;
 	int i, any = 0;
 	Sym *mainf;
+
+	for (i = 1; i < argc; i++) {
+		if (!strcmp(argv[i], "-flenient-convert")) lenient_convert = 1;
+		else if (!strcmp(argv[i], "-fno-lenient-convert")) lenient_convert = 0;
+		else {
+			fprintf(stderr, "usage: %s [-flenient-convert] < file.c > file.ir\n", argv[0]);
+			return 1;
+		}
+	}
 
 	src = read_all(stdin);
 	toks = lex(src, &ntoks);

@@ -1,7 +1,8 @@
 #!/bin/sh
 
 dir=$(pwd)
-asop="-finline 80"
+fasop="-finline 80"
+fsrctoir="-flenient-convert"
 
 cat "$1" | ./bin/cpp \
 	-ansi \
@@ -9,7 +10,7 @@ cat "$1" | ./bin/cpp \
 	-I"$dir/tools/cc/lib/libt/h/" \
 	-I"$dir/tools/cc/lib/libc/" \
 	-I"$dir/tools/cc/lib/libc/h/" \
-	| "$dir/bin/srctoir" \
+	| "$dir/bin/srctoir" $fsrctoir \
 	| "$dir/bin/irop" \
 	| "$dir/bin/irtoasm" \
 	| {
@@ -26,5 +27,5 @@ cat "$1" | ./bin/cpp \
 		cat "$dir/tools/cc/lib/libt/vm/vmpush.asm"
 		cat "$dir/tools/cc/lib/libt/vm/vmpop.asm"
 	} | "$dir/bin/asappnd" \
-	| "$dir/bin/asop" $asop \
+	| "$dir/bin/asop" $fasop \
 	| "$dir/bin/as" > "$2"
