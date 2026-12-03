@@ -61,17 +61,11 @@ word, word fmtvprint(bool b, word stream, byte *out, word buffsize, const byte *
 			case 'd':
 			case 'i': {
 				int value = va_arg(*args, int);
-				word magnitude;
-
-				if (value < 0) {
-					fmtput(buff, buffsize, &i, &t, '-');
-					magnitude = (word)(-(value + 1)) + 1;
-				} else magnitude = (word)value;
 
 				bool ok;
 				word n;
 
-				ok, n = wordtostr(num, sizeof(num), magnitude);
+				ok, n = wordtostr(num, sizeof(num), value);
 
 				if (ok)
 					for (word j = 0; j < n; j++) fmtput(buff, buffsize, &i, &t, num[j]);
