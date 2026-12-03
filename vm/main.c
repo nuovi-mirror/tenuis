@@ -30,6 +30,7 @@ int main(int argc, char **argv) {
 	vm.interrupts[2] = int_wordtostr;
 	vm.interrupts[3] = int_input;
 	vm.interrupts[4] = int_inputb;
+	vm.interrupts[5] = int_printb;
 
 	FILE *file = fopen(argv[1], "rb");
 

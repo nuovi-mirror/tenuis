@@ -5,8 +5,8 @@
 #define tstdout 1
 #define tstderr 2
 
-bool riowrite (const word *data, word words);
-bool rioread (byte *data, word words);
+bool riowrite (const byte *data, word bytes);
+bool rioread (byte *data, word bytes);
 
 bool iowrite (word stream, const byte *data, word bytes);
 bool ioread (word stream, byte *data, word bytes);
