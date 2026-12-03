@@ -7,6 +7,7 @@ int memcmp (void *a, void *b, size_t len);
 char *strcat (char *dst, const char *str);
 char *strcpy (char *dst, const char *src);
 int strcmp (const char *a, const char *b);
+size_t strlen (const char *str);
 
 #include <string/memcpy.c>
 #include <string/memset.c>
@@ -14,5 +15,6 @@ int strcmp (const char *a, const char *b);
 #include <string/strcat.c>
 #include <string/strcpy.c>
 #include <string/strcmp.c>
+#include <string/strlen.c>
 
 #endif
