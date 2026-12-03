@@ -3,7 +3,7 @@
 
 void *malloc (size_t size) {
 	word words = align(size);
-	byte *bptr = (byte *)thalloc_alloc(size);
+	byte *bptr = (byte *)thalloc_alloc(words);
 	void *ptr = (void *)bptr;
 	return(ptr);
 }
