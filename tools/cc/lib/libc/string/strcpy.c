@@ -1,5 +1,7 @@
 #include <libt/string.h>
+#include <string.h>
 
 char *strcpy(char *dst, const char *src) {
-	return copystr(src, dst);
+	copystr(src, dst);
+	return(dst);
 }

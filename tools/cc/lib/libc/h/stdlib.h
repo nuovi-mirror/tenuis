@@ -1,0 +1,12 @@
+#ifndef __libc_h_stdlib_
+#define __libc_h_stdlib_
+
+void *malloc (size_t size);
+void *calloc (size_t size);
+void free (void *ptr);
+
+#include <stdlib/malloc.c>
+#include <stdlib/calloc.c>
+#include <stdlib/free.c>
+
+#endif
