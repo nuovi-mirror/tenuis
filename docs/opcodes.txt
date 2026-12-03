@@ -62,6 +62,10 @@ jmp family - Jump to address
 			     memory from an address held in a register (first
 			     argument) into a memory address held in a register
 			     (second argument); essentially a word-based memcpy
+	floopcmpfhirfhirrr - Fused looping compare, comparing word pointers held
+			     in registers for N words, writting either 0 if
+			     they are not equal and 1 if they are. Essentially
+			     a word-based memcmp.
 
 cmp family - Compare two values
 	cmprrr		- Compare two registers and write the packed
