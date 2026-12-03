@@ -10,6 +10,8 @@ cat "$1" | ./bin/cpp \
 	-I"$dir/tools/cc/lib/libt/h/" \
 	-I"$dir/tools/cc/lib/libc/" \
 	-I"$dir/tools/cc/lib/libc/h/" \
+	-I"$dir/tools/cc/lib/libsors/" \
+	-I"$dir/tools/cc/lib/libsors/h/" \
 	| "$dir/bin/srctoir" $fsrctoir \
 	| "$dir/bin/irop" \
 	| "$dir/bin/irtoasm" \
@@ -26,6 +28,7 @@ cat "$1" | ./bin/cpp \
 		cat "$dir/tools/cc/lib/libt/vm/readpc.asm"
 		cat "$dir/tools/cc/lib/libt/vm/vmpush.asm"
 		cat "$dir/tools/cc/lib/libt/vm/vmpop.asm"
+		cat "$dir/tools/cc/lib/libsors/fortuitus/fortuitus_buff.asm"
 	} | "$dir/bin/asappnd" \
 	| "$dir/bin/asop" $fasop \
 	| "$dir/bin/as" > "$2"

@@ -12,7 +12,10 @@ directories tools/cc/lib/libt/ and tools/cc/lib/libt/h/libt/ using the -I
 flag in the C preprocessor. ANSI C is (kind-of) supported via the
 libraries in tools/cc/lib/libc/ and tools/cc/lib/libc/h/. Please include
 these, as well as add #include <ansi.h> or add the -ansi flag to the
-preprocessor step if the software being compiled needs ANSI C.
+preprocessor step if the software being compiled needs ANSI C. Library
+libsors also exists, providing crypto-ajacent routines, such as entropy
+harvesting. This can be found in tools/cc/lib/libsors and 
+tools/cc/lib/libsors/h/.
 
 Some libt libraries have pieces of them in Assembler and require merging
 with the compiled source code. A helper to compile code easily should be
