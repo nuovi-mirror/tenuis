@@ -33,7 +33,7 @@ routines that are generally useful to everyday applications.
 						If not, returns boolean false and
 						garbage word. The buffer may be
 						garbage in this case.
-				bool, word strtowrod (const byte *ptr) - Convert
+				bool, word strtoword (const byte *ptr) - Convert
 						null-terminated string ptr into
 						a word, returning boolean true and
 						the word if success and false with
@@ -69,7 +69,7 @@ routines that are generally useful to everyday applications.
 			Functions:
 				word lenofstr (const byte *str) - Returns the length
 					of null-terminated string str
-				word copystr (byte *b, const byte *a) - Appends
+				word appendstr (byte *b, const byte *a) - Appends
 					null-terminated string a onto null-terminated
 					string b, overriding the null-terminator on
 					b with the first character of a. Returns the
