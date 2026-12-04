@@ -31,6 +31,8 @@ can be tuned by editing the plaintext build script.
 
 
 todo:
+	- finish adding checks for memory operations
+	- add checks for register operations
 	- add more conditionals
 	- add floating-point opcodes
 	- add more useful fused opcodes
