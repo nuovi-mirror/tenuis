@@ -21,24 +21,21 @@ const char *resolver_real (void) {
 /* UNIX implimentation */
 
 struct file *fs_vfsopen (const char *path, struct vfs *vfs, struct fsflags *flags) {
-	if (path == NULL) return NULL;
-	if (path[0] != '%') return NULL;
-	if (vfs == NULL) return NULL;
-	if (flags == NULL) return NULL;
+	struct file *file = (struct file *)malloc(sizeof(struct file));
+	if (file == NULL) return NULL; /* XXX add better handling here */
+	if (path == NULL) { file->err = VFSERRUSAGE; return file; }
+	if (path[0] != '%') { file->err = VFSERRINVALPATH; return file; }
+	if (vfs == NULL) { file->err = VFSERRUSAGE; return file; }
+	if (flags == NULL) { file->err = VFSERRUSAGE; return file; }
 
 	char *scpy = strdup(path);
-	if (scpy == NULL) return NULL; 
+	if (scpy == NULL) { file->err = VFSERRINTERNAL; return file; } 
 
 	char *p = strchr(scpy, '/');
 	if (p == NULL) { 
 		free(scpy);
-		return NULL;
-	}
-
-	struct file *file = (struct file *)malloc(sizeof(struct file));
-	if (file == NULL) {
-		free(scpy);
-		return NULL;
+		file->err = VFSERRINVALPATH;
+		return file;
 	}
 
 	unsigned int i = 0, j = 0;
@@ -52,15 +49,15 @@ struct file *fs_vfsopen (const char *path, struct vfs *vfs, struct fsflags *flag
 
 	if (vfs->fsmap[i].prefix == NULL) {
 		free(scpy);
-		free(file);
-		return NULL;
+		file->err = VFSERRINVALPATH;
+		return file;
 	}
 
 	const char *base = vfs->fsmap[i].resolver();
 	if (base == NULL) {
 		free(scpy);
-		free(file);
-		return NULL;
+		file->err = VFSERRINVALPATH;
+		return file;
 	}
 
 	const char *remaining = p + 1;
@@ -68,8 +65,8 @@ struct file *fs_vfsopen (const char *path, struct vfs *vfs, struct fsflags *flag
 	char *rpath = malloc(len);
 	if (rpath == NULL) {
 		free(scpy);
-		free(file);
-		return NULL;
+		file->err = VFSERRINVALPATH;
+		return file;
 	}
 
 	snprintf(rpath, len, "%s/%s", base, remaining);
@@ -85,22 +82,22 @@ struct file *fs_vfsopen (const char *path, struct vfs *vfs, struct fsflags *flag
 	else if (flags->write && !flags->read) uflags = O_WRONLY;
 	else {
 		free(scpy);
-		free(file);
-		return NULL;
+		file->err = VFSERRFLAGS;
+		return file;
 	}
 
 	fd = open(rpath, uflags);
 	if (fd == -1) {
 		free(scpy);
-		free(file);
-		return NULL;
+		file->err = VFSERRINVALPATH;
+		return file;
 	}
 
 	if (vfs->curropen >= vfs->maxopen) {
 		close(fd);
 		free(scpy);
-		free(file);
-		return NULL;
+		file->err = VFSERRCLOSE;
+		return file;
 	}
 
 	vfs->curropen++;
