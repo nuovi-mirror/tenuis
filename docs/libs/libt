@@ -180,6 +180,12 @@ routines that are generally useful to everyday applications.
 						false on fail. The pointer ptr will
 						not be valid on success and may
 						not be valid on fail.
+					word thalloc_size (word *ptr) - Get the size
+						allocated from pointer ptr. Returns
+						the number of words thalloc_alloc
+						allocated for the pointer, which
+						may be greater than the size
+						that was requested.
 
 			tballoc.h - Bump / Arena allocator
 				Struts:
