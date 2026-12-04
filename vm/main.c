@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "vm.h"
+#include "vfs.h"
 #include "int.h"
 
 static int readword (FILE *file, word *out) {
@@ -130,11 +131,35 @@ int main(int argc, char **argv) {
 		}
 	}
 
+	/* initialize the vfs */
+	struct vfs vfs;
+
+	struct fsmapper vfsmap[] = {
+		{ "%home", resolver_home },
+		{ "%temp", resolver_temp },
+		{ "%real", resolver_real },
+		{ NULL, NULL } /* end marker */
+	};
+
+	const char *vfsnopen[] = {
+		"/dev/",
+		"/proc/",
+		"/etc/",
+		"/root/",
+		"/run/",
+		"/var/run/",
+		NULL /* end marker */
+	};
+
+	vfs.fsmap = &vfsmap[0];
+	vfs.fsinval = vfsnopen[0];
+
 	fclose(file);
 	vm.pc = entry;
 	vm.halted = 0;
 	vm.registers[63] = stackptr;
 	vm.multi = multi;
+	vm.vfs = &vfs;
 
 	interpret(&vm);
 

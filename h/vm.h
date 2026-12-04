@@ -56,6 +56,9 @@ struct vm {
 	/* interrupts */
 	interrupt_handler *interrupts;
 
+	/* vfs */
+	struct vfs *vfs;
+
 	/* multithredding */
 	unsigned int multi;
 	unsigned int kill;
