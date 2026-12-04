@@ -8,5 +8,6 @@ void *realloc (void *iptr, size_t nsize) {
 	if (size >= nsize) size = nsize;
 	byte *ptr = (byte *)malloc(nsize);
 	copymemb(iptr, ptr, size);
+	free(iptr);
 	return(ptr);
 }
