@@ -166,7 +166,7 @@ routines that are generally useful to everyday applications.
 		allocators/ - Memory allocators
 			thalloc.h - General-purpose heap allocator
 				Macros:
-					thalloc_size - Size to reserve for allocation
+					THALLOC_HEAPSIZE - Size to reserve for allocation
 
 				Functions:
 					word *thalloc_alloc (word size) - Allocates
