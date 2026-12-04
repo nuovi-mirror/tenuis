@@ -22,8 +22,27 @@
 #define VM_MULTI(vm) ((vm)->multi)
 #endif
 
+static inline void checkreg (struct vm *vm, word num) {
+	if (num > 63) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEINVALREG;
+		vm->errmsg = "Invalid Register!";
+		error(vm);
+	}
+}
+
+static inline word rload (struct vm *vm, word reg) {
+	checkreg(vm, reg);
+	return vm->registers[reg];
+}
+
+static inline void rstore (struct vm *vm, word reg, word value) {
+	checkreg(vm, reg);
+	vm->registers[reg] = value;
+}
+
 static inline void checkaddr (struct vm *vm, word address) {
-	if (address > vm->heapsize) {
+	if (address >= vm->heapsize) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEHEAPOVERRUN;
 		vm->errmsg = "Heap Overflow!";

@@ -4,9 +4,9 @@
 /* reg + reg -> reg */
 static inline void opcode_addrrr (struct vm *vm) {
 	rlockmem(vm);
-	word r0 = vm->heap[++vm->pc];
-	word r1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
+	word r0 = hload(vm, ++vm->pc);
+	word r1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	word a0 = vm->registers[r0];
 	word a1 = vm->registers[r1];

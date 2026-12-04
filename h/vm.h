@@ -31,6 +31,7 @@
 #define VMERRCODEDIVZERO 2
 #define VMERRCODEMODZERO 3
 #define VMERRCODEINVALINT 4
+#define VMERRCODEINVALREG 5
 #define VMNFAULTS 8	/* entries in a fault vector table */
 
 typedef uint32_t word;
