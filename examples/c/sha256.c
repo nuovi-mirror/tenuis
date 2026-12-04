@@ -6,7 +6,7 @@ const byte hex[] = "0123456789abcdef";
 
 void printh (const byte *str, const byte *msg) {
 	byte hash[32];
-	sha256(hash, str, lenofstr(str));
+	sha256((word *)hash, str, lenofstr(str));
 
 	printf("%s: ", msg);
 

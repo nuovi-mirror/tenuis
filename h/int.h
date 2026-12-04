@@ -9,5 +9,6 @@ void int_wordtostr 	(struct vm *vm);
 void int_input		(struct vm *vm);
 void int_inputb		(struct vm *vm);
 void int_printb		(struct vm *vm);
+void int_sha256		(struct vm *vm);
 
 #endif

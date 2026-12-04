@@ -29,6 +29,7 @@ cat "$1" | ./bin/cpp \
 		cat "$dir/tools/cc/lib/libt/vm/vmpush.asm"
 		cat "$dir/tools/cc/lib/libt/vm/vmpop.asm"
 		cat "$dir/tools/cc/lib/libsors/fortuitus/fortuitus_buff.asm"
+		cat "$dir/tools/cc/lib/libsors/nullam/sha256.asm"
 	} | "$dir/bin/asappnd" \
 	| "$dir/bin/asop" $fasop \
 	| "$dir/bin/as" > "$2"
