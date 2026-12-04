@@ -16,7 +16,7 @@ word __libt_allocators_thalloc_backing[__libt_allocators_thalloc_bsize];
 bool __libt_allocators_thalloc_ready = false;
 
 word *thalloc_alloc (word size);
-void thalloc_free (word *ptr);
+bool thalloc_free (word *ptr);
 
 #include <allocators/thalloc.c>
 

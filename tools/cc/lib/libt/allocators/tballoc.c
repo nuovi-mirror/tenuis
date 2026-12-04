@@ -12,10 +12,12 @@ word *tballoc_alloc (struct tballoc_allocator *allocator, word size) {
 	return(result);
 }
 
-void tballoc_reset (struct tballoc_allocator *allocator) {
-	if (allocator == null) return;
+bool tballoc_reset (struct tballoc_allocator *allocator) {
+	if (allocator == null) return(false);
+	if (allocator->sptr = null) return(false);
 	allocator->ptr = allocator->sptr;
 	allocator->used = 0;
+	return(true);
 }
 
 struct tballoc_allocator *tballoc_init (word size) {
@@ -33,7 +35,8 @@ struct tballoc_allocator *tballoc_init (word size) {
 	return(allocator);
 }
 
-void tballoc_free (struct tballoc_allocator *allocator) {
-	if (allocator == null) return;
-	thalloc_free((word*)allocator);
+bool tballoc_free (struct tballoc_allocator *allocator) {
+	if (allocator == null) return(false);
+	if (!thalloc_free((word*)allocator)) return(false);
+	return(true);
 }

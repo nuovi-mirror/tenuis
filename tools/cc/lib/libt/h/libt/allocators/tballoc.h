@@ -10,8 +10,8 @@ struct tballoc_allocator {
 
 word *tballoc_alloc (struct tballoc_allocator *allocator, word size);
 struct tballoc_allocator *tballoc_init (word size);
-void tballoc_free (struct tballoc_allocator *allocator);
-void tballoc_reset (struct tballoc_allocator *allocator);
+bool tballoc_free (struct tballoc_allocator *allocator);
+bool tballoc_reset (struct tballoc_allocator *allocator);
 
 #include <allocators/tballoc.c>
 

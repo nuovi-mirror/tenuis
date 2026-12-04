@@ -1,0 +1,256 @@
+libt (Library Tenuis ) is the native library for Tenuis. It provides libraries for 
+interfacing with Tenuis in the C programming language, as well as a few common 
+routines that are generally useful to everyday applications.
+
+	libt/
+		error.h - Uniform error handling
+			Macros:
+				terrcode_generic      - Generic error code
+				terrcode_ioerr        - I/O error
+				terrcode_dividebyzero - Divide by zero error
+				terrcode_modulobyzero - Modulo by zero error
+				terrclass_fatal       - Fatal error class
+				terrclass_warning     - Warning error class
+
+			Functions:
+				void vmhalt (void) - Halt the virtual processor
+				void error (word code, word class, 
+					const byte *func, const byte *msg) - 
+						Generic error handler; provide
+						the error code, the error class,
+						as defined in the header, the name
+						of the function throwing the error,
+						and the message to print.
+
+		numbers.h - Numeric conversion routines
+			Functions:
+				bool, word wordtostr (byte *buff, word buffsize,
+					word n) - Convert word n into a 
+						null-terminated string at buffer
+						buff which is buffsize bytes long.
+						Returns boolean true and the
+						number of bytes written on success.
+						If not, returns boolean false and
+						garbage word. The buffer may be
+						garbage in this case.
+				bool, word strtowrod (const byte *ptr) - Convert
+						null-terminated string ptr into
+						a word, returning boolean true and
+						the word if success and false with
+						garbage if fail.
+
+		memory.h - Memory operations
+			Functions:
+				word align (word bytes) - Returns the number of
+					words needed to hold a byte count, aligned
+					by rounding up if needed.
+				bool copymem (const word *src, word *dst, word words)
+					- Copy words words into dst from src. Returns
+					boolean true on success and false on fail.
+				bool copymemb (const byte *src, byte *dst, byte bytes)
+					- Copy bytes bytes into dst from src. Return
+					same as copymem.
+				bool setmem (word *dst, word value, word words) -
+					Fill buffer dst for words words with word
+					value. Returns boolean true on success and
+					false on fail.
+				bool setmemb (word *dst, byte value, byte bytes) -
+					Fill buffer dst for bytes bytes with byte
+					value. Returns the same as setmem.
+				bool cmpmem (const word *a, const word *b, word words)
+					- Compare a and b for words words. Returns
+					boolean true if they match and false if they
+					do not.
+				bool cmpmemb (const byte *a, const byte *b, 
+					word bytes) - Compare a and b for bytes
+						bytes. Returns the same as cmpmem.
+
+		string.h - String manipulation facilities
+			Functions:
+				word lenofstr (const byte *str) - Returns the length
+					of null-terminated string str
+				word copystr (byte *b, const byte *a) - Appends
+					null-terminated string a onto null-terminated
+					string b, overriding the null-terminator on
+					b with the first character of a. Returns the
+					new length of b.
+				bool copystr (const byte *src, byte *dst) - Copies
+					null-terminated string src into buffer dst.
+					Assumes dst is large enough to hold it.
+					Returns boolean true on success and false
+					on fail.
+				byte *strindex (const byte *s, byte c) - Finds the
+					first index of character c in string s and
+					returns a pointer to it. Returns null if
+					the string does not contain the byte. The
+					string must be null-terminated.
+				bool, word cmpstr (const byte *a, const byte *b) -
+					Compares a and b and returns boolean true
+					if they are equal and false if not. If one
+					string is shorter than the other, it compares
+					up to the length of the shortest string.
+					Also returns a status code, being 0 if
+					the strings are not equal and a ls longer
+					than b, 1 if the strings are not equal and
+					b is longer than a, 2 if they are not
+					equal and are the same length, 3 if they
+					are equal and a is longer than b, 4 if
+					they are equal and b is longer than a, and
+					5 if they are equal and the same length.
+
+		stdio.h - Input and output routines
+			Macros:
+				tstdin  - Standard output stream
+				tstdout - Standard output stream
+				tstderr - Standard error output stream
+
+			Functions:
+				bool riowrite (const byte *buff, word bytes)
+					- Raw write to tstdout from buff for
+					bytes bytes. Returns boolean true
+					on success and false on fail
+				bool rioread (byte *buff, word bytes)
+					Blocking read of bytes bytes from
+					tstdin into buff. Returns boolean
+					true on success and false on fail.
+				bool iowrite (word stream, const byte *buff, 
+					word bytes) - stream-safe wrapper of
+						riowrite. Use this instead
+						of riowrite.
+				bool ioread (word stream, byte *buff, 
+					word bytes) - stream-safe wrapper
+						of rioread. Use this
+						instead of rioread.
+				word print (word stream, const byte *buff) -
+					Write a null-terminated string to
+					stream stream. Returns the number
+					of characters printed.
+				word sprint (const byte *buff) - Write a
+					null-terminated string to stream
+					tstdout, Returns the number of
+					characters written.
+				bool input (byte *buff, word bytes) -
+					Wrapper of ioread which handles
+					specials like backspace and null
+					termination. Returns a boolean
+					true on success and false on fail.
+					Reads at most bytes bytes.
+				bool inputl (byte *buff, word buffsize) -
+					Wrapper of input, reading until
+					a newline. Reads at most buffsize.
+
+		vm.h - Virtual machine operations
+			Functions:
+				bool readword (word addr, word *buff) - Read a raw VM
+					address into buff. Returns boolean true on
+					success and false on fail. buff may be
+					garbage on fail.
+				bool writeword (word addr, word word) - Writes word
+					into VM address addr. Returns boolean true
+					on success and false on fail.
+				bool fgoto (word addr) - Jump to virtual machine
+					address addr. Returns boolean true on
+					success and false on fail.
+				bool readpc (word *buff) - Read the VM program
+					counter into buff. Returns boolean true
+					on success and false on fail. buff may be
+					garbage on fail.
+				bool vmpush (word data) - Pushes word onto the VM
+					stack. Returns boolean true on success and
+					false on fail.
+				bool vmpop (word *buff) - Pops from the VM stack
+					into buff. Returns boolean true on success
+					and false on fail. On fail, buff may be
+					garbage.
+
+		allocators/ - Memory allocators
+			thalloc.h - General-purpose heap allocator
+				Macros:
+					thalloc_size - Size to reserve for allocation
+
+				Functions:
+					word *thalloc_alloc (word size) - Allocates
+						size words and returns a pointer to
+						the start of the allocated region.
+						Will be null on error.
+
+					bool thalloc_free (word *ptr) - Free a
+						region allocated by thalloc_alloc.
+						Returns boolean true on success and
+						false on fail. The pointer ptr will
+						not be valid on success and may
+						not be valid on fail.
+
+			tballoc.h - Bump / Arena allocator
+				Struts:
+					tballoc_allocator:
+						word size  - Size of the arena (words)
+						word used  - Words used
+						word *sptr - Start pointer
+						word *ptr  - Current pointer
+
+				Functions:
+					struct tballoc_allocator *tballoc_init
+						(word size) - Initialize an arena
+							for usage - obtains backing
+							memory from thalloc_alloc.
+
+					word *tballoc_alloc (struct tballoc_alloc
+						*allocator, word size) - Allocate
+							size words from allocator
+							allocator.
+
+					bool tballoc_free (struct tballoc_allocator
+						*allocator) - Free an arena
+							structure. It can no longer
+							be used after this point.
+							Returns boolean true on
+							success and false on fail.
+
+					bool tballoc_reset (struct tballoc_allocator
+						*allocator) - Reset the arena.
+							Returns boolean true on
+							success and false on fail.
+
+			tsalloc.h - Stack allocator
+				structs:
+					tsalloc_allocator:
+						word *data - Start pointer
+						word pos   - Position
+						word size  - Size in words
+
+				Functions:
+					struct tsalloc_allocator *tsaloc_init
+						(word size) - Initialize a stack
+							of words size for usage.
+							Gets backing memory from
+							thalloc_alloc.
+					bool tsalloc_free (struct tsalloc_allocator
+						*allocator) - Frees a stack. The
+							stack cannot be used after 
+							this point. Returns boolean
+							true on success and false
+							on failure.
+					bool tsalloc_push (struct tsalloc_allocator
+						*allocator, word word) - Push a
+							word onto stack allocator.
+							Returns boolean true on
+							success and false on fail.
+					bool, word tsalloc_pop (struct 
+						tsalloc_allocator *allocator) -
+							Pops a word off of stack
+							allocator. Returns boolean
+							true on success and false
+							on fail. Returns the word
+							popped on success or garbage
+							on false.
+					bool tsalloc_dup (struct tsalloc_allocator
+						*allocator); - Duplicates the top
+							entry of stack allocator.
+							Returns boolean true on
+							success and false on fail.
+					bool tsalloc_swap (struct tsalloc_allocator
+						*allocator) - Swaps the top two
+							entries on stack allocator.
+							Returns boolean true on
+							success and false on fail.

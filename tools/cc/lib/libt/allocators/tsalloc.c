@@ -12,9 +12,10 @@ struct tsalloc_allocator *tsalloc_init (word size) {
 	return(allocator);
 }
 
-void tsalloc_free (struct tsalloc_allocator *allocator) {
-	if (allocator == null) return;
-	thalloc_free((word *)allocator);
+bool tsalloc_free (struct tsalloc_allocator *allocator) {
+	if (allocator == null) return(false);
+	if (!thalloc_free((word *)allocator)) return(false);
+	return(true);
 }	
 
 bool tsalloc_push (struct tsalloc_allocator *allocator, word data) {

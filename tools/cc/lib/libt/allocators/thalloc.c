@@ -36,10 +36,10 @@ word *thalloc_alloc (word size) {
 	return(null);
 }
 
-void thalloc_free (word *p) {
+bool thalloc_free (word *p) {
 	struct __libt_allocators_thalloc_block *b, *curr = __libt_allocators_thalloc_freelist, *prev = null;
 
-	if (p == null) return;
+	if (p == null) return(false);
 	b = (struct __libt_allocators_thalloc_block *)(p - 1);
 
 	while (curr != null && (word)curr < (word)b) {
@@ -60,4 +60,6 @@ void thalloc_free (word *p) {
 		prev->size += b->size;
 		prev->next = b->next;
 	}
+
+	return(true);
 }

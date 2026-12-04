@@ -8,7 +8,7 @@ struct tsalloc_allocator {
 };
 
 struct tsalloc_allocator *tsalloc_init (word size);
-void tsalloc_free (struct tsalloc_allocator *allocator);
+bool tsalloc_free (struct tsalloc_allocator *allocator);
 bool tsalloc_push (struct tsalloc_allocator *allocator, word data);
 bool, word tsalloc_pop (struct tsalloc_allocator *allocator);
 bool tsalloc_dup (struct tsalloc_allocator *allocator);
