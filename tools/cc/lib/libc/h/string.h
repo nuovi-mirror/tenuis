@@ -1,9 +1,9 @@
 #ifndef __libc_memory_h_
 #define __libc_memory_h_
 
-void *memcpy (void *dst, void *src, size_t len);
+void *memcpy (void *dst, const void *src, size_t len);
 void *memset (void *dst, int c, size_t len);
-int memcmp (void *a, void *b, size_t len);
+int memcmp (const void *a, const void *b, size_t len);
 char *strcat (char *dst, const char *str);
 char *strcpy (char *dst, const char *src);
 int strcmp (const char *a, const char *b);
