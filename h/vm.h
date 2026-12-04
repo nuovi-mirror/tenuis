@@ -32,6 +32,7 @@
 #define VMERRCODEMODZERO 3
 #define VMERRCODEINVALINT 4
 #define VMERRCODEINVALREG 5
+#define VMNINTERRUPTS 256	/* entries in the interrupt table */
 #define VMNFAULTS 8	/* entries in a fault vector table */
 
 typedef uint32_t word;

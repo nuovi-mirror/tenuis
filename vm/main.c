@@ -24,7 +24,7 @@ int main(int argc, char **argv) {
 	struct vm vm = {0};
 
 	/* Interrupts */
-	vm.interrupts = calloc(1, 256 * sizeof(*vm.interrupts));
+	vm.interrupts = calloc(1, VMNINTERRUPTS * sizeof(*vm.interrupts));
 	vm.interrupts[0] = int_print;
 	vm.interrupts[1] = int_rand;
 	vm.interrupts[2] = int_wordtostr;

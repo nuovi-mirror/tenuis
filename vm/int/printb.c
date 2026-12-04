@@ -1,9 +1,11 @@
 #include "vm.h"
+#include "../locks.c"
 #include <stdio.h>
 
 void int_printb (struct vm *vm) {
-	word base = vm->registers[0];
-	word len = vm->registers[1];
+	rlockmem(vm);
+	word base = rload(vm, 0);
+	word len = rload(vm, 1);
 	word n = 0;
 
 	for (word i = 0; i < len; i++) {
@@ -11,4 +13,6 @@ void int_printb (struct vm *vm) {
 		putchar(c);
 		n++;
 	}
+
+	frlockmem(vm);
 }

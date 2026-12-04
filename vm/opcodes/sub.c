@@ -1,4 +1,5 @@
 #include "vm.h"
+#include "../locks.c"
 
 /* reg - reg -> reg */
 static inline void opcode_subrrr (struct vm *vm) {
@@ -7,10 +8,10 @@ static inline void opcode_subrrr (struct vm *vm) {
 	word r1 = hload(vm, ++vm->pc);
 	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word a0 = vm->registers[r0];
-	word a1 = vm->registers[r1];
+	word a0 = rload(vm, r0);
+	word a1 = rload(vm, r1);
 	word result = a0 - a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 /* inline - reg -> reg */
@@ -18,11 +19,11 @@ static inline void opcode_sublrr (struct vm *vm) {
 	rlockmem(vm);
 	word a0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);
-	word dst = vm->heap[++vm->pc];
+	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word a1 = vm->registers[r1];
+	word a1 = rload(vm, r1);
 	word result = a0 - a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 /* inline - inline -> reg */
@@ -33,7 +34,7 @@ static inline void opcode_subllr (struct vm *vm) {
 	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	word result = a0 - a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 /* mem - mem -> reg */
@@ -46,7 +47,7 @@ static inline void opcode_subhhr (struct vm *vm) {
 	word a1 = hload(vm, h1);
 	frlockmem(vm);
 	word result = a0 - a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 /* mem - mem -> mem */
@@ -78,8 +79,8 @@ static inline void opcode_subrrh (struct vm *vm) {
 	word reg0 = hload(vm, ++vm->pc);
 	word reg1 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
-	word num0 = vm->registers[reg0];
-	word num1 = vm->registers[reg1];
+	word num0 = rload(vm, reg0);
+	word num1 = rload(vm, reg1);
 	word result = num0 - num1;
 	hstore(vm, addr, result);
 	fwlockmem(vm);
@@ -87,33 +88,33 @@ static inline void opcode_subrrh (struct vm *vm) {
 
 static inline void opcode_sublhh (struct vm *vm) {
 	wlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word addr0 = vm->heap[++vm->pc];
-	word dest = vm->heap[++vm->pc];
-	word num1 = vm->heap[addr0];
+	word num0 = hload(vm, ++vm->pc);
+	word addr0 = hload(vm, ++vm->pc);
+	word dest = hload(vm, ++vm->pc);
+	word num1 = hload(vm, addr0);
 	word result = num0 - num1;
-	vm->heap[dest] = result;
+	hstore(vm, dest, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_sublhr (struct vm *vm) {
 	rlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word addr0 = vm->heap[++vm->pc];
-	word reg0 = vm->heap[++vm->pc];
-	word num1 = vm->heap[addr0];
+	word num0 = hload(vm, ++vm->pc);
+	word addr0 = hload(vm, ++vm->pc);
+	word reg0 = hload(vm, ++vm->pc);
+	word num1 = hload(vm, addr0);
 	frlockmem(vm);
 	word result = num0 - num1;
-	vm->registers[reg0] = result;
+	rstore(vm, reg0, result);
 }
 
 static inline void opcode_sublrh (struct vm *vm) {
 	wlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word reg0 = vm->heap[++vm->pc];
-	word addr0 = vm->heap[++vm->pc];
-	word num1 = vm->registers[reg0];
+	word num0 = hload(vm, ++vm->pc);
+	word reg0 = hload(vm, ++vm->pc);
+	word addr0 = hload(vm, ++vm->pc);
+	word num1 = rload(vm, reg0);
 	word result = num0 - num1;
-	vm->heap[addr0] = result;
+	hstore(vm, addr0, result);
 	fwlockmem(vm);
 }

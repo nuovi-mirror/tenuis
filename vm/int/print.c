@@ -1,12 +1,14 @@
 #include "vm.h"
+#include "../locks.c"
 #include <stdio.h>
 
 void int_print (struct vm *vm) {
-	word base = vm->registers[0];
-	word len = vm->registers[1];
+	rlockmem(vm);
+	word base = rload(vm, 0);
+	word len = rload(vm, 1);
 
 	for (word i = 0; i < len; i++) {
-		word value = vm->heap[base++];
+		word value = hload(vm, base++);
 		printf("%c%c%c%c", 
 			(value >> 24) & 0xFF,
 			(value >> 16) & 0xFF,
@@ -14,4 +16,5 @@ void int_print (struct vm *vm) {
 			value & 0xFF
 		);
 	}
+	frlockmem(vm);
 }	

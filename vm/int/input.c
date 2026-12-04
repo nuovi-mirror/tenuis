@@ -1,11 +1,13 @@
 #include "vm.h"
+#include "../locks.c"
 #include <stdio.h>
 #include <termios.h>
 #include <unistd.h>
 
 void int_input (struct vm *vm) {
-	word base = vm->registers[0];
-	word len = vm->registers[1];
+	wlockmem(vm);
+	word base = rload(vm, 0);
+	word len = rload(vm, 1);
 
 	struct termios told, tnew;
 	int tty = isatty(STDIN_FILENO);
@@ -29,6 +31,8 @@ void int_input (struct vm *vm) {
 		}
 	base++;
 	}
+
+	fwlockmem(vm);
 
 	if (tty) tcsetattr(0, TCSANOW, &told);
 }	

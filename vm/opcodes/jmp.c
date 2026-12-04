@@ -5,7 +5,7 @@
 /* goto inline */
 static inline void opcode_jmpl (struct vm *vm) {
 	rlockmem(vm);
-	word addr = vm->heap[++vm->pc];
+	word addr = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	vm->pc = addr - 1;
 }
@@ -13,137 +13,137 @@ static inline void opcode_jmpl (struct vm *vm) {
 /* goto addr in register */
 static inline void opcode_jmpr (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	vm->pc = vm->registers[reg] - 1;
+	vm->pc = rload(vm, reg) - 1;
 }
 
 /* goto addr in register if packed status code in register marks equality */
 static inline void opcode_jmperr (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	unsigned int bit = checkbit(vm->registers[reg], 0);
-	if (bit == 1) vm->pc = vm->registers[jmp] - 1;
+	unsigned int bit = checkbit(rload(vm, reg), 0);
+	if (bit == 1) vm->pc = rload(vm, jmp) - 1;
 }
 
 /* goto addr literal if packed status code in register marks equality */
 static inline void opcode_jmperl (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	unsigned int bit = checkbit(vm->registers[reg], 0);
+	unsigned int bit = checkbit(rload(vm, reg), 0);
 	if (bit == 1) vm->pc = jmp - 1;
 }
 
 /* goto addr in memory if packed status code in register marks equality */
 static inline void opcode_jmperh (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
-	unsigned int bit = checkbit(vm->registers[reg], 0);
-	if (bit == 1) vm->pc = vm->heap[jmp] - 1;
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
+	unsigned int bit = checkbit(rload(vm, reg), 0);
+	if (bit == 1) vm->pc = hload(vm, jmp) - 1;
 	frlockmem(vm);
 }
 
 /* goto addr in register if packed status code in register marks !equality */
 static inline void opcode_jmpnerr (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	unsigned int bit = checkbit(vm->registers[reg], 1);
-	if (bit == 1) vm->pc = vm->registers[jmp] - 1;
+	unsigned int bit = checkbit(rload(vm, reg), 1);
+	if (bit == 1) vm->pc = rload(vm, jmp) - 1;
 }
 
 /* goto addr literal if packed status code in register marks !equality */
 static inline void opcode_jmpnerl (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	unsigned int bit = checkbit(vm->registers[reg], 1);
+	unsigned int bit = checkbit(rload(vm, reg), 1);
 	if (bit == 1) vm->pc = jmp - 1;
 }
 
 /* goto addr in memory if packed status code in register marks !equality */
 static inline void opcode_jmpnerh (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
-	unsigned int bit = checkbit(vm->registers[reg], 1);
-	if (bit == 1) vm->pc = vm->heap[jmp] - 1;
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
+	unsigned int bit = checkbit(rload(vm, reg), 1);
+	if (bit == 1) vm->pc = hload(vm, jmp) - 1;
 	frlockmem(vm);
 }
 
 /* goto addr in register if packed status code in register marks l > r */
 static inline void opcode_jmpgrr (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	unsigned int bit = checkbit(vm->registers[reg], 2);
-	if (bit == 1) vm->pc = vm->registers[jmp] - 1;
+	unsigned int bit = checkbit(rload(vm, reg), 2);
+	if (bit == 1) vm->pc = rload(vm, jmp) - 1;
 }
 
 /* goto addr literal if packed status code in register marks l > r */
 static inline void opcode_jmpgrl (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	unsigned int bit = checkbit(vm->registers[reg], 2);
+	unsigned int bit = checkbit(rload(vm, reg), 2);
 	if (bit == 1) vm->pc = jmp - 1;
 }
 
 /* goto addr in memory if packed status code in register marks l > r */
 static inline void opcode_jmpgrh (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
-	unsigned int bit = checkbit(vm->registers[reg], 2);
-	if (bit == 1) vm->pc = vm->heap[jmp] - 1;
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
+	unsigned int bit = checkbit(rload(vm, reg), 2);
+	if (bit == 1) vm->pc = hload(vm, jmp) - 1;
 	frlockmem(vm);
 }
 
 /* goto addr in register if packed status code in register marks l >= r */
 static inline void opcode_jmpgerr (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	unsigned int bit = checkbit(vm->registers[reg], 6);
-	if (bit == 1) vm->pc = vm->registers[jmp] - 1;
+	unsigned int bit = checkbit(rload(vm, reg), 6);
+	if (bit == 1) vm->pc = rload(vm, jmp) - 1;
 }
 
 /* goto addr literal if packed status code in register marks l >= r */
 static inline void opcode_jmpgerl (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	unsigned int bit = checkbit(vm->registers[reg], 6);
+	unsigned int bit = checkbit(rload(vm, reg), 6);
 	if (bit == 1) vm->pc = jmp - 1;
 }
 
 /* goto addr in memory if packed status code in register marks l >= r */
 static inline void opcode_jmpgerh (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
-	unsigned int bit = checkbit(vm->registers[reg], 6);
-	if (bit == 1) vm->pc = vm->heap[jmp] - 1;
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
+	unsigned int bit = checkbit(rload(vm, reg), 6);
+	if (bit == 1) vm->pc = hload(vm, jmp) - 1;
 	frlockmem(vm);
 }
 
 /* fused compare and jump if reg is zero to literal address */
 static inline void opcode_fjmpzrl (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
-	word value = vm->registers[reg];
+	word reg = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
+	word value = rload(vm, reg);
 	if (value == 0) vm->pc = jmp - 1;
 	frlockmem(vm);
 }
@@ -151,56 +151,58 @@ static inline void opcode_fjmpzrl (struct vm *vm) {
 /* fused compare and jump if reg does not equal reg to literal address */
 static inline void opcode_fjmpnerrl (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word reg2 = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word reg2 = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word num0 = vm->registers[reg];
-	word num1 = vm->registers[reg2];
+	word num0 = rload(vm, reg);
+	word num1 = rload(vm, reg2);
 	if (num0 != num1) vm->pc = jmp - 1;
 }
 
 /* fused compare and jump if reg equals reg to literal address */
 static inline void opcode_fjmperrl (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word reg2 = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word reg2 = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word num0 = vm->registers[reg];
-	word num1 = vm->registers[reg2];
+	word num0 = rload(vm, reg);
+	word num1 = rload(vm, reg2);
 	if (num0 == num1) vm->pc = jmp - 1;
 }
 
 /* fused compare and jump if reg equals literal to literal address */
 static inline void opcode_fjmperll (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word num1 = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word num1 = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word num0 = vm->registers[reg];
+	word num0 = rload(vm, reg);
 	if (num0 == num1) vm->pc = jmp - 1;
 }
 
 /* fused compare and jump if reg !equal literal to literal address */
 static inline void opcode_fjmpnerll (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word num1 = vm->heap[++vm->pc];
-	word jmp = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word num1 = hload(vm, ++vm->pc);
+	word jmp = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word num0 = vm->registers[reg];
+	word num0 = rload(vm, reg);
 	if (num0 != num1) vm->pc = jmp - 1;
 }
 
 /* fused decrement and jump if not zero */
 static inline void opcode_loopnzrl (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	if (--vm->registers[reg] != 0) vm->pc = addr - 1;
+	word left = rload(vm, reg) - 1;
+	rstore(vm, reg, left);
+	if (left != 0) vm->pc = addr - 1;
 	/* XXX so GCC cannot make this a conditional move on pc */
 	else __asm__ volatile ("");
 }
@@ -211,15 +213,17 @@ static inline void opcode_floopcopyfhirfhirr (struct vm *vm) {
 	word srcdptr = hload(vm, ++vm->pc);
 	word dstdptr = hload(vm, ++vm->pc);
 	word maxreg = hload(vm, ++vm->pc);
-	word max = vm->registers[maxreg];
-	word srcptr = vm->registers[srcdptr];
-	word dstptr = vm->registers[dstdptr];
+	word max = rload(vm, maxreg);
+	word srcptr = rload(vm, srcdptr);
+	word dstptr = rload(vm, dstdptr);
 
 	/* check both ranges once; we would have faulted if they were
 	 * invalid, so the copy itself needs no checks */
 	checkrange(vm, srcptr, max);
 	checkrange(vm, dstptr, max);
 
+	/* both ranges were validated by checkrange() above, so the raw
+	 * accesses below are in bounds */
 	if (dstptr > srcptr && dstptr - srcptr < max) {
 		for (word i = 0; i < max; i++)
 			vm->heap[dstptr + i] = vm->heap[srcptr + i];
@@ -237,14 +241,14 @@ static inline void opcode_floopeqlfhirfhirrr (struct vm *vm) {
 	word dstdptr = hload(vm, ++vm->pc);
 	word maxreg = hload(vm, ++vm->pc);
 	word destreg = hload(vm, ++vm->pc);
-	word max = vm->registers[maxreg];
-	word srcptr = vm->registers[srcdptr];
-	word dstptr = vm->registers[dstdptr];
+	word max = rload(vm, maxreg);
+	word srcptr = rload(vm, srcdptr);
+	word dstptr = rload(vm, dstdptr);
 
 	/* same deal as the opcode above me */
 	checkrange(vm, srcptr, max);
 	checkrange(vm, dstptr, max);
 
-	vm->registers[destreg] = memcmp(vm->heap + srcptr, vm->heap + dstptr, (size_t)max * sizeof(word)) == 0;
+	rstore(vm, destreg, memcmp(vm->heap + srcptr, vm->heap + dstptr, (size_t)max * sizeof(word)) == 0);
 	frlockmem(vm);
 }

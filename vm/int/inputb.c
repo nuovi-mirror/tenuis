@@ -1,11 +1,13 @@
 #include "vm.h"
+#include "../locks.c"
 #include <stdio.h>
 #include <termios.h>
 #include <unistd.h>
 
 void int_inputb (struct vm *vm) {
-	word base = vm->registers[0];
-	word len = vm->registers[1];
+	wlockmem(vm);
+	word base = rload(vm, 0);
+	word len = rload(vm, 1);
 	word n = 0;
 
 	struct termios told, tnew;
@@ -31,6 +33,8 @@ void int_inputb (struct vm *vm) {
 
 	for (word p = n; p % 4 != 0; p++)
 		bwrite(vm, base + p / 4, p % 4, 0);
+
+	fwlockmem(vm);
 
 	if (tty) tcsetattr(0, TCSANOW, &told);
 }	

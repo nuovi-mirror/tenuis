@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "vm.h"
+#include "../locks.c"
 
 /* NOP */
 static inline void opcode_nop (struct vm *vm) {
@@ -15,7 +16,7 @@ static inline void opcode_halt (struct vm *vm) {
 
 /* return from fault handler */
 static inline void opcode_iret (struct vm *vm) {
-	word sp = vm->registers[63];
+	word sp = rload(vm, 63);
 
 	if (!vm->infault || sp >= vm->heapsize) {
 		vm->error = VMERRFATAL;
@@ -25,8 +26,8 @@ static inline void opcode_iret (struct vm *vm) {
 		return;
 	}
 
-	vm->pc = vm->heap[sp] - 1;	/* NEXT() adds one back */
-	vm->registers[63] = sp - 1;
+	vm->pc = hload(vm, sp) - 1;	/* NEXT() adds one back */
+	rstore(vm, 63, sp - 1);
 	vm->infault = 0;
 }
 
@@ -40,9 +41,9 @@ static inline void opcode___end (struct vm *vm) {
 /* register -> stdout */
 static inline void opcode_printr (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word value = vm->registers[reg];
+	word value = rload(vm, reg);
 	printf("%c%c%c%c", 
 		(value >> 24) & 0xFF,
 		(value >> 16) & 0xFF,
@@ -54,8 +55,8 @@ static inline void opcode_printr (struct vm *vm) {
 /* heap -> stdout */
 static inline void opcode_printh (struct vm *vm) {
 	rlockmem(vm);
-	word addr = vm->heap[++vm->pc];
-	word value = vm->heap[addr];
+	word addr = hload(vm, ++vm->pc);
+	word value = hload(vm, addr);
 	frlockmem(vm);
 	printf("%c%c%c%c", 
 		(value >> 24) & 0xFF,
@@ -68,7 +69,7 @@ static inline void opcode_printh (struct vm *vm) {
 /* inline -> stdout */
 static inline void opcode_printl (struct vm *vm) {
 	rlockmem(vm);
-	word value = vm->heap[++vm->pc];
+	word value = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	printf("%c%c%c%c", 
 		(value >> 24) & 0xFF,
@@ -84,10 +85,10 @@ static inline void opcode_printl (struct vm *vm) {
 /* interrupt inline */
 static inline void opcode_intl (struct vm *vm) {
 	rlockmem(vm);
-	word value = vm->heap[++vm->pc];
+	word value = hload(vm, ++vm->pc);
 	frlockmem(vm);
 
-	if (vm->interrupts[value] == NULL) {
+	if (value >= VMNINTERRUPTS || vm->interrupts[value] == NULL) {
 		vm->error = VMERRFATAL,
 		vm->errcode = VMERRCODEINVALINT,
 		vm->errmsg = "Invalid interrupt!";

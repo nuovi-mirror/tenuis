@@ -1,4 +1,5 @@
 #include "vm.h"
+#include "../locks.c"
 #include "vmthreads.h"
 
 #include <stdio.h>
@@ -6,18 +7,18 @@
 /* spawn thread; sp in reg, pc inline */
 static inline void opcode_spawnrl (struct vm *vm) {
 	rlockmem(vm);
-	word reg = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
+	word reg = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word sp = vm->registers[reg];
+	word sp = rload(vm, reg);
 	vmtnew(vm, sp, addr);
 }
 
 /* spawn thread; sp inline, pc inline */
 static inline void opcode_spawnll (struct vm *vm) {
 	rlockmem(vm);
-	word sp = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
+	word sp = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	vmtnew(vm, sp, addr);
 }

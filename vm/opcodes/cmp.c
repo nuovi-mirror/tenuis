@@ -4,10 +4,12 @@
 /* cmp(reg, reg) -> reg */
 static inline void opcode_cmprrr (struct vm *vm) {
 	rlockmem(vm);
-	word r0 = vm->heap[++vm->pc];
-	word r1 = vm->heap[++vm->pc];
-	word rd = vm->heap[++vm->pc];
+	word r0 = hload(vm, ++vm->pc);
+	word r1 = hload(vm, ++vm->pc);
+	word rd = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	wordcmp(vm->registers[r0], vm->registers[r1], &vm->registers[rd]);
+	word res;
+	wordcmp(rload(vm, r0), rload(vm, r1), &res);
+	rstore(vm, rd, res);
 }
 

@@ -8,10 +8,10 @@ static inline void opcode_addrrr (struct vm *vm) {
 	word r1 = hload(vm, ++vm->pc);
 	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word a0 = vm->registers[r0];
-	word a1 = vm->registers[r1];
+	word a0 = rload(vm, r0);
+	word a1 = rload(vm, r1);
 	word result = a0 + a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 /* inline + reg -> reg */
@@ -21,9 +21,9 @@ static inline void opcode_addlrr (struct vm *vm) {
 	word r1 = hload(vm, ++vm->pc);
 	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word a1 = vm->registers[r1];
+	word a1 = rload(vm, r1);
 	word result = a0 + a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 /* inline + inline -> reg */
@@ -34,7 +34,7 @@ static inline void opcode_addllr (struct vm *vm) {
 	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	word result = a0 + a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 /* mem + mem -> reg */
@@ -47,7 +47,7 @@ static inline void opcode_addhhr (struct vm *vm) {
 	word a1 = hload(vm, h1);
 	frlockmem(vm);
 	word result = a0 + a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 /* mem + mem -> mem */
@@ -89,8 +89,8 @@ static inline void opcode_addrrh (struct vm *vm) {
 	word reg0 = hload(vm, ++vm->pc);
 	word reg1 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
-	word num0 = vm->registers[reg0];
-	word num1 = vm->registers[reg1];
+	word num0 = rload(vm, reg0);
+	word num1 = rload(vm, reg1);
 	word result = num0 + num1;
 	hstore(vm, addr, result);
 	fwlockmem(vm);
@@ -101,7 +101,7 @@ static inline void opcode_addlrh (struct vm *vm) {
 	word num0 = hload(vm, ++vm->pc);
 	word reg0 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
-	word num1 = vm->registers[reg0];
+	word num1 = rload(vm, reg0);
 	word result = num0 + num1;
 	hstore(vm, addr, result);
 	fwlockmem(vm);
@@ -115,5 +115,5 @@ static inline void opcode_addlhr (struct vm *vm) {
 	word num1 = hload(vm, addr);
 	frlockmem(vm);
 	word result = num0 + num1;
-	vm->registers[reg0] = result;
+	rstore(vm, reg0, result);
 }	

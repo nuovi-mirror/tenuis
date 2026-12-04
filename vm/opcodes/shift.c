@@ -3,226 +3,226 @@
 
 static inline void opcode_lshiftrrr (struct vm *vm) {
 	rlockmem(vm);
-	word r0 = vm->heap[++vm->pc];
-	word r1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
+	word r0 = hload(vm, ++vm->pc);
+	word r1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word a0 = vm->registers[r0];
-	word a1 = vm->registers[r1];
+	word a0 = rload(vm, r0);
+	word a1 = rload(vm, r1);
 	word result = a0 << a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 static inline void opcode_lshiftlrr (struct vm *vm) {
 	rlockmem(vm);
-	word a0 = vm->heap[++vm->pc];
-	word r1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
+	word a0 = hload(vm, ++vm->pc);
+	word r1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word a1 = vm->registers[r1];
+	word a1 = rload(vm, r1);
 	word result = a0 << a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 static inline void opcode_lshiftllr (struct vm *vm) {
 	rlockmem(vm);
-	word a0 = vm->heap[++vm->pc];
-	word a1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
+	word a0 = hload(vm, ++vm->pc);
+	word a1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	word result = a0 << a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 static inline void opcode_lshifthhr (struct vm *vm) {
 	rlockmem(vm);
-	word h0 = vm->heap[++vm->pc];
-	word h1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
-	word a0 = vm->heap[h0];
-	word a1 = vm->heap[h1];
+	word h0 = hload(vm, ++vm->pc);
+	word h1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
+	word a0 = hload(vm, h0);
+	word a1 = hload(vm, h1);
 	frlockmem(vm);
 	word result = a0 << a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 static inline void opcode_lshifthhh (struct vm *vm) {
 	wlockmem(vm);
-	word h0 = vm->heap[++vm->pc];
-	word h1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
-	word a0 = vm->heap[h0];
-	word a1 = vm->heap[h1];
+	word h0 = hload(vm, ++vm->pc);
+	word h1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
+	word a0 = hload(vm, h0);
+	word a1 = hload(vm, h1);
 	word result = a0 << a1;
-	vm->heap[dst] = result;
+	hstore(vm, dst, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_lshiftlhh (struct vm *vm) {
 	wlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word h1 = vm->heap[++vm->pc];
-	word dest = vm->heap[++vm->pc];
-	word num1 = vm->heap[h1];
+	word num0 = hload(vm, ++vm->pc);
+	word h1 = hload(vm, ++vm->pc);
+	word dest = hload(vm, ++vm->pc);
+	word num1 = hload(vm, h1);
 	word result = num0 << num1;
-	vm->heap[dest] = result;
+	hstore(vm, dest, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_lshiftllh (struct vm *vm) {
 	wlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word num1 = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
+	word num0 = hload(vm, ++vm->pc);
+	word num1 = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
 	word result = num0 << num1;
-	vm->heap[addr] = result;
+	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_lshiftrrh (struct vm *vm) {
 	wlockmem(vm);
-	word reg0 = vm->heap[++vm->pc];
-	word reg1 = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
-	word num0 = vm->registers[reg0];
-	word num1 = vm->registers[reg1];
+	word reg0 = hload(vm, ++vm->pc);
+	word reg1 = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
+	word num0 = rload(vm, reg0);
+	word num1 = rload(vm, reg1);
 	word result = num0 << num1;
-	vm->heap[addr] = result;
+	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_lshiftlrh (struct vm *vm) {
 	wlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word reg0 = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
-	word num1 = vm->registers[reg0];
+	word num0 = hload(vm, ++vm->pc);
+	word reg0 = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
+	word num1 = rload(vm, reg0);
 	word result = num0 << num1;
-	vm->heap[addr] = result;
+	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_lshiftlhr (struct vm *vm) {
 	rlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
-	word reg0 = vm->heap[++vm->pc];
-	word num1 = vm->heap[addr];
+	word num0 = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
+	word reg0 = hload(vm, ++vm->pc);
+	word num1 = hload(vm, addr);
 	frlockmem(vm);
 	word result = num0 << num1;
-	vm->registers[reg0] = result;
+	rstore(vm, reg0, result);
 }	
 
 /* */
 
 static inline void opcode_rshiftrrr (struct vm *vm) {
 	rlockmem(vm);
-	word r0 = vm->heap[++vm->pc];
-	word r1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
+	word r0 = hload(vm, ++vm->pc);
+	word r1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word a0 = vm->registers[r0];
-	word a1 = vm->registers[r1];
+	word a0 = rload(vm, r0);
+	word a1 = rload(vm, r1);
 	word result = a0 >> a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 static inline void opcode_rshiftlrr (struct vm *vm) {
 	rlockmem(vm);
-	word a0 = vm->heap[++vm->pc];
-	word r1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
+	word a0 = hload(vm, ++vm->pc);
+	word r1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word a1 = vm->registers[r1];
+	word a1 = rload(vm, r1);
 	word result = a0 >> a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 static inline void opcode_rshiftllr (struct vm *vm) {
 	rlockmem(vm);
-	word a0 = vm->heap[++vm->pc];
-	word a1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
+	word a0 = hload(vm, ++vm->pc);
+	word a1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	word result = a0 >> a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 static inline void opcode_rshifthhr (struct vm *vm) {
 	rlockmem(vm);
-	word h0 = vm->heap[++vm->pc];
-	word h1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
-	word a0 = vm->heap[h0];
-	word a1 = vm->heap[h1];
+	word h0 = hload(vm, ++vm->pc);
+	word h1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
+	word a0 = hload(vm, h0);
+	word a1 = hload(vm, h1);
 	frlockmem(vm);
 	word result = a0 >> a1;
-	vm->registers[dst] = result;
+	rstore(vm, dst, result);
 }
 
 static inline void opcode_rshifthhh (struct vm *vm) {
 	wlockmem(vm);
-	word h0 = vm->heap[++vm->pc];
-	word h1 = vm->heap[++vm->pc];
-	word dst = vm->heap[++vm->pc];
-	word a0 = vm->heap[h0];
-	word a1 = vm->heap[h1];
+	word h0 = hload(vm, ++vm->pc);
+	word h1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
+	word a0 = hload(vm, h0);
+	word a1 = hload(vm, h1);
 	word result = a0 >> a1;
-	vm->heap[dst] = result;
+	hstore(vm, dst, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_rshiftlhh (struct vm *vm) {
 	wlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word h1 = vm->heap[++vm->pc];
-	word dest = vm->heap[++vm->pc];
-	word num1 = vm->heap[h1];
+	word num0 = hload(vm, ++vm->pc);
+	word h1 = hload(vm, ++vm->pc);
+	word dest = hload(vm, ++vm->pc);
+	word num1 = hload(vm, h1);
 	word result = num0 >> num1;
-	vm->heap[dest] = result;
+	hstore(vm, dest, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_rshiftllh (struct vm *vm) {
 	wlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word num1 = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
+	word num0 = hload(vm, ++vm->pc);
+	word num1 = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
 	word result = num0 >> num1;
-	vm->heap[addr] = result;
+	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_rshiftrrh (struct vm *vm) {
 	wlockmem(vm);
-	word reg0 = vm->heap[++vm->pc];
-	word reg1 = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
-	word num0 = vm->registers[reg0];
-	word num1 = vm->registers[reg1];
+	word reg0 = hload(vm, ++vm->pc);
+	word reg1 = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
+	word num0 = rload(vm, reg0);
+	word num1 = rload(vm, reg1);
 	word result = num0 >> num1;
-	vm->heap[addr] = result;
+	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_rshiftlrh (struct vm *vm) {
 	wlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word reg0 = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
-	word num1 = vm->registers[reg0];
+	word num0 = hload(vm, ++vm->pc);
+	word reg0 = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
+	word num1 = rload(vm, reg0);
 	word result = num0 >> num1;
-	vm->heap[addr] = result;
+	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
 
 static inline void opcode_rshiftlhr (struct vm *vm) {
 	rlockmem(vm);
-	word num0 = vm->heap[++vm->pc];
-	word addr = vm->heap[++vm->pc];
-	word reg0 = vm->heap[++vm->pc];
-	word num1 = vm->heap[addr];
+	word num0 = hload(vm, ++vm->pc);
+	word addr = hload(vm, ++vm->pc);
+	word reg0 = hload(vm, ++vm->pc);
+	word num1 = hload(vm, addr);
 	frlockmem(vm);
 	word result = num0 >> num1;
-	vm->registers[reg0] = result;
+	rstore(vm, reg0, result);
 }
