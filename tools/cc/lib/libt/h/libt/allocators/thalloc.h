@@ -1,10 +1,10 @@
 #ifndef __libt_allocators_thalloc_h_
 #define __libt_allocators_thalloc_h_
 
-#ifndef thalloc_size
-#define thalloc_size 4096
+#ifndef THALLOC_HEAPSIZE
+#define THALLOC_HEAPSIZE 4096
 #endif
-#define __libt_allocators_thalloc_bsize thalloc_size
+#define __libt_allocators_thalloc_bsize THALLOC_HEAPSIZE
 
 struct __libt_allocators_thalloc_block {
 	word size; /* in words */
@@ -17,6 +17,7 @@ bool __libt_allocators_thalloc_ready = false;
 
 word *thalloc_alloc (word size);
 bool thalloc_free (word *ptr);
+word thalloc_size (word *ptr);
 
 #include <allocators/thalloc.c>
 

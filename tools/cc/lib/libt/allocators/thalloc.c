@@ -63,3 +63,11 @@ bool thalloc_free (word *p) {
 
 	return(true);
 }
+
+word thalloc_size (word *p) {
+	struct __libt_allocators_thalloc_block *b;
+	if (p == null) return(0);
+
+	b = (struct __libt_allocators_thalloc_block *)(p - 1);
+	return (b->size - 1);
+}
