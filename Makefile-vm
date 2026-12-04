@@ -9,6 +9,9 @@ VM_OBJS = \
 	${OBJDIR}/vm/locks.o \
 	${OBJDIR}/vm/lockdefs.o \
 	${OBJDIR}/vm/vfs.o \
+	${OBJDIR}/vm/init/vfsinit.o \
+	${OBJDIR}/vm/init/proginit.o \
+	${OBJDIR}/vm/init/intinit.o \
 	${OBJDIR}/vm/int/print.o \
 	${OBJDIR}/vm/int/rand.o \
 	${OBJDIR}/vm/int/wordtostr.o \
@@ -20,6 +23,7 @@ VM_OBJS = \
 VM_SRCS = \
 	main.c vm.c vm_single.c vm_multi.c helper.c threads.c nums.c \
 	locks.c lockdefs.c vfs.c \
+	init/vfsinit.c init/proginit.c init/intinit.c \
 	int/print.c int/rand.c int/wordtostr.c int/input.c int/inputb.c \
 	int/printb.c int/sha256.c 
 
@@ -29,6 +33,7 @@ vm: ${VM_OBJS} ${OBJDIR}/vm ${OUT}
 ${OBJDIR}/vm:
 	mkdir -p ${OBJDIR}/vm
 	mkdir -p ${OBJDIR}/vm/int
+	mkdir -p ${OBJDIR}/vm/init
 
 ${OBJDIR}/vm:
 ${OBJDIR}/vm/int:
@@ -47,6 +52,11 @@ ${OBJDIR}/vm/vm.o \
 ${OBJDIR}/vm/vm_single.o \
 ${OBJDIR}/vm/vm_multi.o \
 ${OBJDIR}/vm/helper.o: h/vm.h
+
+
+${OBJDIR}/vm/init/proginit.o: h/vm.h
+${OBJDIR}/vm/init/intinit.o: h/vm.h
+${OBJDIR}/vm/init/vfsinit.o: h/vm.h
 
 ${OBJDIR}/vm/threads.o: h/vm.h h/vmthreads.h
 ${OBJDIR}/vm/nums.o: h/vm.h h/nums.h

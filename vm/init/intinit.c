@@ -1,0 +1,17 @@
+#include <stdlib.h>
+#include "vm.h"
+#include "int.h"
+
+void intinit(struct vm *vm) {
+	if (vm == NULL) return;
+
+	/* Interrupts */
+	vm->interrupts = calloc(1, VMNINTERRUPTS * sizeof(*vm->interrupts));
+	vm->interrupts[0] = int_print;
+	vm->interrupts[1] = int_rand;
+	vm->interrupts[2] = int_wordtostr;
+	vm->interrupts[3] = int_input;
+	vm->interrupts[4] = int_inputb;
+	vm->interrupts[5] = int_printb;
+	vm->interrupts[6] = int_sha256;
+}

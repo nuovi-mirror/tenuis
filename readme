@@ -31,6 +31,8 @@ can be tuned by editing the plaintext build script.
 
 
 todo:
+	- finish the VFS
+	- finish breaking up the monolithic init code
 	- add more conditionals
 	- add floating-point opcodes
 	- add more useful fused opcodes

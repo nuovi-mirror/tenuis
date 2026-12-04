@@ -95,6 +95,10 @@ void interpret_multi (struct vm *vm);	/* memory locks always on */
 void bwrite (struct vm *vm, word index, word bpos, byte value);
 byte bread (struct vm *vm, word index, word bpos);
 
+void proginit (struct vm *vm, int argc, char **argv);
+void vfsinit (struct vm *vm);
+void intinit (struct vm *vm);
+
 enum {
 #define OPCODE(name, value, handler, operands) VMOPCODE_##name = value,
 #include "opcodes.def"

@@ -41,7 +41,7 @@ struct file *fs_vfsopen (const char *path, struct vfs *vfs, struct fsflags *flag
 		return NULL;
 	}
 
-	unsigned int i = 0, j = 0, w = 0, k = 0;
+	unsigned int i = 0, j = 0;
 	int uflags, fd;
 	*p = '\0';
 
@@ -75,8 +75,8 @@ struct file *fs_vfsopen (const char *path, struct vfs *vfs, struct fsflags *flag
 	snprintf(rpath, len, "%s/%s", base, remaining);
 
 	while (true) {
-		if (&vfs->fsinval[j] == NULL) break;
-		if (strncmp(&vfs->fsinval[j], rpath, strlen(&vfs->fsinval[j])) == 0) return NULL;
+		if (vfs->fsinval[j] == NULL) break;
+		if (strncmp(vfs->fsinval[j], rpath, strlen(vfs->fsinval[j])) == 0) return NULL;
 		j++;
 	}
 
@@ -96,7 +96,8 @@ struct file *fs_vfsopen (const char *path, struct vfs *vfs, struct fsflags *flag
 		return NULL;
 	}
 
-	if (vfs->maxopen >= vfs->curropen) {
+	if (vfs->curropen >= vfs->maxopen) {
+		close(fd);
 		free(scpy);
 		free(file);
 		return NULL;

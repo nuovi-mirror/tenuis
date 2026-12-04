@@ -13,7 +13,7 @@ struct fsflags {
 
 struct vfs {
 	struct fsmapper *fsmap;	/* vfs -> real path mapper */
-	const char *fsinval;	/* files that cannot be opened */
+	const char **fsinval;	/* files that cannot be opened */
 	struct file **open;	/* open files */
 
 	unsigned int curropen;	/* current open file count */
