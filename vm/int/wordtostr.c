@@ -29,4 +29,5 @@ void int_wordtostr (struct vm *vm) {
 	}
 
 	rstore(vm, 0, words);
-}	fwlockmem(vm);
+	fwlockmem(vm);
+}
