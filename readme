@@ -5,29 +5,51 @@ higher-performance computing. Tenuis achieves this by trying to perform as
 little unneeded work per instruction and need as few instructions as 
 possible to perform a logical operation.
 
+Tenuis uses its own specialized subdialect of C, known as Tenuis C,
+designed specifically to better express concepts introduced by Tenuis.
+The toolchain includes a C preprocessor (cpp, C Pre-Processor), a C to IR 
+compiler (srctoir, SouRCe TO Intermediate Representation), an IR to 
+Assembler compiler (irtoas, Intermediate Representation TO ASsembler), an 
+Assembler (as, ASsembler), an IR optimizer (irop, Intermediate 
+Representation OPtimizer), an Assembler optimizer (ASsembler OPtimizer), 
+a native library for C (libt, Library Tenuis), an ANSI compatibility
+library (Library C / Library ANSI), a native library for cryptographic
+routines (libsors, LIBrary SORS), and a few other miscellaneous tools.
+
+Software can be built using the build helper, bin/compile, which is a
+small Bourne Shell script handling argument construction and the
+compiler pipeline into a usable front-end. It also handles things like
+code injection for the assembly routines held in libt and libsors.
+
+To compile a program using Tenuis native libraries (libt & libsors), run
+
+	/bin/sh bin/compile file.c file.bin
+
+where file.c is the input source code, and file.bin is the output binary.
+Code which needs ANSI/ISO C compat can be compiled by
+
+	/bin/sh bin/compile -a file.c file.bin
+
+the -a option linking in extra ANSI compat libraries and headers. The
+libraries for ANSI compat are very much not close to being complete and
+are more of a best-effort.
+
+To compile the virtual machine and toolset, use the Makefiles included
+at the root of the repo, which use BSD Make syntax.
+
+	make all
+
+or on non-BSD systems
+
+	bmake all
+
+Any compiler which supports the common GNU extensions and C11 Atomics
+should work. Compilers GCC, Clang and TCC have been tested.
+
+Documentation can be found in the readme files spread across this repo
+and in the docs/ directory within this root.
+
 Please note, this is not close to a release. This is very early.
-
-To build software which uses libt (the native C library), include the
-directories tools/cc/lib/libt/ and tools/cc/lib/libt/h/libt/ using the -I
-flag in the C preprocessor. ANSI C is (kind-of) supported via the
-libraries in tools/cc/lib/libc/ and tools/cc/lib/libc/h/. Please include
-these, as well as add #include <ansi.h> or add the -ansi flag to the
-preprocessor step if the software being compiled needs ANSI C. Library
-libsors also exists, providing crypto-ajacent routines, such as entropy
-harvesting. This can be found in tools/cc/lib/libsors and 
-tools/cc/lib/libsors/h/.
-
-Some libt libraries have pieces of them in Assembler and require merging
-with the compiled source code. A helper to compile code easily should be
-present in bin/compile to handle inclusions and merging easily. This can
-be used simply as
-
-	./bin/compile file.c file.bin
-
-where file.c is the C language file and file.bin is the output bytecode.
-
-Settings, such as assembler optimizations flags and what code to link in,
-can be tuned by editing the plaintext build script.
 
 
 todo:
@@ -36,6 +58,6 @@ todo:
 	- add more conditionals
 	- add floating-point opcodes
 	- add more useful fused opcodes
-	- write documentaion on the IR and C dialects
+	- write documentation on the IR and C dialects
 	- improve the IR optimizer
 	- get ANSI C compat
