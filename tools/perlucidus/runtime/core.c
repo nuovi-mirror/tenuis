@@ -1,0 +1,217 @@
+#include <libt/allocators/thalloc.h>
+#include <libt/memory.h>
+#include <libt/string.h>
+#include <perlucidus/runtime.h>
+
+/* core */
+
+struct system *perlucidus_init (word mobjc) {
+	if (mobjc == 0) return(null);
+
+	struct system *system = (struct system *)thalloc_alloc(align(sizeof(struct system)));
+	if (system == null) return(null);
+
+	system->objects = (struct object **)thalloc_alloc(align(mobjc * sizeof(struct object *)));
+	if (system->objects == null) { thalloc_free((word *)system); return(null); }
+
+	system->objcap = mobjc - 1;
+	system->objc = 0;
+	system->mid = 0;
+
+	return(system);
+}
+
+struct object *perlucidus_lookupobj (struct system *system, word id) {
+	if (system == null) return(null);
+	if (system->objects == null) return(null);
+
+	for (word i = 0; i < system->objc; i++)
+		if (system->objects[i]->id == id) return(system->objects[i]);
+
+	return(null);
+}
+
+struct object *perlucidus_alloc (struct system *system, enum objtype type, word size) {
+	if (system == null) return(null);
+	if (size == 0) return(null);
+	if (system->objc >= system->objcap + 1) return(null);
+	word words = align(size);
+
+	struct object *object = (struct object *)thalloc_alloc(align(sizeof(struct object)));
+	if (object == null) return(null);
+
+	system->mid++;
+	object->id = system->mid;
+	object->references = 1;
+	object->type = type;
+	object->size = size;
+
+	switch (type) {
+		case integer:
+			object->data.integer = 0;
+			object->size = 4; /* 4 bytes, 1 word */
+			break;
+
+		case string:
+			object->data.string = (byte *)thalloc_alloc(align(size));
+			if (object->data.string == null) return(null);
+			object->data.string[0] = '\0';
+			object->size = size;
+			break;
+
+		case reference:
+			object->data.reference = null;
+			object->size = 0; /* pointers are sizeless */
+			break;
+
+		default: /* invalid object type */
+			thalloc_free((word *)object);
+			return(null);
+			break;
+	}
+
+	system->objects[system->objc] = object;
+	system->objc++;
+
+	return(object);
+}
+
+bool perlucidus_free (struct object *object) {
+	if (object == null) return(false);
+	union objdata target;
+
+	switch (object->type) {
+		case reference:
+			target = object->data;
+			if (target.reference != null) perlucidus_refdec(target.reference);
+			break;
+
+		case string:
+			thalloc_free((word *)object->data.string);
+			break;
+
+		default: break;
+	}
+
+	thalloc_free((word *)object);
+	return(true);
+}
+
+bool perlucidus_refinc (struct object *object) {
+	if (object == null) return(false);
+	object->references++;
+	return(true);
+}
+
+bool perlucidus_refdec (struct object *object) {
+	if (object == null) return(false);
+	if (object->references < 2) object->references = 1;
+	object->references--;
+	return(true);
+}
+
+bool perlucidus_sweep (struct system *system) {
+	if (system == null) return(false);
+	if (system->objects == null) return(false);
+
+	word i, freed;
+	do {
+		freed = 0;
+		i = 0;
+		while (i < system->objc) {
+			if (system->objects[i]->references == 0) {
+				perlucidus_freefancy(system, system->objects[i]->id);
+				freed++;
+			} else i++;
+		}
+	} while (freed > 0);
+
+	return(true);
+}
+
+bool perlucidus_freefancy (struct system *system, word id) {
+	if (system == null) return(false);
+	if (system->objects == null) return(false);
+
+	for (word i = 0; i < system->objc; i++) {
+		struct object *object = system->objects[i];
+		if (object->id != id) continue;
+
+		if (object->references != 0) return(false);
+		perlucidus_free(object);
+
+		for (word j = i; j < system->objc - 1; j++)
+			system->objects[j] = system->objects[j + 1];
+
+		system->objc--;
+		system->objects[system->objc] = null;
+		return(true);
+	}
+
+	return(false);
+}
+
+bool perlucidus_objwrite (struct object *object, enum objtype type, void *data) {
+	if (object == null) return(false);
+	if (data == null) return(false);
+	if (object->type != type) return(false);
+
+	struct object *target, *old;
+	word t0, t1, t2;
+
+	switch (type) {
+		case reference:
+			target = *(struct object **)data;
+			old = object->data.reference;
+
+			if (old == target) return(true);
+			if (target != null && !perlucidus_refinc(target)) return(false);
+
+			object->data.reference = target;
+			if (old != null) perlucidus_refdec(old);
+
+			break;
+
+		case integer:
+			object->data.integer = *(word *)data;
+			break;
+
+		case string:
+			t0 = lenofstr((byte *)data) + 1;
+			if (t0 < object->size) {
+				thalloc_free((word *)object->data.string);
+				object->data.string = (byte *)thalloc_alloc(align(t0));
+			}
+
+			copystr(data, object->data.string);
+			break;
+
+		default: return(false); break;
+	}
+
+	return(true);
+}
+
+bool perlucidus_objread (struct object *object, enum objtype type, void *result) {
+	if (object == null) return(false);
+	if (result == null) return(false);
+	if (object->type != type) return(false);
+
+	switch(type) {
+		case integer:
+			*(word *)result = object->data.integer;
+			break;
+
+		case reference:
+			*(struct object **)result = object->data.reference;
+			break;
+
+		case string:
+			copystr((const byte *)object->data.string, (byte *)result);
+			break;
+
+		default: return(false); break;
+	}
+
+	return(true);
+}

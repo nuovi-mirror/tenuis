@@ -29,6 +29,7 @@ cat "$1" | "$dir/bin/cpp" $fcpp \
 	-I"$dir/tools/cc/lib/libc/h/" \
 	-I"$dir/tools/cc/lib/libsors/" \
 	-I"$dir/tools/cc/lib/libsors/h/" \
+	-I"./" \
 	| "$dir/bin/srctoir" $fsrctoir \
 	| "$dir/bin/irop" $firop \
 	| "$dir/bin/irtoasm" $firtoasm \

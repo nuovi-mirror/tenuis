@@ -1,0 +1,56 @@
+#!/bin/sh
+
+# patched tools/misc/compile.sh for perlucidus runtimes
+
+while getopts "aib:f" opt; do
+	case "$opt" in
+		a) # ANSI mode
+			fcpp="${fcpp} -ansi"
+			fsrctoir="${fsrctoir} -flenient-convert"
+			;;
+		i) # implicit conversions
+			fsrctoir="${fsrctoir} -fextra-lenient-convert"
+			;;
+		b) # set the base directory
+			vmdir="$OPTARG"
+			;;
+		f) # aggressive optimization
+			fasop="${fasop:--finline 250}"
+			;;
+	esac
+done
+
+back="$(realpath ../../)"
+vmdir="${vmdir:-$back}"
+fasop="${fasop:--finline 80}"
+shift $((OPTIND - 1))
+
+cat "$1" | "$vmdir/bin/cpp" $fcpp \
+	-I"./h/" \
+	-I"$vmdir/tools/cc/lib/libt/" \
+	-I"$vmdir/tools/cc/lib/libt/h/" \
+	-I"$vmdir/tools/cc/lib/libc/" \
+	-I"$vmdir/tools/cc/lib/libc/h/" \
+	-I"$vmdir/tools/cc/lib/libsors/" \
+	-I"$vmdir/tools/cc/lib/libsors/h/" \
+	| "$vmdir/bin/srctoir" $fsrctoir \
+	| "$vmdir/bin/irop" $firop \
+	| "$vmdir/bin/irtoasm" $firtoasm \
+	| {
+		cat
+		cat "$vmdir/tools/cc/lib/libt/memory/copymem.asm"
+		cat "$vmdir/tools/cc/lib/libt/memory/cmpmem.asm"
+		cat "$vmdir/tools/cc/lib/libt/stdio/riowrite.asm"
+		cat "$vmdir/tools/cc/lib/libt/stdio/rioread.asm"
+		cat "$vmdir/tools/cc/lib/libt/error/vmhalt.asm"
+		cat "$vmdir/tools/cc/lib/libt/vm/readword.asm"
+		cat "$vmdir/tools/cc/lib/libt/vm/writeword.asm"
+		cat "$vmdir/tools/cc/lib/libt/vm/fgoto.asm"
+		cat "$vmdir/tools/cc/lib/libt/vm/readpc.asm"
+		cat "$vmdir/tools/cc/lib/libt/vm/vmpush.asm"
+		cat "$vmdir/tools/cc/lib/libt/vm/vmpop.asm"
+		cat "$vmdir/tools/cc/lib/libsors/fortuitus/fortuitus_buff.asm"
+		cat "$vmdir/tools/cc/lib/libsors/nullam/sha256.asm"
+	} | "$vmdir/bin/asappnd" $fasappnd \
+	| "$vmdir/bin/asop" $fasop \
+	| "$vmdir/bin/as" $fas > "$2"
