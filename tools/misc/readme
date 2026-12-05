@@ -1,0 +1,13 @@
+Miscelanious tools and compilation helpers.
+asappnd.awk is a small utility used to parse and merge one or more
+assembler source code files into one stream, used for merging code that
+is written in Assembler with Assembler generated from irtoas.
+compile.sh is a wrapper script and front-end for the compiler suite.
+
+Flags:
+	compile.sh
+		-a		Enable ANSI comparability settings
+		-f		Allow more aggressive optimizations
+		-b <dir>	Specify the base directory with the
+				Tenuis installation
+		-i		Enable lenient conversions

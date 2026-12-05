@@ -1,3 +1,5 @@
+#include <libt/memory.h>
+
 bool, word cmpstr (const byte *a, const byte *b) {
 	word alen = lenofstr(a);
 	word blen = lenofstr(b);

@@ -515,8 +515,22 @@ Val to_word (Val v) {
 	return v;
 }
 
-/* -flenient-convert: let bool and byte/word convert implicitly, as in C */
 int lenient_convert = 0;
+int extra_lenient_convert = 0;
+
+/* an integer constant 0, which ISO C allows wherever a null pointer goes */
+int is_zero_lit (Val v) {
+	return v.kind == V_LIT && v.lit == 0 && is_intlike(v.type);
+}
+
+/* under -fextra-lenient-convert: can any scalar be turned into this scalar type? */
+int lenient_castable (Type from, Type to) {
+	int scalar = is_intlike(from) || is_boolt(from) || is_ptrt(from) || is_nullt(from);
+
+	if (!scalar || is_voidt(to) || is_aggt(to) || is_nullt(to)) return 0;
+	if (to.ptr > 0) return 1;
+	return to.base == B_BOOL || to.base == B_BYTE || to.base == B_WORD;
+}
 
 Val implicit (Val v, Type to, const char *what) {
 	Type from;
@@ -526,6 +540,8 @@ Val implicit (Val v, Type to, const char *what) {
 	if (to.ptr == 0) {
 		if (to.base == B_BOOL) {
 			if (is_boolt(from)) return v;
+			/* ISO: any scalar converts to a bool, true unless it is zero or null */
+			if (lenient_convert && (is_ptrt(from) || is_nullt(from))) return do_cast(v, to);
 			if (lenient_convert && is_intlike(from)) {
 				char *t;
 
@@ -538,8 +554,12 @@ Val implicit (Val v, Type to, const char *what) {
 			if (lenient_convert && is_boolt(from)) return emit_convert(v, mkt(to.base), 0);
 			if (is_intlike(from)) {
 				if (v.kind == V_LIT) {
-					if (to.base == B_BYTE && (v.lit < 0 || v.lit > 255))
-						fail("%s: constant %lld does not fit in a byte", what, v.lit);
+					if (to.base == B_BYTE && (v.lit < 0 || v.lit > 255)) {
+						if (!lenient_convert)
+							fail("%s: constant %lld does not fit in a byte", what, v.lit);
+						v.lit &= 0xFF;
+						snprintf(v.op, sizeof v.op, "%lld", v.lit);
+					}
 					v.type = mkt(to.base);
 					return v;
 				}
@@ -549,6 +569,8 @@ Val implicit (Val v, Type to, const char *what) {
 		}
 	} else {
 		if (is_nullt(from)) { v.type = to; return v; }
+		/* ISO: a constant 0 is a null pointer */
+		if (lenient_convert && is_zero_lit(v)) { v = reg_val(to, "Null"); return v; }
 		if (is_ptrt(from) && same_type(from, to)) {
 			if (from.bconst && !to.bconst) fail("%s: discards const (%s to %s)", what, tstr(from), tstr(to));
 			return v;
@@ -558,6 +580,17 @@ Val implicit (Val v, Type to, const char *what) {
 			if (from.bconst && !to.bconst) fail("%s: discards const (%s to %s)", what, tstr(from), tstr(to));
 			return do_cast(v, to);
 		}
+	}
+	if (extra_lenient_convert && lenient_castable(from, to)) {
+		Type wt = mkt(B_WORD);
+
+		if (is_ptrt(from) && is_ptrt(to) && from.bconst && !to.bconst)
+			fail("%s: discards const (%s to %s)", what, tstr(from), tstr(to));
+		/* pointers and bools reach a byte or a pointer by way of a word */
+		if ((to.ptr == 0 && to.base == B_BYTE && (is_ptrt(from) || is_nullt(from))) ||
+		    (to.ptr > 0 && is_boolt(from)))
+			return do_cast(do_cast(v, wt), to);
+		return do_cast(v, to);
 	}
 	fail("%s: cannot convert %s to %s", what, tstr(from), tstr(to));
 }
@@ -668,6 +701,37 @@ Val do_arith (const char *op, Val l, Val r, const char *dest) {
 Val do_compare (const char *op, Val l, Val r) {
 	Val v;
 
+	if (lenient_convert) {
+		Type wt = mkt(B_WORD);
+
+		l = mat(l);
+		r = mat(r);
+		/* ISO: a bool beside an integer is compared as a word */
+		if (is_boolt(l.type) && is_intlike(r.type)) l = do_cast(l, wt);
+		else if (is_boolt(r.type) && is_intlike(l.type)) r = do_cast(r, wt);
+		/* ISO: a pointer may be compared with a constant 0 */
+		if (is_ptrt(l.type) && is_zero_lit(r)) r = reg_val(mkt(B_NULL), "Null");
+		else if (is_ptrt(r.type) && is_zero_lit(l)) l = reg_val(mkt(B_NULL), "Null");
+		/* ISO: a void pointer may be compared with any object pointer */
+		if (is_ptrt(l.type) && is_ptrt(r.type) && (is_voidp(l.type) || is_voidp(r.type)) &&
+		    strcmp(irtype(l.type), irtype(r.type)) != 0)
+			r = do_cast(r, l.type);
+	}
+	if (extra_lenient_convert) {
+		Type wt = mkt(B_WORD);
+
+		l = mat(l);
+		r = mat(r);
+		/* a bool beside a pointer is compared as a word */
+		if (is_boolt(l.type) && (is_ptrt(r.type) || is_nullt(r.type))) l = do_cast(l, wt);
+		if (is_boolt(r.type) && (is_ptrt(l.type) || is_nullt(l.type))) r = do_cast(r, wt);
+		/* an integer beside a pointer is compared as that pointer */
+		if (is_ptrt(l.type) && is_intlike(r.type)) r = do_cast(r, l.type);
+		else if (is_ptrt(r.type) && is_intlike(l.type)) l = do_cast(l, r.type);
+		/* two different pointer types are compared as the left one */
+		else if (is_ptrt(l.type) && is_ptrt(r.type) && strcmp(irtype(l.type), irtype(r.type)) != 0)
+			r = do_cast(r, l.type);
+	}
 	if (is_intlike(l.type) && is_intlike(r.type)) {
 		l = to_word(l);
 		r = to_word(r);
@@ -2763,9 +2827,11 @@ int main (int argc, char **argv) {
 
 	for (i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "-flenient-convert")) lenient_convert = 1;
-		else if (!strcmp(argv[i], "-fno-lenient-convert")) lenient_convert = 0;
+		else if (!strcmp(argv[i], "-fno-lenient-convert")) lenient_convert = extra_lenient_convert = 0;
+		else if (!strcmp(argv[i], "-fextra-lenient-convert")) lenient_convert = extra_lenient_convert = 1;
+		else if (!strcmp(argv[i], "-fno-extra-lenient-convert")) extra_lenient_convert = 0;
 		else {
-			fprintf(stderr, "usage: %s [-flenient-convert] < file.c > file.ir\n", argv[0]);
+			fprintf(stderr, "usage: %s [-flenient-convert] [-fextra-lenient-convert] < file.c > file.ir\n", argv[0]);
 			return 1;
 		}
 	}

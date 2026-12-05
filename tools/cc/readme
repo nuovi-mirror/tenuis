@@ -3,3 +3,23 @@ based on ANSI C99, plus a few libraries intended to make it mostly
 compatable with ANSI C99. This contains a preprocessor, a C to IR
 compiler, and a (naive, unoptimized) IR to Assembler compiler. An IR and
 assembler optimizer exist, but are mostly naieve.
+
+Flags:
+
+	cpp:
+		-ansi			- Link in ANSI libraries; same as
+					  prepending #include <ansi.h> to
+					  each source file.
+
+	srctior:
+		-flenient-convert	- Conversions that normally
+					  require a cast in Tenuis C but
+					  are implicit in ISO C are now
+					  implicit.
+		-fextra-lenient-convert - Conversions that normally 
+					  require a cast in both ISO C 
+					  and Tenuis C are now implicit.
+
+	asop:
+		-finline <n>		- Allow inlining of functions of
+					  up to N opcodes total.

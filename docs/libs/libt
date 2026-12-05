@@ -226,7 +226,7 @@ routines that are generally useful to everyday applications.
 						word size  - Size in words
 
 				Functions:
-					struct tsalloc_allocator *tsaloc_init
+					struct tsalloc_allocator *tsalloc_init
 						(word size) - Initialize a stack
 							of words size for usage.
 							Gets backing memory from

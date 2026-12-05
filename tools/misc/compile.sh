@@ -1,11 +1,28 @@
 #!/bin/sh
 
-dir=$(pwd)
-fasop="-finline 80"
-fsrctoir="-flenient-convert"
+while getopts "aib:f" opt; do
+	case "$opt" in
+		a) # ANSI mode
+			fcpp="${fcpp} -ansi"
+			fsrctoir="${fsrctoir} -flenient-convert"
+			;;
+		i) # implicit conversions
+			fsrctoir="${fsrctoir} -fextra-lenient-convert"
+			;;
+		b) # set the base directory
+			dir="$OPTARG"
+			;;
+		f) # aggressive optimization
+			fasop="${fasop:--finline 250}"
+			;;
+	esac
+done
 
-cat "$1" | ./bin/cpp \
-	-ansi \
+dir="${dir:-$(pwd)}"
+fasop="${fasop:--finline 80}"
+shift $((OPTIND - 1))
+
+cat "$1" | "$dir/bin/cpp" $fcpp \
 	-I"$dir/tools/cc/lib/libt/" \
 	-I"$dir/tools/cc/lib/libt/h/" \
 	-I"$dir/tools/cc/lib/libc/" \
@@ -13,8 +30,8 @@ cat "$1" | ./bin/cpp \
 	-I"$dir/tools/cc/lib/libsors/" \
 	-I"$dir/tools/cc/lib/libsors/h/" \
 	| "$dir/bin/srctoir" $fsrctoir \
-	| "$dir/bin/irop" \
-	| "$dir/bin/irtoasm" \
+	| "$dir/bin/irop" $firop \
+	| "$dir/bin/irtoasm" $firtoasm \
 	| {
 		cat
 		cat "$dir/tools/cc/lib/libt/memory/copymem.asm"
@@ -30,6 +47,6 @@ cat "$1" | ./bin/cpp \
 		cat "$dir/tools/cc/lib/libt/vm/vmpop.asm"
 		cat "$dir/tools/cc/lib/libsors/fortuitus/fortuitus_buff.asm"
 		cat "$dir/tools/cc/lib/libsors/nullam/sha256.asm"
-	} | "$dir/bin/asappnd" \
+	} | "$dir/bin/asappnd" $fasappnd \
 	| "$dir/bin/asop" $fasop \
-	| "$dir/bin/as" > "$2"
+	| "$dir/bin/as" $fas > "$2"
