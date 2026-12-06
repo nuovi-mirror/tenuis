@@ -9,9 +9,9 @@
 #define VFSERRFLAGS 6
 #define VFSERRCLOSE 7
 
-#define VFSFLAGS_R 0x80000000
-#define VFSFLAGS_W 0x40000000
-#define VFSFLAGS_RW 0xC0000000
+#define VFSFLAGS_R 0x1
+#define VFSFLAGS_W 0x2
+#define VFSFLAGS_RW 0x3
 
 word, word rvfsopen (const byte *path, word pathlen, word flags);
 word, word rvfsread (word vfd, byte *buff, word lenhi, word lenlo, word offsethi, word offsetlo);
