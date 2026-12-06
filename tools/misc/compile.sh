@@ -40,15 +40,24 @@ cat "$1" | "$dir/bin/cpp" $fcpp \
 		cat
 		cat "$dir/tools/cc/lib/libt/memory/copymem.asm"
 		cat "$dir/tools/cc/lib/libt/memory/cmpmem.asm"
+
 		cat "$dir/tools/cc/lib/libt/stdio/riowrite.asm"
 		cat "$dir/tools/cc/lib/libt/stdio/rioread.asm"
+
 		cat "$dir/tools/cc/lib/libt/error/vmhalt.asm"
+
 		cat "$dir/tools/cc/lib/libt/vm/readword.asm"
 		cat "$dir/tools/cc/lib/libt/vm/writeword.asm"
 		cat "$dir/tools/cc/lib/libt/vm/fgoto.asm"
 		cat "$dir/tools/cc/lib/libt/vm/readpc.asm"
 		cat "$dir/tools/cc/lib/libt/vm/vmpush.asm"
 		cat "$dir/tools/cc/lib/libt/vm/vmpop.asm"
+
+		cat "$dir/tools/cc/lib/libt/vfs/rvfsopen.asm"
+		cat "$dir/tools/cc/lib/libt/vfs/rvfsclose.asm"
+		cat "$dir/tools/cc/lib/libt/vfs/rvfsread.asm"
+		cat "$dir/tools/cc/lib/libt/vfs/rvfswrite.asm"
+
 		cat "$dir/tools/cc/lib/libsors/fortuitus/fortuitus_buff.asm"
 		cat "$dir/tools/cc/lib/libsors/nullam/sha256.asm"
 	} | "$dir/bin/asappnd" $fasappnd \

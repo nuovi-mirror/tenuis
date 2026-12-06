@@ -1,0 +1,84 @@
+The VFS is a virtual filesystem abstraction provided by the virtual
+machine intended to add an extra sandboxing layer and a platform
+abstraction around common file paths. The VFS works on a system
+of VFDs, a word which represents an open file (best comparable to
+a UNIX file descriptor), virtual file paths, and bitmaps representing
+flags to open a file with.
+
+A virtual path is a platform-independent file path. These start with the
+'%' character, followed by a string to represent the base location,
+and directories separated by the '/' character after that point (with a
+directory separator immediatly after the base), with the last string
+before a directory separator which does not start with one being the
+file itself. This is used to allow filesystem differences between
+different systems to not be known by programs running against the
+virtual machine.
+
+A few rules go with these, being that directory traversal with '../' on
+UNIX systems is not allowed explicitly as well as paths who's real path
+starts with specific strings being disallowed. The exact disallow list
+(known as the no-open list) varies per operating system and implimentation,
+as well as the build and end user, as it can be set by them. Files which
+start in a directory which matches this cannot be opened.
+
+The valid base paths include
+
+	home - used to represent the user's home folder
+	temp - used to represent a place for temporary files
+	raw  - raw file access to the host; described later
+
+eg. if I wish to create a temporary file, I may create
+
+	%temp/some-random-string
+
+or if I wish to save persistent state,
+
+	%home/my-app/state
+
+The raw base represents the real filesystem, which varies by platform.
+On systems which use UNIX hiearichal fileystsems, it maps to the root,
+and on systems which use DOS drive letters, the first directory specifes
+the drive. eg. I may be able to say
+
+	%raw/C/Program Files/my-app/file.json
+
+on Windows systems, but this path will be invalid on UNIX systems. The
+example path maps to
+
+	C:\Program Files\my-app\file.json
+
+and a similar example on UNIX,
+
+	%raw/home/my-user/file.json
+
+would map to
+
+	/home/my-user/file.json
+
+Using the raw base is advised against unless there is a good reason to
+do so.
+
+The flags to open a file with are represented by a bitmap, each position
+being a flag, and if the bit is set, the option is enabled. Starting at
+bit position 31 (the high area, since the VM is big endian), 
+
+	0 : Read enable
+	1 : Write enable
+
+This should be pretty simple, eg. if it 31 is set, the file can be read.
+If bit 30 is set, the file can be written to.
+
+The error codes include
+
+	0 : No error
+	1 : Generic error
+	2 : Invalid path
+	3 : Restricted; the path is not allowed to be opened
+	4 : Internal error
+	5 : Invalid usage, such as an invalid VFD
+	6 : Invalid flags, or the flag combo is not allowed
+	7 : Too many files open
+
+If an error happens in a read or write after some bytes have already been
+transferred, the call succeeds with the count transferred and the error
+is reported by the next call.
