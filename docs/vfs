@@ -82,3 +82,10 @@ The error codes include
 If an error happens in a read or write after some bytes have already been
 transferred, the call succeeds with the count transferred and the error
 is reported by the next call.
+
+Now the only real reason %real exists is so programs can write outside
+of the main bases if needed, such as one that interacts with system
+related or control-ajacent files, as well as (the big one) so the ANSI
+compatability layer could have something to base file operations on,
+since most programs expect real file paths. Sandboxing is more of
+a benifit than the primary purpose.
