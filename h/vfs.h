@@ -23,7 +23,8 @@ struct vfs {
 	struct fsmapper *fsmap;	/* vfs -> real path mapper */
 	const char **fsinval;	/* files that cannot be opened */
 	struct file **open;	/* open files */
-
+	word *vfds;		/* VM fd -> file* mappings;
+				 * vfds[n] -> open[n] */
 	unsigned int curropen;	/* current open file count */
 	unsigned int maxopen;	/* max open file count */
 };
@@ -34,6 +35,11 @@ const char *resolver_real (void);
 
 struct file *vfsopen (const char *vfspath, struct vfs *vfs, struct fsflags *flags);
 unsigned long vfsgetrsize (struct file *file);
+void vfsupdate (struct file *file);
+struct file *vfsvfdmap (struct vfs *vfs, word vfd);
+
+int vfsread (struct file *file, void *buff, dword size, dword offset);
+int vfswrite (struct file *file, void *buff, dword size, dword offset);
 
 /* UNIX implimentation */
 

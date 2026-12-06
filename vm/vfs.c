@@ -136,6 +136,12 @@ void vfsupdate (struct file *file) {
 	return;
 }
 
+struct file *vfsvfdmap (struct vfs *vfs, word vfd) {
+	if (vfd > maxopen) return NULL;
+	if (vfs->open[vfs] == NULL) return NULL;
+	return vfs->open[vfs];
+}
+
 int vfsread (struct file *file, void *buff, dword size, dword offset) {
 	if (file == 0) return -1;
 	if (buff == 0) return -1;
