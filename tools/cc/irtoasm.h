@@ -12,23 +12,20 @@ enum { T_WORD, T_BYTE, T_BOOL, T_BPTR, T_WPTR };
 
 enum { ADD, SUB, MUL, DIV, MOD, AND, OR, XOR, SHL, SHR };
 
-static const struct { const char *hhh, *rrr, *lhh, *llh; int comm; } alu[] = {
-	{ "addhhh", "addrrr", "addlhh", "addllh", 1 },
-	{ "subhhh", "subrrr", "sublhh", "subllh", 0 },
-	{ "mulhhh", "mulrrr", "mullhh", "mulllh", 1 },
-	{ "divhhh", "divrrr", "divlhh", "divllh", 0 },
-	{ "modhhh", "modrrr", "modlhh", "modllh", 0 },
-	{ "andhhh", "andrrr", "andlhh", "andllh", 1 },
-	{ "orhhh", "orrrr", "orlhh", "orllh", 1 },
-	{ "xorhhh", "xorrrr", "xorlhh", "xorllh", 1 },
-	{ "lshifthhh", "lshiftrrr", "lshiftlhh", "lshiftllh", 0 },
-	{ "rshifthhh", "rshiftrrr", "rshiftlhh", "rshiftllh", 0 },
+static const struct { const char *base; int comm; } alu[] = {
+	{ "add", 1 }, { "sub", 0 }, { "mul", 1 }, { "div", 0 }, { "mod", 0 },
+	{ "and", 1 }, { "or", 1 }, { "xor", 1 }, { "lshift", 0 }, { "rshift", 0 },
 };
+
+#define REG_FIRST 5
+#define REG_LAST 62
 
 typedef struct Sym {
 	char *name;
 	char *label;
 	int type;
+	int reg;		/* the register it lives in, or -1 for a word of memory */
+	int used;		/* anything in the function ever mentions it */
 } Sym;
 
 typedef struct SymTab {
@@ -50,6 +47,23 @@ typedef struct Fn {
 	struct Fn **calls;
 	int ncalls, ccalls;
 	int external;
+	int hasbody;
+	int first, last;	/* its lines of IR: Function (or Initialize) ... Finish */
+	char **lname;		/* its locals, parameters included, ... */
+	long *lw;		/* ... how much each is used (loops count for more) ... */
+	int *lreg;		/* ... and the register each was given, or -1 */
+	int nl;
+	int ra_reg;		/* the register its return address lives in, or -1 */
+	unsigned long long mask;	/* every register it uses */
+	long wtotal;
+	int planned;
+	char **kname;		/* literals kept in registers: the text, ... */
+	long *kw;			/* ... how much each is used, ... */
+	int *kreg;		/* ... and the register */
+	int nk;
+	int ncl;			/* the calls in it, and which locals are live after each */
+	int *clline;
+	unsigned char **cllive;
 } Fn;
 
 typedef struct Opnd {
@@ -85,12 +99,14 @@ static Fn **fns;
 static int nfns;
 
 static Fn *cur;				/* function being compiled */
-static char *cur_ra;			/* its return address slot */
+static char *cur_ra;			/* its return address slot, if that is not in a register */
+static int cur_ra_reg;			/* ... or the register it is in (else -1) */
+static int regalloc = 1;		/* keep variables in registers (-n turns it off) */
 static char *cur_fb;			/* its saved stack pointer slot, or NULL */
 static Sym *cur_vb, *cur_vn;		/* variadic function: where its extra arguments start, and how many */
 static char **jname, **jlabel;		/* its IR labels */
 static int njl, cjl;
-static unsigned nret, narr, nstr;
+static unsigned nret, narr, nstr, nrv;
 
 static char *entry;
 static int report;

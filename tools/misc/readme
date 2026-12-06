@@ -11,3 +11,4 @@ Flags:
 		-b <dir>	Specify the base directory with the
 				Tenuis installation
 		-i		Enable lenient conversions
+		-R		Force all data to be held in memory

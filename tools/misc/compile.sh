@@ -1,6 +1,6 @@
 #!/bin/sh
 
-while getopts "aib:f" opt; do
+while getopts "aib:fR" opt; do
 	case "$opt" in
 		a) # ANSI mode
 			fcpp="${fcpp} -ansi"
@@ -14,6 +14,9 @@ while getopts "aib:f" opt; do
 			;;
 		f) # aggressive optimization
 			fasop="${fasop:--finline 250}"
+			;;
+		R) # keep every variable in memory (no register allocation)
+			firtoasm="${firtoasm} -n"
 			;;
 	esac
 done

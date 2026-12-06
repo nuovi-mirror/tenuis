@@ -162,7 +162,16 @@ Sym *sym_find (SymTab *tab, const char *name) {
 	return NULL;
 }
 
-/* a new variable: one word of zeroed memory */
+/* which of f's locals is called name (-1: none) */
+int fn_local (Fn *f, const char *name) {
+	int i;
+
+	for (i = 0; i < f->nl; i++)
+		if (!strcmp(f->lname[i], name)) return i;
+	return -1;
+}
+
+/* a new variable: a register, or one word of zeroed memory */
 Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type) {
 	Sym *s;
 
@@ -171,13 +180,25 @@ Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type) {
 	s->name = xstrdup(name);
 	s->label = mklabel(prefix, name);
 	s->type = type;
+	s->reg = -1;
+	s->used = 1;
+	if (tab == &ltab && cur && cur->planned) {
+		int k = fn_local(cur, name);
+
+		if (k >= 0) {
+			s->reg = cur->lreg[k];
+			s->used = cur->lw[k] > 0;
+		}
+	}
 	if (tab->n == tab->cap) {
 		tab->cap = tab->cap ? tab->cap * 2 : 64;
 		tab->v = xrealloc(tab->v, (unsigned long)tab->cap * sizeof *tab->v);
 	}
 	tab->v[tab->n++] = s;
-	bprintf(&data, "%s: .word 0\n", s->label);
-	ndata++;
+	if (s->reg < 0) {
+		bprintf(&data, "%s: .word 0\n", s->label);
+		ndata++;
+	}
 	return s;
 }
 
@@ -329,6 +350,8 @@ void prescan (void) {
 			f->defined = 1;
 			f->external = 0;
 			f->nrets = h.nrets;
+			f->hasbody = 1;
+			f->first = i;
 		} else if (!strcmp(op, "External") && !strcmp(tk(&t, 1), "Function")) {
 			Toks ext = t;
 			ext.v++;
@@ -352,7 +375,10 @@ void prescan (void) {
 		} else if (!strcmp(op, "Initialize")) {
 			f = fn_get(".init");
 			f->defined = 1;
+			f->hasbody = 1;
+			f->first = i;
 		} else if (!strcmp(op, "Finish")) {
+			if (f) f->last = i;
 			f = NULL;
 		} else if (!strcmp(op, "Entry")) {
 			entry = xstrdup(tk(&t, 1));
@@ -385,20 +411,405 @@ void prescan (void) {
 }
 
 
-/* operands */
+#define RA_WEIGHT 3		/* the return address: popped once, jumped to once */
 
-void ld (int r, Opnd o) {
-	if (o.lit) ins("loadlr %s, r%d", o.text, r);
-	else ins("loadhr %s, r%d", o.sym->label, r);
+void fn_add_local (Fn *f, const char *name) {
+	if (fn_local(f, name) >= 0) return;
+	f->lname = xrealloc(f->lname, (unsigned long)(f->nl + 1) * sizeof *f->lname);
+	f->lw = xrealloc(f->lw, (unsigned long)(f->nl + 1) * sizeof *f->lw);
+	f->lreg = xrealloc(f->lreg, (unsigned long)(f->nl + 1) * sizeof *f->lreg);
+	f->lname[f->nl] = xstrdup(name);
+	f->lw[f->nl] = 0;
+	f->lreg[f->nl] = -1;
+	f->nl++;
 }
 
+/* how much one use counts for, by the number of loops around it */
+long use_weight (int depth) {
+	static const long w[] = { 1, 10, 100, 1000 };
+
+	return w[depth > 3 ? 3 : depth];
+}
+
+#define MAXCONSTS 12
+
+int const_reg (const char *text) {
+	int i;
+
+	if (!cur || !cur->planned) return -1;
+	for (i = 0; i < cur->nk; i++)
+		if (!strcmp(cur->kname[i], text)) return cur->kreg[i];
+	return -1;
+}
+
+void fn_add_const (Fn *f, const char *text, long w) {
+	int i;
+
+	for (i = 0; i < f->nk; i++)
+		if (!strcmp(f->kname[i], text)) { f->kw[i] += w; return; }
+	if (f->nk == MAXCONSTS) return;
+	f->kname = xrealloc(f->kname, (unsigned long)(f->nk + 1) * sizeof *f->kname);
+	f->kw = xrealloc(f->kw, (unsigned long)(f->nk + 1) * sizeof *f->kw);
+	f->kreg = xrealloc(f->kreg, (unsigned long)(f->nk + 1) * sizeof *f->kreg);
+	f->kname[f->nk] = xstrdup(text);
+	f->kw[f->nk] = w;
+	f->kreg[f->nk++] = -1;
+}
+
+/* find f's locals and count how much each is used */
+void plan_uses (Fn *f) {
+	Toks t = {0};
+	int n = f->last - f->first + 1, i, j, k, nlab = 0;
+	int *depth = xmalloc((unsigned long)n * sizeof *depth);
+	int *labat = xmalloc((unsigned long)n * sizeof *labat);
+	char **labname = xmalloc((unsigned long)n * sizeof *labname);
+	Hdr h;
+
+	memset(depth, 0, (unsigned long)n * sizeof *depth);
+	for (i = f->first; i <= f->last; i++) {
+		size_t len;
+
+		cur_line = (unsigned)i + 1;
+		tokenize(lines[i], &t);
+		if (t.n == 0) continue;
+		len = strlen(t.v[0]);
+		if (i == f->first && !strcmp(t.v[0], "Function")) {
+			parse_hdr(&t, &h);
+			for (j = 0; j < h.nparams; j++) fn_add_local(f, h.pname[j]);
+		} else if (!strcmp(t.v[0], "Define")) {
+			fn_add_local(f, t.v[t.n - 1]);
+		} else if (t.n == 1 && len > 1 && t.v[0][len - 1] == ':') {
+			labname[nlab] = xstrdup(t.v[0]);
+			labname[nlab][len - 1] = 0;
+			labat[nlab++] = i - f->first;
+		}
+	}
+	/* a jump back to a label earlier on puts everything in between in a loop */
+	for (i = f->first; i <= f->last; i++) {
+		tokenize(lines[i], &t);
+		if (t.n < 2 || strcmp(t.v[0], "Goto")) continue;
+		for (j = 0; j < nlab; j++) {
+			if (strcmp(labname[j], t.v[1])) continue;
+			if (labat[j] <= i - f->first)
+				for (k = labat[j]; k <= i - f->first; k++) depth[k]++;
+			break;
+		}
+	}
+	for (i = f->first; i <= f->last; i++) {
+		tokenize(lines[i], &t);
+		if (t.n == 0 || !strcmp(t.v[0], "Define") || !strcmp(t.v[0], "Function")) continue;
+		for (j = 1; j < t.n; j++) {
+			k = fn_local(f, t.v[j]);
+			if (k >= 0) f->lw[k] += use_weight(depth[i - f->first]);
+		}
+		if (depth[i - f->first] > 0) {		/* literals that would be loaded on every pass */
+			const char *op = t.v[0], *c[2] = {NULL, NULL};
+
+			if (!strcmp(op, "Goto") && t.n == 6 && strcmp(t.v[4], "==") && strcmp(t.v[4], "!=")) { c[0] = t.v[3]; c[1] = t.v[5]; }
+			else if (!strcmp(op, "Compare") && t.n == 6) { c[0] = t.v[1]; c[1] = t.v[3]; }
+			else if ((!strcmp(op, "Divide") || !strcmp(op, "Modulo")) && t.n == 6) c[0] = t.v[3];
+			else if (!strcmp(op, "Shift") && t.n == 7) c[0] = t.v[4];
+			else if (!strcmp(op, "Store") && t.n == 4) c[0] = t.v[1];
+			for (j = 0; j < 2; j++)
+				if (c[j] && is_number(c[j]) && fn_local(f, c[j]) < 0)
+					fn_add_const(f, c[j], use_weight(depth[i - f->first]));
+		}
+	}
+	cur_line = 0;
+	free(depth);
+	free(labat);
+	for (i = 0; i < nlab; i++) free(labname[i]);
+	free(labname);
+}
+
+#define BIT(set, k) ((set)[(k) >> 3] >> ((k) & 7) & 1)
+#define SETBIT(set, k) ((set)[(k) >> 3] |= (unsigned char)(1 << ((k) & 7)))
+
+void plan_live (Fn *f) {
+	Toks t = {0};
+	int n = f->last - f->first + 1, nb = (f->nl + 7) / 8 + 1, i, j, k, nlab = 0, changed;
+	unsigned char *use = xmalloc((unsigned long)n * (unsigned long)nb);
+	unsigned char *def = xmalloc((unsigned long)n * (unsigned long)nb);
+	unsigned char *in = xmalloc((unsigned long)n * (unsigned long)nb);
+	unsigned char *out = xmalloc((unsigned long)n * (unsigned long)nb);
+	int *labat = xmalloc((unsigned long)n * sizeof *labat);
+	int *tgt = xmalloc((unsigned long)n * sizeof *tgt);	/* where line i jumps to, or -1 */
+	char *fall = xmalloc((unsigned long)n);			/* can line i go on to the next one? */
+	char **labname = xmalloc((unsigned long)n * sizeof *labname);
+
+	memset(use, 0, (unsigned long)n * (unsigned long)nb);
+	memset(def, 0, (unsigned long)n * (unsigned long)nb);
+	memset(in, 0, (unsigned long)n * (unsigned long)nb);
+	memset(out, 0, (unsigned long)n * (unsigned long)nb);
+	for (i = 0; i < n; i++) { tgt[i] = -1; fall[i] = 1; }
+	for (i = 0; i < n; i++) {
+		size_t len;
+
+		tokenize(lines[f->first + i], &t);
+		if (t.n == 0) continue;
+		len = strlen(t.v[0]);
+		if (t.n == 1 && len > 1 && t.v[0][len - 1] == ':') {
+			labname[nlab] = xstrdup(t.v[0]);
+			labname[nlab][len - 1] = 0;
+			labat[nlab++] = i;
+		}
+	}
+	for (i = 0; i < n; i++) {
+		int arrow = -1;
+		unsigned char *u = use + (unsigned long)i * (unsigned long)nb, *d = def + (unsigned long)i * (unsigned long)nb;
+
+		cur_line = (unsigned)(f->first + i) + 1;
+		tokenize(lines[f->first + i], &t);
+		if (t.n == 0) continue;
+		if (!strcmp(t.v[0], "Define") || !strcmp(t.v[0], "Function") || !strcmp(t.v[0], "Initialize") ||
+		    !strcmp(t.v[0], "Finish") || !strcmp(t.v[0], "External")) continue;
+		for (j = 0; j < t.n; j++) if (!strcmp(t.v[j], "->")) { arrow = j; break; }
+		for (j = 1; j < t.n; j++) {
+			k = fn_local(f, t.v[j]);
+			if (k < 0) continue;
+			if (arrow >= 0 && j > arrow) SETBIT(d, k);
+			else SETBIT(u, k);
+		}
+		if (!strcmp(t.v[0], "Return")) fall[i] = 0;
+		if (!strcmp(t.v[0], "Goto") && t.n >= 2) {
+			for (j = 0; j < nlab; j++)
+				if (!strcmp(labname[j], t.v[1])) { tgt[i] = labat[j]; break; }
+			if (tgt[i] < 0) fail("jump to unknown label '%s'", t.v[1]);	/* the main pass would too */
+			if (t.n == 2) fall[i] = 0;
+		}
+	}
+	cur_line = 0;
+	do {
+		changed = 0;
+		for (i = n - 1; i >= 0; i--) {
+			unsigned char *o = out + (unsigned long)i * (unsigned long)nb, *l = in + (unsigned long)i * (unsigned long)nb;
+			unsigned char *u = use + (unsigned long)i * (unsigned long)nb, *d = def + (unsigned long)i * (unsigned long)nb;
+
+			for (k = 0; k < nb; k++) {
+				unsigned char want = 0, nl_;
+
+				if (fall[i] && i + 1 < n) want |= in[(unsigned long)(i + 1) * (unsigned long)nb + (unsigned long)k];
+				if (tgt[i] >= 0) want |= in[(unsigned long)tgt[i] * (unsigned long)nb + (unsigned long)k];
+				o[k] = want;
+				nl_ = (unsigned char)(u[k] | (want & (unsigned char)~d[k]));
+				if (nl_ != l[k]) { l[k] = nl_; changed = 1; }
+			}
+		}
+	} while (changed);
+	/* keep what is live after each call, less what the call itself writes */
+	for (i = 0; i < n; i++) {
+		unsigned char *keep;
+
+		tokenize(lines[f->first + i], &t);
+		if (t.n == 0 || strcmp(t.v[0], "Call")) continue;
+		keep = xmalloc((unsigned long)nb);
+		for (k = 0; k < nb; k++)
+			keep[k] = (unsigned char)(out[(unsigned long)i * (unsigned long)nb + (unsigned long)k] &
+			    (unsigned char)~def[(unsigned long)i * (unsigned long)nb + (unsigned long)k]);
+		f->clline = xrealloc(f->clline, (unsigned long)(f->ncl + 1) * sizeof *f->clline);
+		f->cllive = xrealloc(f->cllive, (unsigned long)(f->ncl + 1) * sizeof *f->cllive);
+		f->clline[f->ncl] = f->first + i;
+		f->cllive[f->ncl++] = keep;
+	}
+	free(use); free(def); free(in); free(out); free(labat); free(tgt); free(fall);
+	for (i = 0; i < nlab; i++) free(labname[i]);
+	free(labname);
+}
+
+/* the locals worth saving around the call on this line of IR (NULL: all of them) */
+unsigned char *live_after (Fn *f, int line) {
+	int i;
+
+	for (i = 0; i < f->ncl; i++)
+		if (f->clline[i] == line) return f->cllive[i];
+	return NULL;
+}
+
+int must_save (Sym *s, unsigned char *live) {
+	int k;
+
+	if (!live) return s->used;
+	k = fn_local(cur, s->name);
+	return k < 0 ? s->used : BIT(live, k);
+}
+
+long item_weight (Fn *f, int x) {
+	if (x >= 0) return f->lw[x];
+	return x == -1 ? RA_WEIGHT : f->kw[-2 - x];
+}
+
+void plan_regs (void) {
+	Fn **order;
+	int i, j, k, nord = 0;
+
+	for (i = 0; i < nfns; i++) fns[i]->ra_reg = -1;
+	if (!regalloc) return;
+	order = xmalloc((unsigned long)(nfns + 1) * sizeof *order);
+	for (i = 0; i < nfns; i++) {
+		Fn *f = fns[i];
+
+		if (!f->defined || !f->hasbody || f->last < f->first) continue;
+		plan_uses(f);
+		plan_live(f);
+		f->wtotal = RA_WEIGHT;
+		for (k = 0; k < f->nl; k++) f->wtotal += f->lw[k];
+		order[nord++] = f;
+	}
+	/* the busiest functions choose first */
+	for (i = 1; i < nord; i++) {
+		Fn *f = order[i];
+
+		for (j = i; j > 0 && order[j - 1]->wtotal < f->wtotal; j--) order[j] = order[j - 1];
+		order[j] = f;
+	}
+	for (i = 0; i < nord; i++) {
+		Fn *f = order[i];
+		unsigned long long taken = 0;
+		int *idx = xmalloc((unsigned long)(f->nl + f->nk + 1) * sizeof *idx);
+		/* idx: a local's number, -1 for the return address, -2 - m for constant m */
+		int ni = 0;
+
+		for (j = 0; j < nfns; j++) {
+			Fn *g = fns[j];
+
+			if (g != f && g->planned && (reach(f, g) || reach(g, f))) taken |= g->mask;
+		}
+		for (k = 0; k < f->nl; k++)
+			if (f->lw[k] > 0) idx[ni++] = k;
+		idx[ni++] = -1;
+		for (k = 0; k < f->nk; k++) idx[ni++] = -2 - k;
+		for (j = 1; j < ni; j++) {		/* most used first */
+			int x = idx[j];
+			long wx = item_weight(f, x);
+
+			for (k = j; k > 0 && item_weight(f, idx[k - 1]) < wx; k--)
+				idx[k] = idx[k - 1];
+			idx[k] = x;
+		}
+		f->mask = 0;
+		{
+			int avail = REG_LAST - REG_FIRST + 1 - __builtin_popcountll(taken), cap = avail > 16 ? avail / 2 : avail;
+
+			if (ni > cap) ni = cap;
+		}
+		for (j = 0; j < ni; j++) {
+			int r;
+
+			for (r = REG_FIRST; r <= REG_LAST; r++)
+				if (!((taken | f->mask) >> r & 1)) break;
+			if (r > REG_LAST) break;
+			f->mask |= 1ULL << r;
+			if (idx[j] == -1) f->ra_reg = r;
+			else if (idx[j] < 0) f->kreg[-2 - idx[j]] = r;
+			else f->lreg[idx[j]] = r;
+		}
+		f->planned = 1;
+		free(idx);
+	}
+	free(order);
+}
+
+
+/* operands */
+
+/* where a value is: 'l'iteral, 'r'egister or 'h' (a word of memory) */
+char kind (Opnd o) {
+	return o.lit ? 'l' : o.sym->reg >= 0 ? 'r' : 'h';
+}
+
+char skind (Sym *d) {
+	return d->reg >= 0 ? 'r' : 'h';
+}
+
+/* an operand as assembler text, in the form that kind() names */
+char *otext (Opnd o) {
+	if (o.lit) return (char *)o.text;
+	if (o.sym->reg >= 0) return xsprintf("r%d", o.sym->reg);
+	return o.sym->label;
+}
+
+char *stext (Sym *d) {
+	return d->reg >= 0 ? xsprintf("r%d", d->reg) : d->label;
+}
+
+/* a scratch register (r1 - r4), as an operand */
+Opnd scratch (int r) {
+	static Sym sc[REG_LAST + 1];
+	Opnd o = {0};
+
+	sc[r].reg = r;
+	sc[r].label = sc[r].name = "";
+	o.sym = &sc[r];
+	return o;
+}
+
+Opnd litopnd (const char *text) {
+	Opnd o = {0};
+
+	o.lit = 1;
+	o.text = text;
+	return o;
+}
+
+/* a copy of the operand in register r */
+void ld (int r, Opnd o) {
+	if (o.lit) ins("loadlr %s, r%d", o.text, r);
+	else if (o.sym->reg >= 0) {
+		if (o.sym->reg != r) ins("loadrr r%d, r%d", o.sym->reg, r);
+	} else ins("loadhr %s, r%d", o.sym->label, r);
+}
+
+/* a register that holds the operand: its own, or scratch after loading it */
+int rd (Opnd o, int scr) {
+	if (o.lit) {
+		int r = const_reg(o.text);
+
+		if (r >= 0) return r;
+	} else if (o.sym->reg >= 0) {
+		return o.sym->reg;
+	}
+	ld(scr, o);
+	return scr;
+}
+
+/* the register to work out d in: its own, or scratch (then st() it) */
+int wr (Sym *d, int scr) {
+	return d->reg >= 0 ? d->reg : scr;
+}
+
+/* r into d */
 void st (int r, Sym *d) {
-	ins("loadrh r%d, %s", r, d->label);
+	if (d->reg >= 0) {
+		if (d->reg != r) ins("loadrr r%d, r%d", r, d->reg);
+	} else {
+		ins("loadrh r%d, %s", r, d->label);
+	}
+}
+
+void mov (Opnd a, Sym *d) {
+	if (!a.lit && a.sym == d) return;
+	if (!a.lit && a.sym->reg >= 0 && a.sym->reg == d->reg) return;
+	ins("load%c%c %s, %s", kind(a), skind(d), otext(a), stext(d));
 }
 
 void push (Opnd o) {
-	if (o.lit) ins("pushl %s", o.text);
-	else ins("pushh %s", o.sym->label);
+	ins("push%c %s", kind(o), otext(o));
+}
+
+void push_sym (Sym *s) {
+	ins("push%c %s", skind(s), stext(s));
+}
+
+void pop_sym (Sym *s) {
+	ins("pop%c %s", skind(s), stext(s));
+}
+
+/* the literals that live in registers, at the start of a function */
+void emit_consts (void) {
+	int i;
+
+	for (i = 0; i < cur->nk; i++)
+		if (cur->kreg[i] >= 0) ins("loadlr %s, r%d", cur->kname[i], cur->kreg[i]);
 }
 
 /* instructions */
@@ -414,39 +825,48 @@ char *negate_lit (const char *text) {
 }
 
 void binop (int op, Opnd a, Opnd b, Sym *d) {
-	/* x + 1 and x - 1 back into x: bump the memory in place */
+	/* x + 1 and x - 1 back into x: bump it in place */
 	if ((op == ADD || op == SUB) && !a.lit && a.sym == d && lit_is(b, 1)) {
-		ins("%s %s", op == ADD ? "inch" : "dech", d->label);
+		ins("%s%c %s", op == ADD ? "inc" : "dec", skind(d), stext(d));
 		return;
 	}
 	if (op == ADD && !b.lit && b.sym == d && lit_is(a, 1)) {
-		ins("inch %s", d->label);
+		ins("inc%c %s", skind(d), stext(d));
 		return;
 	}
-	if (!a.lit && !b.lit) {
-		ins("%s %s, %s, %s", alu[op].hhh, a.sym->label, b.sym->label, d->label);
-		return;
+	if (!a.lit && b.lit) {			/* only a literal may come first */
+		if (alu[op].comm) {
+			Opnd x = a;
+
+			a = b;
+			b = x;
+		} else if (op == SUB) {		/* a - k is -k + a */
+			Opnd k = litopnd(negate_lit(b.text));
+
+			op = ADD;
+			b = a;
+			a = k;
+		} else {
+			int cr = const_reg(b.text);
+
+			if (cr >= 0) {
+				b = scratch(cr);
+			} else {
+				ld(2, b);
+				b = scratch(2);
+			}
+		}
 	}
-	if (a.lit && b.lit) {
-		ins("%s %s, %s, %s", alu[op].llh, a.text, b.text, d->label);
-		return;
+	if (!a.lit && kind(a) != kind(b)) {	/* memory and register: all in registers then */
+		if (kind(a) == 'h') {
+			ld(1, a);
+			a = scratch(1);
+		} else {
+			ld(2, b);
+			b = scratch(2);
+		}
 	}
-	if (a.lit) {
-		ins("%s %s, %s, %s", alu[op].lhh, a.text, b.sym->label, d->label);
-		return;
-	}
-	if (alu[op].comm) {
-		ins("%s %s, %s, %s", alu[op].lhh, b.text, a.sym->label, d->label);
-		return;
-	}
-	if (op == SUB) {		/* a - k is a + -k */
-		ins("%s %s, %s, %s", alu[ADD].lhh, negate_lit(b.text), a.sym->label, d->label);
-		return;
-	}
-	ld(1, a);
-	ld(2, b);
-	ins("%s r1, r2, r3", alu[op].rrr);
-	st(3, d);
+	ins("%s%c%c%c %s, %s, %s", alu[op].base, kind(a), kind(b), skind(d), otext(a), otext(b), stext(d));
 }
 
 /* the bit of cmprrr's result that says whether a OP b */
@@ -462,32 +882,31 @@ int cmpbit (const char *op) {
 
 /* bits are counted from the most significant end */
 void compare (Opnd a, const char *op, Opnd b, Sym *d) {
-	int bit = cmpbit(op);
+	int bit = cmpbit(op), ra = rd(a, 1), rb = rd(b, 2), rr;
 
-	ld(1, a);
-	ld(2, b);
-	ins("cmprrr r1, r2, r3");
+	ins("cmprrr r%d, r%d, r3", ra, rb);
 	ins("loadlr %d, r4", 31 - bit);
-	ins("rshiftrrr r3, r4, r3");
-	if (bit) ins("andlrr 1, r3, r3");	/* bit 0 shifts all the way down on its own */
-	st(3, d);
+	rr = wr(d, 3);
+	ins("rshiftrrr r3, r4, r%d", rr);
+	if (bit) ins("andlrr 1, r%d, r%d", rr, rr);	/* bit 0 shifts all the way down on its own */
+	st(rr, d);
 }
 
 void branch (const char *lab, Opnd a, const char *op, Opnd b) {
-	int bit = cmpbit(op);
+	int bit = cmpbit(op), ra, rb;
 
 	if (bit < 2) {
 		const char *eq = bit == 0 ? "fjmpe" : "fjmpne";
 
 		if (a.lit && !b.lit) { Opnd s = a; a = b; b = s; }
-		ld(1, a);
+		ra = rd(a, 1);
 		if (lit_is(b, 0) && bit == 0) {
-			ins("fjmpzrl r1, %s", lab);
+			ins("fjmpzrl r%d, %s", ra, lab);
 		} else if (b.lit) {
-			ins("%srll r1, %s, %s", eq, b.text, lab);
+			ins("%srll r%d, %s, %s", eq, ra, b.text, lab);
 		} else {
-			ld(2, b);
-			ins("%srrl r1, r2, %s", eq, lab);
+			rb = rd(b, 2);
+			ins("%srrl r%d, r%d, %s", eq, ra, rb, lab);
 		}
 		return;
 	}
@@ -499,9 +918,9 @@ void branch (const char *lab, Opnd a, const char *op, Opnd b) {
 		b = s;
 		bit = bit == 4 ? 2 : 6;
 	}
-	ld(1, a);
-	ld(2, b);
-	ins("cmprrr r1, r2, r3");
+	ra = rd(a, 1);
+	rb = rd(b, 2);
+	ins("cmprrr r%d, r%d, r3", ra, rb);
 	ins("%s r3, %s", bit == 2 ? "jmpgrl" : "jmpgerl", lab);
 }
 
@@ -535,21 +954,18 @@ void do_convert (Toks *t) {
 			   (a.sym->type == T_WPTR && to == T_BPTR));
 	if (!shift) {
 		/* no address change: a copy, or a copy that keeps the low byte */
-		if (to == T_BYTE) {
-			if (a.lit) ins("andllh 255, %s, %s", a.text, d->label);
-			else ins("andlhh 255, %s, %s", a.sym->label, d->label);
-		} else if (a.lit) {
-			ins("loadlh %s, %s", a.text, d->label);
-		} else {
-			ins("loadhh %s, %s", a.sym->label, d->label);
-		}
+		if (to == T_BYTE) binop(AND, litopnd("255"), a, d);
+		else mov(a, d);
 		return;
 	}
-	ld(1, a);
-	ins("loadlr 2, r2");
-	if (a.sym->type == T_BPTR) ins("rshiftrrr r1, r2, r1");	/* byte address to word address */
-	else ins("lshiftrrr r1, r2, r1");				/* and back */
-	st(1, d);
+	{
+		int ra = rd(a, 1), rr = wr(d, 1);
+
+		ins("loadlr 2, r2");
+		/* byte address to word address, or back */
+		ins("%s r%d, r2, r%d", a.sym->type == T_BPTR ? "rshiftrrr" : "lshiftrrr", ra, rr);
+		st(rr, d);
+	}
 }
 
 void do_load (Toks *t) {
@@ -560,14 +976,19 @@ void do_load (Toks *t) {
 	p = opnd(t->v[1]);
 	if (p.lit || (p.sym->type != T_BPTR && p.sym->type != T_WPTR))
 		fail("Load needs a pointer, not '%s'", t->v[1]);
-	ld(1, p);
-	if (p.sym->type == T_BPTR) {
-		ins("loadlr 0, r2");		/* bloadfhirr only sets the low byte */
-		ins("bloadfhirr r1, r2");
-	} else {
-		ins("loadfhirr r1, r2");
+	{
+		Sym *d = dst(t->v[3]);
+		int rp = rd(p, 1), rr = wr(d, 2);
+
+		if (p.sym->type == T_BPTR) {
+			if (rr == rp) rr = 2;		/* clearing it first would lose the pointer */
+			ins("loadlr 0, r%d", rr);	/* bloadfhirr only sets the low byte */
+			ins("bloadfhirr r%d, r%d", rp, rr);
+		} else {
+			ins("loadfhirr r%d, r%d", rp, rr);
+		}
+		st(rr, d);
 	}
-	st(2, dst(t->v[3]));
 }
 
 void do_store (Toks *t) {
@@ -579,9 +1000,11 @@ void do_store (Toks *t) {
 	p = opnd(t->v[3]);
 	if (p.lit || (p.sym->type != T_BPTR && p.sym->type != T_WPTR))
 		fail("Store needs a pointer, not '%s'", t->v[3]);
-	ld(1, v);
-	ld(2, p);
-	ins("%s r1, r2", p.sym->type == T_BPTR ? "bloadrfhir" : "loadrfhir");
+	{
+		int rv = rd(v, 1), rp = rd(p, 2);
+
+		ins("%s r%d, r%d", p.sym->type == T_BPTR ? "bloadrfhir" : "loadrfhir", rv, rp);
+	}
 }
 
 /* Allocate Words|Bytes n Aligned Word -> p */
@@ -589,7 +1012,7 @@ void do_allocate (Toks *t) {
 	int bytes = !strcmp(tk(t, 1), "Bytes");
 	Opnd n;
 	Sym *d;
-	int bptr;
+	int bptr, r = 1;
 
 	need_n(t, 7);
 	want(t, 3, "Aligned");
@@ -608,8 +1031,9 @@ void do_allocate (Toks *t) {
 		l = mklabel(cur->name, xsprintf("arr%u", narr++));
 		bprintf(&data, "%s: .word x%ld 0\n", l, w);
 		ndata += (unsigned long)w;
-		if (bptr) ins("mulllr 4, %s, r1", l);	/* a byte address */
-		else ins("loadlr %s, r1", l);
+		r = wr(d, 1);
+		if (bptr) ins("mulllr 4, %s, r%d", l, r);	/* a byte address */
+		else ins("loadlr %s, r%d", l, r);
 	} else {
 		ld(2, n);
 		if (bytes) {
@@ -621,7 +1045,7 @@ void do_allocate (Toks *t) {
 		ins("addrrr r63, r2, r63");
 		if (bptr) ins("mullrr 4, r1, r1");
 	}
-	st(1, d);
+	st(r, d);
 }
 
 void do_vastart (Toks *t) {
@@ -671,8 +1095,12 @@ void do_string (Toks *t) {
 	}
 	ndata += words;
 	free(b);
-	ins("mulllr 4, %s, r1", l);			/* a byte address */
-	st(1, d);
+	{
+		int r = wr(d, 1);
+
+		ins("mulllr 4, %s, r%d", l, r);		/* a byte address */
+		st(r, d);
+	}
 }
 
 void emit_return (int n, Opnd *v) {
@@ -687,8 +1115,12 @@ void emit_return (int n, Opnd *v) {
 	}
 	for (i = n - 1; i >= 0; i--) push(v[i]);
 	ins("pushl %d", n);
-	ins("loadhr %s, r1", cur_ra);
-	ins("jmpr r1");
+	if (cur_ra_reg >= 0) {
+		ins("jmpr r%d", cur_ra_reg);
+	} else {
+		ins("loadhr %s, r1", cur_ra);
+		ins("jmpr r1");
+	}
 }
 
 void do_return (Toks *t) {
@@ -713,7 +1145,8 @@ void do_call (Toks *t) {
 	Sym *dsts[MAXARGS];
 	int na = 0, nd = 0, i, save;
 	Fn *c;
-	char *ret;
+	char *ret, *rvt[MAXARGS] = {0};
+	unsigned char *live = NULL;
 
 	want(t, 1, "Function");
 	c = fn_get(tk(t, 2));
@@ -743,8 +1176,11 @@ void do_call (Toks *t) {
 	/* the callee may run this function again and reuse its locals */
 	save = reach(c, cur);
 	if (save) {
-		for (i = 0; i < ltab.n; i++) ins("pushh %s", ltab.v[i]->label);
-		ins("pushh %s", cur_ra);
+		live = live_after(cur, (int)cur_line - 1);
+		for (i = 0; i < ltab.n; i++)
+			if (must_save(ltab.v[i], live)) push_sym(ltab.v[i]);
+		if (cur_ra_reg >= 0) ins("pushr r%d", cur_ra_reg);
+		else ins("pushh %s", cur_ra);
 		if (cur_fb) ins("pushh %s", cur_fb);
 	}
 	for (i = na - 1; i >= 0; i--) push(args[i]);
@@ -758,18 +1194,36 @@ void do_call (Toks *t) {
 		ins("subrrr r63, r1, r63");		/* drop whatever came back */
 	} else if (!save) {
 		for (i = 0; i < nd; i++) {
-			if (dsts[i]) ins("poph %s", dsts[i]->label);
+			if (dsts[i]) pop_sym(dsts[i]);
 			else ins("popr r1");
 		}
 	} else {
-		for (i = 0; i < nd; i++) ins("popr r%d", 2 + i);
+		for (i = 0; i < nd; i++) {
+			if (i < 3) {
+				ins("popr r%d", 2 + i);
+			} else {
+				rvt[i] = mklabel(cur->name, xsprintf("rv%u", nrv++));
+				bprintf(&data, "%s: .word 0\n", rvt[i]);
+				ndata++;
+				ins("poph %s", rvt[i]);
+			}
+		}
 	}
 	if (save) {
 		if (cur_fb) ins("poph %s", cur_fb);
-		ins("poph %s", cur_ra);
-		for (i = ltab.n - 1; i >= 0; i--) ins("poph %s", ltab.v[i]->label);
-		for (i = 0; i < nd; i++)		/* only now, or the restore would undo them */
-			if (dsts[i]) ins("loadrh r%d, %s", 2 + i, dsts[i]->label);
+		if (cur_ra_reg >= 0) ins("popr r%d", cur_ra_reg);
+		else ins("poph %s", cur_ra);
+		for (i = ltab.n - 1; i >= 0; i--)
+			if (must_save(ltab.v[i], live)) pop_sym(ltab.v[i]);
+		for (i = 0; i < nd; i++) {		/* only now, or the restore would undo them */
+			if (!dsts[i]) continue;
+			if (i < 3) {
+				st(2 + i, dsts[i]);
+			} else {
+				ins("loadhr %s, r1", rvt[i]);
+				st(1, dsts[i]);
+			}
+		}
 	}
 }
 
@@ -824,10 +1278,8 @@ void stmt (Toks *t) {
 		want(t, 2, "->");
 		a = opnd(t->v[1]);
 		d = dst(t->v[3]);
-		if (neg && a.lit) ins("subllh 0, %s, %s", a.text, d->label);
-		else if (neg) ins("sublhh 0, %s, %s", a.sym->label, d->label);
-		else if (a.lit) ins("notlh %s, %s", a.text, d->label);
-		else ins("nothh %s, %s", a.sym->label, d->label);
+		if (neg) binop(SUB, litopnd("0"), a, d);
+		else ins("not%c%c %s, %s", kind(a), skind(d), otext(a), stext(d));
 	} else if (!strcmp(op, "Move")) {
 		Opnd a;
 		Sym *d;
@@ -836,8 +1288,7 @@ void stmt (Toks *t) {
 		want(t, 2, "->");
 		a = opnd(t->v[1]);
 		d = dst(t->v[3]);
-		if (a.lit) ins("loadlh %s, %s", a.text, d->label);
-		else ins("loadhh %s, %s", a.sym->label, d->label);
+		mov(a, d);
 	} else if (!strcmp(op, "Convert")) {
 		do_convert(t);
 	} else if (!strcmp(op, "Load")) {
@@ -876,9 +1327,13 @@ void begin_body (Fn *f) {
 	ltab.n = 0;
 	njl = 0;
 	nret = narr = nstr = 0;
-	cur_ra = mklabel(f->name, "ra");
-	bprintf(&data, "%s: .word 0\n", cur_ra);
-	ndata++;
+	cur_ra_reg = f->planned ? f->ra_reg : -1;
+	cur_ra = NULL;
+	if (cur_ra_reg < 0) {
+		cur_ra = mklabel(f->name, "ra");
+		bprintf(&data, "%s: .word 0\n", cur_ra);
+		ndata++;
+	}
 	cur_fb = NULL;
 	cur_vb = cur_vn = NULL;
 	if (f->usefb) {
@@ -887,7 +1342,8 @@ void begin_body (Fn *f) {
 		ndata++;
 	}
 	label(f->label);
-	ins("poph %s", cur_ra);				/* the return address */
+	if (cur_ra_reg >= 0) ins("popr r%d", cur_ra_reg);	/* the return address */
+	else ins("poph %s", cur_ra);
 	ins("popr r1");					/* the argument count */
 }
 
@@ -898,7 +1354,7 @@ void fn_begin (Toks *t) {
 	parse_hdr(t, &h);
 	begin_body(fn_get(h.name));
 	for (i = 0; i < h.nparams; i++)
-		ins("poph %s", sym_add(&ltab, cur->name, h.pname[i], h.ptype[i])->label);
+		pop_sym(sym_add(&ltab, cur->name, h.pname[i], h.ptype[i]));
 	if (h.variadic) {
 		/* extra args sit on the stack */
 		cur_vb = sym_add(&ltab, cur->name, ".vb", T_WORD);
@@ -908,6 +1364,7 @@ void fn_begin (Toks *t) {
 		ins("loadrh r2, %s", cur_vn->label);
 	}
 	if (cur_fb) ins("loadrh r63, %s", cur_fb);	/* where Allocate starts from */
+	emit_consts();
 }
 
 /* the code that runs first: Initialize, then main */
@@ -974,6 +1431,7 @@ void gen (void) {
 				classify(&t, from, t.n - 1));
 		} else if (!strcmp(op, "Initialize")) {
 			begin_body(fn_find(".init"));
+			emit_consts();
 			infn = 1;
 		} else if (!strcmp(op, "Function")) {
 			fn_begin(&t);
@@ -1001,13 +1459,16 @@ int main (int argc, char **argv) {
 	for (i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "-r")) {
 			report = 1;
+		} else if (!strcmp(argv[i], "-n")) {
+			regalloc = 0;
 		} else {
-			fprintf(stderr, "usage: %s [-r] < file.ir > file.asm\n", argv[0]);
+			fprintf(stderr, "usage: %s [-r] [-n] < file.ir > file.asm\n", argv[0]);
 			return 1;
 		}
 	}
 	read_input();
 	prescan();
+	plan_regs();
 	start = emit_start();
 	gen();
 
