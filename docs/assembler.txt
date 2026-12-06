@@ -1,7 +1,3 @@
-
-
-
-
 Assembler directives
 
 .data 		- End code section, begin data section
@@ -11,3 +7,14 @@ stack		- Set initial stack pointer (defaults to the first
 		  address after the code and data regions)
 heap		- Set how many word addresses of memory to initialize
 multi		- Enable thread-safe memory access
+
+Operand kinds
+
+l		- Literal word (number, character string or label)
+r		- Word register, r0 - r63 (the r is optional)
+d		- Double word register, d0 - d15 (the d is required)
+h		- Memory address (number or label)
+
+A double word literal is written as two word literals, high word first:
+
+	dwloadlld 0x01234567, 0x89ABCDEF, d0

@@ -1,5 +1,6 @@
 #include "vm.h"
 #include "../locks.c"
+#include "../arith.c"
 
 static inline void opcode_lshiftrrr (struct vm *vm) {
 	rlockmem(vm);
@@ -9,7 +10,7 @@ static inline void opcode_lshiftrrr (struct vm *vm) {
 	frlockmem(vm);
 	word a0 = rload(vm, r0);
 	word a1 = rload(vm, r1);
-	word result = a0 << a1;
+	word result = lshiftw(a0, a1);
 	rstore(vm, dst, result);
 }
 
@@ -20,7 +21,7 @@ static inline void opcode_lshiftlrr (struct vm *vm) {
 	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	word a1 = rload(vm, r1);
-	word result = a0 << a1;
+	word result = lshiftw(a0, a1);
 	rstore(vm, dst, result);
 }
 
@@ -30,7 +31,7 @@ static inline void opcode_lshiftllr (struct vm *vm) {
 	word a1 = hload(vm, ++vm->pc);
 	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word result = a0 << a1;
+	word result = lshiftw(a0, a1);
 	rstore(vm, dst, result);
 }
 
@@ -42,7 +43,7 @@ static inline void opcode_lshifthhr (struct vm *vm) {
 	word a0 = hload(vm, h0);
 	word a1 = hload(vm, h1);
 	frlockmem(vm);
-	word result = a0 << a1;
+	word result = lshiftw(a0, a1);
 	rstore(vm, dst, result);
 }
 
@@ -53,7 +54,7 @@ static inline void opcode_lshifthhh (struct vm *vm) {
 	word dst = hload(vm, ++vm->pc);
 	word a0 = hload(vm, h0);
 	word a1 = hload(vm, h1);
-	word result = a0 << a1;
+	word result = lshiftw(a0, a1);
 	hstore(vm, dst, result);
 	fwlockmem(vm);
 }
@@ -64,7 +65,7 @@ static inline void opcode_lshiftlhh (struct vm *vm) {
 	word h1 = hload(vm, ++vm->pc);
 	word dest = hload(vm, ++vm->pc);
 	word num1 = hload(vm, h1);
-	word result = num0 << num1;
+	word result = lshiftw(num0, num1);
 	hstore(vm, dest, result);
 	fwlockmem(vm);
 }
@@ -74,7 +75,7 @@ static inline void opcode_lshiftllh (struct vm *vm) {
 	word num0 = hload(vm, ++vm->pc);
 	word num1 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
-	word result = num0 << num1;
+	word result = lshiftw(num0, num1);
 	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
@@ -86,7 +87,7 @@ static inline void opcode_lshiftrrh (struct vm *vm) {
 	word addr = hload(vm, ++vm->pc);
 	word num0 = rload(vm, reg0);
 	word num1 = rload(vm, reg1);
-	word result = num0 << num1;
+	word result = lshiftw(num0, num1);
 	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
@@ -97,7 +98,7 @@ static inline void opcode_lshiftlrh (struct vm *vm) {
 	word reg0 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
 	word num1 = rload(vm, reg0);
-	word result = num0 << num1;
+	word result = lshiftw(num0, num1);
 	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
@@ -109,11 +110,9 @@ static inline void opcode_lshiftlhr (struct vm *vm) {
 	word reg0 = hload(vm, ++vm->pc);
 	word num1 = hload(vm, addr);
 	frlockmem(vm);
-	word result = num0 << num1;
+	word result = lshiftw(num0, num1);
 	rstore(vm, reg0, result);
 }	
-
-/* */
 
 static inline void opcode_rshiftrrr (struct vm *vm) {
 	rlockmem(vm);
@@ -123,7 +122,7 @@ static inline void opcode_rshiftrrr (struct vm *vm) {
 	frlockmem(vm);
 	word a0 = rload(vm, r0);
 	word a1 = rload(vm, r1);
-	word result = a0 >> a1;
+	word result = rshiftw(a0, a1);
 	rstore(vm, dst, result);
 }
 
@@ -134,7 +133,7 @@ static inline void opcode_rshiftlrr (struct vm *vm) {
 	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	word a1 = rload(vm, r1);
-	word result = a0 >> a1;
+	word result = rshiftw(a0, a1);
 	rstore(vm, dst, result);
 }
 
@@ -144,7 +143,7 @@ static inline void opcode_rshiftllr (struct vm *vm) {
 	word a1 = hload(vm, ++vm->pc);
 	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	word result = a0 >> a1;
+	word result = rshiftw(a0, a1);
 	rstore(vm, dst, result);
 }
 
@@ -156,7 +155,7 @@ static inline void opcode_rshifthhr (struct vm *vm) {
 	word a0 = hload(vm, h0);
 	word a1 = hload(vm, h1);
 	frlockmem(vm);
-	word result = a0 >> a1;
+	word result = rshiftw(a0, a1);
 	rstore(vm, dst, result);
 }
 
@@ -167,7 +166,7 @@ static inline void opcode_rshifthhh (struct vm *vm) {
 	word dst = hload(vm, ++vm->pc);
 	word a0 = hload(vm, h0);
 	word a1 = hload(vm, h1);
-	word result = a0 >> a1;
+	word result = rshiftw(a0, a1);
 	hstore(vm, dst, result);
 	fwlockmem(vm);
 }
@@ -178,7 +177,7 @@ static inline void opcode_rshiftlhh (struct vm *vm) {
 	word h1 = hload(vm, ++vm->pc);
 	word dest = hload(vm, ++vm->pc);
 	word num1 = hload(vm, h1);
-	word result = num0 >> num1;
+	word result = rshiftw(num0, num1);
 	hstore(vm, dest, result);
 	fwlockmem(vm);
 }
@@ -188,7 +187,7 @@ static inline void opcode_rshiftllh (struct vm *vm) {
 	word num0 = hload(vm, ++vm->pc);
 	word num1 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
-	word result = num0 >> num1;
+	word result = rshiftw(num0, num1);
 	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
@@ -200,7 +199,7 @@ static inline void opcode_rshiftrrh (struct vm *vm) {
 	word addr = hload(vm, ++vm->pc);
 	word num0 = rload(vm, reg0);
 	word num1 = rload(vm, reg1);
-	word result = num0 >> num1;
+	word result = rshiftw(num0, num1);
 	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
@@ -211,7 +210,7 @@ static inline void opcode_rshiftlrh (struct vm *vm) {
 	word reg0 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
 	word num1 = rload(vm, reg0);
-	word result = num0 >> num1;
+	word result = rshiftw(num0, num1);
 	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
@@ -223,6 +222,6 @@ static inline void opcode_rshiftlhr (struct vm *vm) {
 	word reg0 = hload(vm, ++vm->pc);
 	word num1 = hload(vm, addr);
 	frlockmem(vm);
-	word result = num0 >> num1;
+	word result = rshiftw(num0, num1);
 	rstore(vm, reg0, result);
 }

@@ -41,6 +41,25 @@ static inline void rstore (struct vm *vm, word reg, word value) {
 	vm->registers[reg] = value;
 }
 
+static inline void checkdreg (struct vm *vm, word num) {
+	if (num >= VMNDREGS) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEINVALDREG;
+		vm->errmsg = "Invalid Double Register!";
+		error(vm);
+	}
+}
+
+static inline dword dload (struct vm *vm, word reg) {
+	checkdreg(vm, reg);
+	return vm->dregisters[reg];
+}
+
+static inline void dstore (struct vm *vm, word reg, dword value) {
+	checkdreg(vm, reg);
+	vm->dregisters[reg] = value;
+}
+
 static inline void checkaddr (struct vm *vm, word address) {
 	if (address >= vm->heapsize) {
 		vm->error = VMERRFATAL;
@@ -69,6 +88,19 @@ static inline void hstore (struct vm *vm, word address, word data) {
 	vm->heap[address] = data;
 }
 
+/* double word stuff */
+static inline dword hdload (struct vm *vm, word address) {
+	checkrange(vm, address, 2);
+	return ((dword)vm->heap[address] << 32) | vm->heap[address + 1];
+}
+
+static inline void hdstore (struct vm *vm, word address, dword data) {
+	checkrange(vm, address, 2);
+	vm->heap[address] = (word)(data >> 32);
+	vm->heap[address + 1] = (word)data;
+}
+
+/* lockings */
 static inline void rlockmem (struct vm *vm) {
 	if (VM_MULTI(vm) == 0) return;
 	while (atomic_load(&writelock) == 1) ;	/* wait for no writers */
@@ -95,4 +127,5 @@ static inline void fwlockmem (struct vm *vm) {
 	atomic_store(&writelock, 0);		/* unlock write lock */
 	vm->lk = 0;
 }
+
 #endif

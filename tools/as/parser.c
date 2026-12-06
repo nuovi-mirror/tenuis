@@ -52,6 +52,20 @@ int parse_register(const char *text, word *reg) {
 	return 1;
 }
 
+/* 64-bit registers. unlike r, the prefix is mandatory: a bare number is far
+ * more likely to be a mistake than a double register */
+int parse_dregister(const char *text, word *reg) {
+	if (!text || tolower((unsigned char)text[0]) != 'd') return 0;
+
+	word n;
+
+	if (!parse_number(text + 1, &n)) return 0;
+	if (n >= VMNDREGS) return 0;
+
+	*reg = n;
+	return 1;
+}
+
 int hex_value(char c) {
 	if (c >= '0' && c <= '9') return c - '0';
 	if (c >= 'a' && c <= 'f') return c - 'a' + 10;
@@ -281,6 +295,17 @@ word get_register(const char *text) {
 
 	if (!parse_register(text, &reg)) {
 		fprintf(stderr, "assembler: invalid register: %s\n", text);
+		exit(EXIT_FAILURE);
+	}
+
+	return reg;
+}
+
+word get_dregister(const char *text) {
+	word reg;
+
+	if (!parse_dregister(text, &reg)) {
+		fprintf(stderr, "assembler: invalid double register: %s\n", text);
 		exit(EXIT_FAILURE);
 	}
 

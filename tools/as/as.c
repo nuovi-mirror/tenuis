@@ -201,6 +201,7 @@ void assemble_instruction(const ParsedLine *line) {
 		switch (info->operands[i]) {
 			case 'l': emit_code(get_literal(text)); break;
 			case 'r': emit_code(get_register(text)); break;
+			case 'd': emit_code(get_dregister(text)); break;
 			case 'h': emit_code(get_address(text)); break;
 			default: asm_error("bad operand kind in opcodes.def");
 		}

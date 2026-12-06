@@ -190,4 +190,68 @@ OPCODE(SPAWNLL, 0x2F, spawnll, "ll")
 OPCODE(SPAWNRL, 0x30, spawnrl, "rl")
 OPCODE(STOP, 0x31, stop, "")
 
-OPCODE(__END, 0xAF, __end, "")
+/* double word (64-bit) load family; "d" is a 64-bit register, d0 - d15 */
+OPCODE(DWLOADLLD, 0xAF, dwloadlld, "lld")
+OPCODE(DWLOADLLH, 0xB0, dwloadllh, "llh")
+OPCODE(DWLOADDD, 0xB1, dwloaddd, "dd")
+OPCODE(DWLOADHD, 0xB2, dwloadhd, "hd")
+OPCODE(DWLOADDH, 0xB3, dwloaddh, "dh")
+OPCODE(DWLOADHH, 0xB4, dwloadhh, "hh")
+OPCODE(DWLOADFHIRD, 0xB5, dwloadfhird, "rd")
+OPCODE(DWLOADDFHIR, 0xB6, dwloaddfhir, "dr")
+
+/* double word (64-bit) add family */
+OPCODE(DWADDDDD, 0xB7, dwaddddd, "ddd")
+OPCODE(DWADDLDD, 0xB8, dwaddldd, "lldd")
+OPCODE(DWADDLLD, 0xB9, dwaddlld, "lllld")
+
+/* double word (64-bit) math family; l is a double literal (two words,
+ * high word first), d a double register, r a word register */
+OPCODE(DWSUBDDD, 0xBA, dwsubddd, "ddd")
+OPCODE(DWSUBLDD, 0xBB, dwsubldd, "lldd")
+OPCODE(DWSUBDLD, 0xBC, dwsubdld, "dlld")
+OPCODE(DWSUBLLD, 0xBD, dwsublld, "lllld")
+
+OPCODE(DWMULDDD, 0xBE, dwmulddd, "ddd")
+OPCODE(DWMULLDD, 0xBF, dwmulldd, "lldd")
+OPCODE(DWMULLLD, 0xC0, dwmullld, "lllld")
+
+OPCODE(DWDIVDDD, 0xC1, dwdivddd, "ddd")
+OPCODE(DWDIVLDD, 0xC2, dwdivldd, "lldd")
+OPCODE(DWDIVDLD, 0xC3, dwdivdld, "dlld")
+OPCODE(DWDIVLLD, 0xC4, dwdivlld, "lllld")
+
+OPCODE(DWMODDDD, 0xC5, dwmodddd, "ddd")
+OPCODE(DWMODLDD, 0xC6, dwmodldd, "lldd")
+OPCODE(DWMODDLD, 0xC7, dwmoddld, "dlld")
+OPCODE(DWMODLLD, 0xC8, dwmodlld, "lllld")
+
+OPCODE(DWANDDDD, 0xC9, dwandddd, "ddd")
+OPCODE(DWANDLDD, 0xCA, dwandldd, "lldd")
+OPCODE(DWANDLLD, 0xCB, dwandlld, "lllld")
+
+OPCODE(DWORDDD, 0xCC, dworddd, "ddd")
+OPCODE(DWORLDD, 0xCD, dworldd, "lldd")
+OPCODE(DWORLLD, 0xCE, dworlld, "lllld")
+
+OPCODE(DWXORDDD, 0xCF, dwxorddd, "ddd")
+OPCODE(DWXORLDD, 0xD0, dwxorldd, "lldd")
+OPCODE(DWXORLLD, 0xD1, dwxorlld, "lllld")
+
+OPCODE(DWLSHIFTDDD, 0xD2, dwlshiftddd, "ddd")
+OPCODE(DWLSHIFTLDD, 0xD3, dwlshiftldd, "lldd")
+OPCODE(DWLSHIFTDLD, 0xD4, dwlshiftdld, "dlld")
+OPCODE(DWLSHIFTLLD, 0xD5, dwlshiftlld, "lllld")
+
+OPCODE(DWRSHIFTDDD, 0xD6, dwrshiftddd, "ddd")
+OPCODE(DWRSHIFTLDD, 0xD7, dwrshiftldd, "lldd")
+OPCODE(DWRSHIFTDLD, 0xD8, dwrshiftdld, "dlld")
+OPCODE(DWRSHIFTLLD, 0xD9, dwrshiftlld, "lllld")
+
+OPCODE(DWNOTDD, 0xDA, dwnotdd, "dd")
+OPCODE(DWNOTLD, 0xDB, dwnotld, "lld")
+OPCODE(DWCMPDDR, 0xDC, dwcmpddr, "ddr")
+OPCODE(DWCMPLDR, 0xDD, dwcmpldr, "lldr")
+OPCODE(DWCMPDLR, 0xDE, dwcmpdlr, "dllr")
+
+OPCODE(__END, 0xDF, __end, "")

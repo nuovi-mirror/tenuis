@@ -1,5 +1,6 @@
 #include "vm.h"
 #include "../locks.c"
+#include "../arith.c"
 
 static inline void divzero (struct vm *vm) {
 	vm->error = VMERRFATAL;
@@ -15,7 +16,7 @@ static inline void opcode_divrrr (struct vm *vm) {
 	word dst = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	if (rload(vm, reg1) == 0) { divzero(vm); return; }
-	word res = (sword)rload(vm, reg0) / (sword)rload(vm, reg1);
+	word res = sdivw(rload(vm, reg0), rload(vm, reg1));
 	rstore(vm, dst, res);
 }
 
@@ -26,7 +27,7 @@ static inline void opcode_divllr (struct vm *vm) {
 	word reg = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	if (num1 == 0) { divzero(vm); return; }
-	word res = (sword)num0 / (sword)num1;
+	word res = sdivw(num0, num1);
 	rstore(vm, reg, res);
 }
 
@@ -38,7 +39,7 @@ static inline void opcode_divlrr (struct vm *vm) {
 	frlockmem(vm);
 	word num1 = rload(vm, reg0);
 	if (num1 == 0) { divzero(vm); return; }
-	word res = (sword)num0 / (sword)num1;
+	word res = sdivw(num0, num1);
 	rstore(vm, reg, res);
 }
 
@@ -48,7 +49,7 @@ static inline void opcode_divllh (struct vm *vm) {
 	word num1 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
 	if (num1 == 0) { divzero(vm); return; }
-	word res = (sword)num0 / (sword)num1;
+	word res = sdivw(num0, num1);
 	hstore(vm, addr, res);
 	fwlockmem(vm);
 }
@@ -60,7 +61,7 @@ static inline void opcode_divlhh (struct vm *vm) {
 	word addr = hload(vm, ++vm->pc);
 	word num1 = hload(vm, addr0);
 	if (num1 == 0) { divzero(vm); return; }
-	word res = (sword)num0 / (sword)num1;
+	word res = sdivw(num0, num1);
 	hstore(vm, addr, res);
 	fwlockmem(vm);
 }
@@ -73,7 +74,7 @@ static inline void opcode_divhhh (struct vm *vm) {
 	word num0 = hload(vm, addr0);
 	word num1 = hload(vm, addr1);
 	if (num1 == 0) { divzero(vm); return; }
-	word res = (sword)num0 / (sword)num1;
+	word res = sdivw(num0, num1);
 	hstore(vm, dst, res);
 	fwlockmem(vm);
 }
@@ -87,7 +88,7 @@ static inline void opcode_divhhr (struct vm *vm) {
 	word num1 = hload(vm, addr1);
 	frlockmem(vm);
 	if (num1 == 0) { divzero(vm); return; }
-	word res = (sword)num0 / (sword)num1;
+	word res = sdivw(num0, num1);
 	rstore(vm, dst, res);
 }
 
@@ -99,7 +100,7 @@ static inline void opcode_divrrh (struct vm *vm) {
 	word num0 = rload(vm, reg0);
 	word num1 = rload(vm, reg1);
 	if (num1 == 0) { divzero(vm); return; }
-	word result = (sword)num0 / (sword)num1;
+	word result = sdivw(num0, num1);
 	hstore(vm, addr, result);
 	fwlockmem(vm);
 }
@@ -112,7 +113,7 @@ static inline void opcode_divlhr (struct vm *vm) {
 	word num1 = hload(vm, addr0);
 	frlockmem(vm);
 	if (num1 == 0) { divzero(vm); return; }
-	word result = (sword)num0 / (sword)num1;
+	word result = sdivw(num0, num1);
 	rstore(vm, dest, result);
 }
 
@@ -123,7 +124,7 @@ static inline void opcode_divlrh (struct vm *vm) {
 	word dest = hload(vm, ++vm->pc);
 	word num1 = rload(vm, reg0);
 	if (num1 == 0) { divzero(vm); return; }
-	word result = (sword)num0 / (sword)num1;
+	word result = sdivw(num0, num1);
 	hstore(vm, dest, result);
 	fwlockmem(vm);
 }

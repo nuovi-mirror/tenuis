@@ -46,6 +46,14 @@ void vmdump (struct vm *vm) {
 			else printf("  |  ");
 	}
 
+	printf("\n");
+
+	for (word i = 0; i < VMNDREGS; i++) {
+		printf("d%02d: 0x%016" PRIX64, i, vm->dregisters[i]);
+		if (i % 2 == 1) printf("\n");
+		else printf("  |  ");
+	}
+
 	printf("Stack trace:\n");
 	word sp = vm->registers[63];
 
@@ -97,6 +105,25 @@ void wordcmp (word unum0, word unum1, word *reg) {
 
 	sword num0 = (sword)unum0;
 	sword num1 = (sword)unum1;
+
+	*reg = 0;
+	if (num0 == num1) setbit(reg, 0);
+	if (!(num0 == num1)) setbit(reg, 1);
+	if (num0 > num1) setbit(reg, 2);
+	if (!(num0 > num1)) setbit(reg, 3);
+	if (num0 < num1) setbit(reg, 4);
+	if (!(num0 < num1)) setbit(reg, 5);
+	if (num0 >= num1) setbit(reg, 6);
+	if (!(num0 >= num1)) setbit(reg, 7);
+	if (num0 <= num1) setbit(reg, 8);
+	if (!(num0 <= num1)) setbit(reg, 9);
+}
+
+/* same packed result as wordcmp, for double words, signed. the result is
+ * still a word, so the jmper family works on it unchanged */
+void dwordcmp (dword unum0, dword unum1, word *reg) {
+	sdword num0 = (sdword)unum0;
+	sdword num1 = (sdword)unum1;
 
 	*reg = 0;
 	if (num0 == num1) setbit(reg, 0);

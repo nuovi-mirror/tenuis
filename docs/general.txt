@@ -24,4 +24,14 @@ the operations, but they also need more instructions to perform one
 logical operation anyway so the cost is heavily outweighed by that. The
 virtual memory system allows for both address ranges to be backed by
 the same physical memory to avoid copying data around, eg. byte address
-7 maps to word address 1, position 3.
+7 maps to word address 1, position 3. 64bit registers d0 through d15
+exist, used for floating-point and large operations. Memory to memory
+operations on 64bit values are not supported directly for most
+instructions. Memory can be accessed as 64bit by referencing a 32bit
+pointer using a 64bit instruction, which will cause the word at the
+address specified, as well as the address immediatly after it, to
+be written to. Unlike the byte memory subsystem, double word memory
+is not a virtual address overaly. Double words were mostly added
+for floating-point operations and conformance with C (the long long
+data type). Just as byte memory, double word memory is second-class,
+however double word registers are first-class.

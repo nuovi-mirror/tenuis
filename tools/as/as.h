@@ -57,6 +57,7 @@ extern unsigned int multi;
 int parse_number(const char *text, word *value);
 int parse_string32(const char *text, word *value);
 int parse_register(const char *text, word *reg);
+int parse_dregister(const char *text, word *reg);
 int parse_literal(const char *text, word *value);
 int parse_address(const char *text, word *address);
 void parse_line(char *line, ParsedLine *out);
@@ -65,6 +66,7 @@ int find_label(const char *name, word *address);
 void add_label(const char *name, word address);
 word get_literal(const char *text);
 word get_register(const char *text);
+word get_dregister(const char *text);
 word get_address(const char *text);
 void require_operands (const ParsedLine *line, int expected);
 

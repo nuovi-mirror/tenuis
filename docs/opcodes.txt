@@ -25,6 +25,24 @@ bload family - Load and store low bytes of memory
 	bloadrfhir	- Load the low byte of a register into a byte
 			  address held in a register
 
+dwload family - Load and store double words (64 bits)
+	dwloadlld	- Load a literal (first argument is the high word,
+			  second is the low word) into a double register
+	dwloadllh	- Load a literal (first argument is the high word,
+			  second is the low word) into memory address n
+	dwloaddd	- Load a double register into a double register
+	dwloadhd	- Load the double word at memory address n into a
+			  double register
+	dwloaddh	- Load a double register into memory address n
+	dwloadhh	- Load the double word at memory address n into
+			  memory address m. The source is read in full before
+			  the destination is written, so overlapping ranges
+			  behave like memmove
+	dwloadfhird	- Load the double word at the memory address held in a
+			  register into a double register
+	dwloaddfhir	- Load a double register into the memory address held
+			  in a register
+
 jmp family - Jump to address
 	jmpl		- Jump to literal address
 	jmperl		- Jump to literal address (second argument) if
@@ -93,6 +111,86 @@ add family - Add two values
 	addrhh		- Add data in a register and a memory address and
 			  store to a memory address
 
+dwadd family - Add two double words (64 bits)
+	dwaddddd	- Add two double registers and write the result into
+			  the third double register
+	dwaddldd	- Add a literal (high word, low word) and a double
+			  register and write the result into a double register
+	dwaddlld	- Add two literals (high word, low word, high word, low
+			  word) and write the result into a double register
+
+dwmath families - Double word (64-bit) arithmetic, logic, shifts, compare
+	These work on double registers (d0 - d15) only and never touch memory;
+	use the dwload family to move data in and out. In the names, d is a
+	double register, l is a double literal (two arguments, the high word
+	then the low word) and r is a word register. The result is last, and
+	may be the same register as a source. Results wrap modulo 2^64 and no
+	flags are set. Where the order of the operands matters there is a form
+	with the literal first (ldd) and one with it second (dld); where it
+	does not, ldd covers both. None of these can crash the VM: dividing the
+	most negative value by -1 wraps instead of trapping.
+
+dwsub family - Subtract two double words
+	dwsubddd	- Subtract the second double register from the first
+	dwsubldd	- Subtract a double register from a literal
+	dwsubdld	- Subtract a literal from a double register
+	dwsublld	- Subtract the second literal from the first
+
+dwmul family - Multiply two double words
+	The low 64 bits of the product, the same for signed and unsigned.
+
+	dwmulddd	- Multiply two double registers
+	dwmulldd	- Multiply a literal and a double register
+	dwmullld	- Multiply two literals
+
+dwdiv family - Divide two double words
+	dwdivddd	- Divide the first double register by the second
+	dwdivldd	- Divide a literal by a double register
+	dwdivdld	- Divide a double register by a literal
+	dwdivlld	- Divide the first literal by the second
+
+dwmod family - Remainder of two double words
+	dwmodddd	- Remainder of the first double register by the second
+	dwmodldd	- Remainder of a literal by a double register
+	dwmoddld	- Remainder of a double register by a literal
+	dwmodlld	- Remainder of the first literal by the second
+
+dwand family - Bitwise AND of two double words
+	dwandddd	- AND two double registers
+	dwandldd	- AND a literal and a double register
+	dwandlld	- AND two literals
+
+dwor family - Bitwise OR of two double words
+	dworddd		- OR two double registers
+	dworldd		- OR a literal and a double register
+	dworlld		- OR two literals
+
+dwxor family - Bitwise XOR of two double words
+	dwxorddd	- XOR two double registers
+	dwxorldd	- XOR a literal and a double register
+	dwxorlld	- XOR two literals
+
+dwnot family - Bitwise NOT of a double word
+	dwnotdd		- Invert a double register and write it into a double register
+	dwnotld		- Invert a literal and write it into a double register
+
+dwlshift family - Shift left a double word
+	dwlshiftddd	- Shift left a double register by a double register
+	dwlshiftldd	- Shift left a literal by a double register
+	dwlshiftdld	- Shift left a double register by a literal
+	dwlshiftlld	- Shift left the first literal by the second
+
+dwrshift family - Shift right a double word
+	dwrshiftddd	- Shift right a double register by a double register
+	dwrshiftldd	- Shift right a literal by a double register
+	dwrshiftdld	- Shift right a double register by a literal
+	dwrshiftlld	- Shift right the first literal by the second
+
+dwcmp family - Compare two double words
+	dwcmpddr	- Compare two double registers into a word register
+	dwcmpldr	- Compare a literal with a double register
+	dwcmpdlr	- Compare a double register with a literal
+
 sub family - Subtract two values
 	subrrr		- Subtract the two registers and write the result
 			  into the third register
@@ -138,6 +236,10 @@ mul family - Multiply two values
 			  address and write the result to a memory address
 
 div family - Divide two values
+	Signed, rounding toward zero. Dividing by zero is a fatal fault
+	(Divide by zero!). Dividing -2^31 by -1, which does not fit, gives
+	-2^31 instead of trapping the host.
+
 	divrrr		- Divide two registers and write the result into
 			  a register
 	divllr		- Divide two literals and write the result into
@@ -160,6 +262,9 @@ div family - Divide two values
 			  address and write the result to a memory address
 
 mod family - Modulo two values
+	Signed, the result takes the sign of the dividend. A zero divisor is a
+	fatal fault (Modulo by zero!). -2^31 modulo -1 is 0.
+
 	modrrr		- Modulo two registers and write the result into
 			  a register
 	modllr		- Modulo two literals and write the result into
@@ -180,6 +285,61 @@ mod family - Modulo two values
 			  register and store the result into a register
 	modrhh		- Modulo the data in a register and a memory
 			  address and write the result to a memory address
+
+lshift family - Shift left
+	The first value is shifted by the second. Only the low 5 bits of
+	the count are used, as on x86, so a count of 32 shifts by 0.
+
+	lshiftrrr	- Shift left a register by a register and write the
+			  result into a register
+	lshiftllr	- Shift left a literal by a literal and write the
+			  result into a register
+	lshiftlrr	- Shift left a literal by a register and write the
+			  result into a register
+	lshifthhh	- Shift left the data in a memory address by the
+			  data in a memory address and store the result into
+			  a memory address
+	lshifthhr	- Shift left the data in a memory address by the
+			  data in a memory address and store the result into
+			  a register
+	lshiftllh	- Shift left a literal by a literal and store the
+			  result into a memory address
+	lshiftlhr	- Shift left a literal by the data in a memory
+			  address and store to a register
+	lshiftlrh	- Shift left a literal by a register and store the
+			  result into a memory address
+	lshiftrrh	- Shift left a register by a register and store the
+			  result into a memory address
+	lshiftlhh	- Shift left a literal by the data in a memory
+			  address and store the result into a memory address
+
+rshift family - Shift right
+	The first value is shifted by the second. Only the low 5 bits of
+	the count are used, as on x86, so a count of 32 shifts by 0.
+	Zero is shifted in (logical shift).
+
+	rshiftrrr	- Shift right a register by a register and write the
+			  result into a register
+	rshiftllr	- Shift right a literal by a literal and write the
+			  result into a register
+	rshiftlrr	- Shift right a literal by a register and write the
+			  result into a register
+	rshifthhh	- Shift right the data in a memory address by the
+			  data in a memory address and store the result into
+			  a memory address
+	rshifthhr	- Shift right the data in a memory address by the
+			  data in a memory address and store the result into
+			  a register
+	rshiftllh	- Shift right a literal by a literal and store the
+			  result into a memory address
+	rshiftlhr	- Shift right a literal by the data in a memory
+			  address and store to a register
+	rshiftlrh	- Shift right a literal by a register and store the
+			  result into a memory address
+	rshiftrrh	- Shift right a register by a register and store the
+			  result into a memory address
+	rshiftlhh	- Shift right a literal by the data in a memory
+			  address and store the result into a memory address
 
 xor family - Bitwise XOR two values
 	xorrrr		- XOR two registers and write the result into

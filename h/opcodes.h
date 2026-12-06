@@ -19,5 +19,8 @@
 #include "../vm/opcodes/or.c"
 #include "../vm/opcodes/mod.c"
 #include "../vm/opcodes/shift.c"
+#include "../vm/opcodes/dwload.c"
+#include "../vm/opcodes/dwadd.c"
+#include "../vm/opcodes/dwmath.c"
 
 #endif
