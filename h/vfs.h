@@ -22,9 +22,7 @@ struct fsflags {
 struct vfs {
 	struct fsmapper *fsmap;	/* vfs -> real path mapper */
 	const char **fsinval;	/* files that cannot be opened */
-	struct file **open;	/* open files */
-	word *vfds;		/* VM fd -> file* mappings;
-				 * vfds[n] -> open[n] */
+	struct file **open;	/* open files; open[vfd] */
 	unsigned int curropen;	/* current open file count */
 	unsigned int maxopen;	/* max open file count */
 };
@@ -41,6 +39,9 @@ struct file *vfsvfdmap (struct vfs *vfs, word vfd);
 int vfsread (struct file *file, void *buff, dword size, dword offset);
 int vfswrite (struct file *file, void *buff, dword size, dword offset);
 
+void vfsmaptoflags (struct vfs *vfs, struct fsflags *flags, word map);
+word vfsflagstomap (struct vfs *vfs, struct fsflags *flags);
+
 /* UNIX implimentation */
 
 struct file {
@@ -49,9 +50,8 @@ struct file {
 	struct fsflags flags;	/* flags it was opened with */
 	unsigned long size;	/* file size (may be stale) */
 	unsigned int err;	/* error code; 0 for no error */
-
-				/* platform-specific */
-	int fd;			/* UNIX file descriptor */
+	word vfd;		/* the virtual file descriptor */
+	int fd;			/* the UNIX file descriptor */
 };
 
 #endif

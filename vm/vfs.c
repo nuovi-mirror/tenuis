@@ -110,6 +110,13 @@ struct file *vfsopen (const char *path, struct vfs *vfs, struct fsflags *flags) 
 		return file;
 	}
 
+	/* allocate a vfd for it */
+	for (word i = 0; i < vfs->maxopen; i++)
+		if (vfs->open[i] == NULL) {
+			vfs->open[i] = file;
+			file->vfd = i;
+		}
+
 	vfs->curropen++;
 	vfs->open[vfs->curropen] = file;
 
@@ -166,4 +173,23 @@ int vfswrite (struct file *file, void *buff, dword size, dword offset) {
 	if (ret == -1) return -1;
 
 	return ret;
+}
+
+void vfsmaptoflags (struct vfs *vfs, struct fsflags *flags, word flagsmap) {
+	flags->read = 0;
+	flags->write = 0;
+
+	if (checkbit(1, 31) == 0) flags->read = 1;
+	if (checkbit(1, 30) == 0) flags->write = 1;
+
+	return;
+}
+
+word vfsflagstomap (struct vfs *vfs, struct fsflags *flags) {
+	word word;
+
+	if (flags->read == 1) setbit(&word, 31);
+	if (flags->write == 1) setbit(&word, 30);
+
+	return word;
 }

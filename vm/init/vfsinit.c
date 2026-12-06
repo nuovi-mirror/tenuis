@@ -29,5 +29,8 @@ void vfsinit (struct vm *vm) {
 	vfs->maxopen = 24; /* XXX testing value */
 	vfs->curropen = 0;
 
+	for (word i = 0; i < VFS_MAP_ENTRIES; i++)
+		vfs->open[i] = NULL;
+
 	vm->vfs = vfs;
 }

@@ -18,14 +18,16 @@ VM_OBJS = \
 	${OBJDIR}/vm/int/input.o \
 	${OBJDIR}/vm/int/inputb.o \
 	${OBJDIR}/vm/int/printb.o \
-	${OBJDIR}/vm/int/sha256.o
+	${OBJDIR}/vm/int/sha256.o \
+	${OBJDIR}/vm/int/vfsopen.o \
+	${OBJDIR}/vm/int/vfsread.o 
 
 VM_SRCS = \
 	main.c vm.c vm_single.c vm_multi.c helper.c threads.c nums.c \
 	locks.c lockdefs.c vfs.c \
 	init/vfsinit.c init/proginit.c init/intinit.c \
 	int/print.c int/rand.c int/wordtostr.c int/input.c int/inputb.c \
-	int/printb.c int/sha256.c 
+	int/printb.c int/sha256.c int/vfsopen.c int/vfsread.c
 
 vm: ${VM_OBJS} ${OBJDIR}/vm ${OUT}
 	${CC} ${CFLAGS} ${CFLAGS_VM} ${LDFLAGS} -o bin/vm ${VM_OBJS}
@@ -52,7 +54,6 @@ ${OBJDIR}/vm/vm.o \
 ${OBJDIR}/vm/vm_single.o \
 ${OBJDIR}/vm/vm_multi.o \
 ${OBJDIR}/vm/helper.o: h/vm.h
-
 
 ${OBJDIR}/vm/init/proginit.o: h/vm.h
 ${OBJDIR}/vm/init/intinit.o: h/vm.h

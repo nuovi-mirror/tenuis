@@ -14,4 +14,6 @@ void intinit(struct vm *vm) {
 	vm->interrupts[4] = int_inputb;
 	vm->interrupts[5] = int_printb;
 	vm->interrupts[6] = int_sha256;
+	vm->interrupts[7] = int_vfsopen;
+	vm->interrupts[8] = int_vfsread;
 }

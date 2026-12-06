@@ -151,3 +151,15 @@ byte bread (struct vm *vm, word index, word bpos) {
 	word data = hload(vm, index);
 	return (byte)((data >> shift) & 0xFFu);
 }
+
+byte breads (struct vm *vm, word baddr) {
+	word index = baddr / 4;
+	word pos = baddr & 3u;
+	return bread(vm, index, pos);
+}
+
+void bwrites (struct vm *vm, word baddr, byte data) {
+	word index = baddr / 4;
+	word pos = baddr & 3u;
+	bwrite(vm, index, pos, data);
+}
