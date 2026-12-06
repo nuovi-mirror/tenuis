@@ -205,8 +205,6 @@ OPCODE(DWADDDDD, 0xB7, dwaddddd, "ddd")
 OPCODE(DWADDLDD, 0xB8, dwaddldd, "lldd")
 OPCODE(DWADDLLD, 0xB9, dwaddlld, "lllld")
 
-/* double word (64-bit) math family; l is a double literal (two words,
- * high word first), d a double register, r a word register */
 OPCODE(DWSUBDDD, 0xBA, dwsubddd, "ddd")
 OPCODE(DWSUBLDD, 0xBB, dwsubldd, "lldd")
 OPCODE(DWSUBDLD, 0xBC, dwsubdld, "dlld")

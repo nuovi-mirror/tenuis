@@ -1,6 +1,3 @@
-diff --git a/vm/arith.c b/vm/arith.c
-new file mode 100644
-index 0000000..7dbb2e7
 #ifndef arith_c_
 #define arith_c_
 #include "vm.h"
