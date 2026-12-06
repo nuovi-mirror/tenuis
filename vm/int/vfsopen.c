@@ -1,36 +1,46 @@
+#include <string.h>
 #include "vm.h"
 #include "vfs.h"
 #include "../locks.c"
 
+#define VFSNAMEMAX 4096		/* longest VFS path, in bytes */
+
 void int_vfsopen (struct vm *vm) {
-	word baddrfname = rload(vm, 0);
-	word baddrfnamelen = rload(vm, 1);
+	word baddr = rload(vm, 0);
+	word len = rload(vm, 1);
 	word flagsmap = rload(vm, 2);
 
-	rlockmem(vm);
-	checkrange(vm, baddrfname / 4, baddrfnamelen / 4);
-	/* we woulda faulted if the address was not safe to read
-	 * so we can continue now */
-
-	char temp[baddrfnamelen + 1];
-	char tptr = &temp[0];
- 
-	for (word i = 0; i < baddrfnamelen; i++)
-		temp[i] = breads(vm, baddrfname + i);
-
-	temp[baddrfnamelen + 1] = '\0';
-
+	char name[VFSNAMEMAX + 1];
 	struct fsflags flags;
+	unsigned int status = 0;
+	word vfd = 0;
+
+	if (vm->vfs == NULL) { status = VFSERRINTERNAL; goto done; }
+	if (len == 0 || len > VFSNAMEMAX) { status = VFSERRINVALPATH; goto done; }
+	if (flagsmap & ~3u) { status = VFSERRFLAGS; goto done; }
+
+	checkbrange(vm, baddr, len);
+
+	rlockmem(vm);
+	for (word i = 0; i < len; i++)
+		name[i] = (char)breads(vm, baddr + i);
+	frlockmem(vm);
+	name[len] = '\0';
+
+	if (memchr(name, '\0', len) != NULL) {	/* embedded NUL */
+		status = VFSERRINVALPATH;
+		goto done;
+	}
+
 	vfsmaptoflags(vm->vfs, &flags, flagsmap);
-	struct file *file = vfsopen(tptr, vm->vfs, &flags);
-	if (file == NULL) goto err;
 
-	rstore(vm, 0, 0);		/* C boolean true */
-	rstore(vm, 1, file->vfd);	/* the virtual file descriptor */
-	return;
+	pthread_mutex_lock(&vm->vfs->lock);
+	struct file *file = vfsopen(name, vm->vfs, &flags);
+	if (file != NULL) vfd = file->vfd;
+	else status = vm->vfs->err ? vm->vfs->err : VFSERRGENERIC;
+	pthread_mutex_unlock(&vm->vfs->lock);
 
-err:
-	rstore(vm, 0, 1);	/* C boolean false */
-	rstore(vm, 1, 0);	/* 0 file size */
-	return;
+done:
+	rstore(vm, 1, vfd);
+	rstore(vm, 0, status);
 }

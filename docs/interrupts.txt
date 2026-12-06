@@ -24,3 +24,51 @@
 	count, and reads bytes of input. This was added to solve issues
 	with text processing, since most text is based on byte values.
 	
+
+7 - Open a file
+	Opens the file whose VFS path is at the byte address in register 0,
+	with a length in bytes held in register 1 (at most 4096). Register 2
+	holds the open flags: bit 0 (1) is read and bit 1 (2) is write; at
+	least one must be set and no other bits may be. Paths are of the form
+	%prefix/path, where the prefix is %home, %temp or %real. The path is
+	resolved on the host and must stay inside the directory its prefix
+	maps to, so ".." cannot climb out of it, and it must not lie inside
+	one of the restricted host directories. Only existing regular files
+	can be opened; files are not created. Writes status to register 0
+	and, on success, the virtual file descriptor to register 1.
+
+8 - Read from a file
+	Reads from the file whose virtual file descriptor is in register 0
+	into the byte address in register 1. Registers 2 and 3 hold the
+	number of bytes to read (high word, low word) and registers 4 and 5
+	hold the offset in the file to read from (high word, low word). The
+	whole buffer must lie in the heap or a heap overrun fault is raised.
+	Writes status to register 0 and the number of bytes read to register
+	1; this is less than requested at the end of the file, and zero if
+	the offset is at or past the end.
+
+9 - Write to a file
+	Like interrupt 8, but writes the bytes at the buffer in register 1 to
+	the file at the given offset. The file must have been opened with
+	the write flag. Writes status to register 0 and the number of bytes
+	written to register 1.
+
+10 - Close a file
+	Closes the virtual file descriptor in register 0, releasing it for
+	reuse. The descriptor is released even if the host reports an error
+	closing the file. Writes status to register 0.
+
+The status written to register 0 by interrupts 7 to 10 is 0 on success,
+and otherwise one of:
+
+	1 : Generic error
+	2 : Invalid path
+	3 : Restricted; the path is not allowed to be opened
+	4 : Internal error
+	5 : Invalid usage, such as a virtual file descriptor which is not open
+	6 : Invalid flags, or the operation is not allowed by the open flags
+	7 : Too many files open
+
+If an error happens in a read or write after some bytes have already been
+transferred, the call succeeds with the count transferred and the error
+is reported by the next call.

@@ -1,11 +1,17 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/types.h>
 #include <sys/stat.h>
 #include "vm.h"
 #include "vfs.h"
+
+#ifndef O_CLOEXEC
+#define O_CLOEXEC 0
+#endif
 
 const char *resolver_home (void) {
 	return getenv("HOME");
@@ -21,175 +27,207 @@ const char *resolver_real (void) {
 
 /* UNIX implimentation */
 
-struct file *vfsopen (const char *path, struct vfs *vfs, struct fsflags *flags) {
-	struct file *file = (struct file *)malloc(sizeof(struct file));
-	if (file == NULL) return NULL; /* XXX add better handling here */
-	if (path == NULL) { file->err = VFSERRUSAGE; return file; }
-	if (path[0] != '%') { file->err = VFSERRINVALPATH; return file; }
-	if (vfs == NULL) { file->err = VFSERRUSAGE; return file; }
-	if (flags == NULL) { file->err = VFSERRUSAGE; return file; }
+/* is the canonical path real inside the canonical directory base? */
+static int pathwithin (const char *real, const char *base) {
+	size_t n = strlen(base);
 
-	char *scpy = strdup(path);
-	if (scpy == NULL) { file->err = VFSERRINTERNAL; return file; } 
-
-	char *p = strchr(scpy, '/');
-	if (p == NULL) { 
-		free(scpy);
-		file->err = VFSERRINVALPATH;
-		return file;
-	}
-
-	unsigned int i = 0, j = 0;
-	int uflags, fd;
-	*p = '\0';
-
-	while (vfs->fsmap[i].prefix != NULL) {
-		if (strcmp(vfs->fsmap[i].prefix, scpy) == 0) break;
-		i++;
-	}
-
-	if (vfs->fsmap[i].prefix == NULL) {
-		free(scpy);
-		file->err = VFSERRINVALPATH;
-		return file;
-	}
-
-	const char *base = vfs->fsmap[i].resolver();
-	if (base == NULL) {
-		free(scpy);
-		file->err = VFSERRINVALPATH;
-		return file;
-	}
-
-	const char *remaining = p + 1;
-	unsigned long len = strlen(base) + strlen(remaining) + 2;
-	char *rpath = malloc(len);
-	if (rpath == NULL) {
-		free(scpy);
-		file->err = VFSERRINVALPATH;
-		return file;
-	}
-
-	snprintf(rpath, len, "%s/%s", base, remaining);
-
-	while (true) {
-		if (vfs->fsinval[j] == NULL) break;
-		if (strncmp(vfs->fsinval[j], rpath, strlen(vfs->fsinval[j])) == 0) return NULL;
-		j++;
-	}
-
-	if (flags->read && flags->write) uflags = O_RDWR;
-	else if (flags->read && !flags->write) uflags = O_RDONLY;
-	else if (flags->write && !flags->read) uflags = O_WRONLY;
-	else {
-		free(scpy);
-		file->err = VFSERRFLAGS;
-		return file;
-	}
-
-	fd = open(rpath, uflags);
-	if (fd == -1) {
-		free(scpy);
-		file->err = VFSERRINVALPATH;
-		return file;
-	}
-
-	if (vfs->curropen >= vfs->maxopen) {
-		close(fd);
-		free(scpy);
-		file->err = VFSERRCLOSE;
-		return file;
-	}
-
-	file->fd = fd;
-	file->size = vfsgetrsize(file);
-	if (file->size == -1) {
-		close(fd);
-		free(scpy);
-		file->err = VFSERRINTERNAL;
-		return file;
-	}
-
-	/* allocate a vfd for it */
-	for (word i = 0; i < vfs->maxopen; i++)
-		if (vfs->open[i] == NULL) {
-			vfs->open[i] = file;
-			file->vfd = i;
-		}
-
-	vfs->curropen++;
-	vfs->open[vfs->curropen] = file;
-
-	file->realpath = rpath;
-	file->vmpath = path;
-	file->flags = *flags;
-
-	return file;
+	if (n == 1 && base[0] == '/') return real[0] == '/';
+	return strncmp(real, base, n) == 0 && real[n] == '/';
 }
 
-unsigned long vfsgetrsize (struct file *file) {
-	if (file == NULL) return 0;
+/* is the canonical path real equal to, or inside, the blocklist entry? */
+static int pathblocked (const char *real, const char *entry) {
+	size_t n = strlen(entry);
 
-	struct stat stat;
-	if (fstat(file->fd, &stat) != 0) return -1;
-	return (unsigned long)stat.st_size;
+	while (n > 1 && entry[n - 1] == '/') n--;
+	if (n == 1 && entry[0] == '/') return 1;
+	return strncmp(real, entry, n) == 0 && (real[n] == '/' || real[n] == '\0');
+}
+
+struct file *vfsopen (const char *path, struct vfs *vfs, struct fsflags *flags) {
+	struct file *file = NULL;
+	char *scpy = NULL, *rpath = NULL, *rbase = NULL, *real = NULL;
+	char *vmpath = NULL;
+	const char *base, *remaining;
+	unsigned int err = VFSERRGENERIC;
+	unsigned int i, slot;
+	int uflags, fd = -1;
+	struct stat st;
+	char *p;
+
+	if (vfs == NULL) return NULL;
+	if (path == NULL || flags == NULL) { err = VFSERRUSAGE; goto fail; }
+	if (path[0] != '%') { err = VFSERRINVALPATH; goto fail; }
+	if (vfs->curropen >= vfs->maxopen) { err = VFSERRCLOSE; goto fail; }
+
+	if (flags->read && flags->write) uflags = O_RDWR;
+	else if (flags->read) uflags = O_RDONLY;
+	else if (flags->write) uflags = O_WRONLY;
+	else { err = VFSERRFLAGS; goto fail; }
+
+	scpy = strdup(path);
+	if (scpy == NULL) { err = VFSERRINTERNAL; goto fail; }
+
+	p = strchr(scpy, '/');
+	if (p == NULL) { err = VFSERRINVALPATH; goto fail; }
+	*p = '\0';
+	remaining = p + 1;
+
+	for (i = 0; vfs->fsmap[i].prefix != NULL; i++)
+		if (strcmp(vfs->fsmap[i].prefix, scpy) == 0) break;
+	if (vfs->fsmap[i].prefix == NULL) { err = VFSERRINVALPATH; goto fail; }
+
+	base = vfs->fsmap[i].resolver();
+	if (base == NULL) { err = VFSERRINVALPATH; goto fail; }
+
+	size_t len = strlen(base) + strlen(remaining) + 2;
+	rpath = malloc(len);
+	if (rpath == NULL) { err = VFSERRINTERNAL; goto fail; }
+	snprintf(rpath, len, "%s/%s", base, remaining);
+
+	rbase = realpath(base, NULL);
+	if (rbase == NULL) { err = VFSERRINVALPATH; goto fail; }
+	real = realpath(rpath, NULL);
+	if (real == NULL) { err = VFSERRINVALPATH; goto fail; }
+
+	/* must stay inside the directory its prefix maps to */
+	if (!pathwithin(real, rbase)) { err = VFSERRRESTRICTED; goto fail; }
+
+	for (i = 0; vfs->fsinval[i] != NULL; i++)
+		if (pathblocked(real, vfs->fsinval[i])) {
+			err = VFSERRRESTRICTED;
+			goto fail;
+		}
+
+	fd = open(real, uflags | O_NONBLOCK | O_CLOEXEC);
+	if (fd == -1) { err = VFSERRINVALPATH; goto fail; }
+
+	if (fstat(fd, &st) != 0) { err = VFSERRINTERNAL; goto fail; }
+	if (!S_ISREG(st.st_mode)) { err = VFSERRRESTRICTED; goto fail; }
+
+	/* allocate a vfd: the first free slot */
+	for (slot = 0; slot < vfs->maxopen; slot++)
+		if (vfs->open[slot] == NULL) break;
+	if (slot == vfs->maxopen) { err = VFSERRCLOSE; goto fail; }
+
+	file = calloc(1, sizeof(struct file));
+	vmpath = strdup(path);
+	if (file == NULL || vmpath == NULL) { err = VFSERRINTERNAL; goto fail; }
+
+	file->fd = fd;
+	file->vfd = slot;
+	file->size = (unsigned long)st.st_size;
+	file->err = 0;
+	file->flags = *flags;
+	file->realpath = real;		/* the file owns these now */
+	file->vmpath = vmpath;
+
+	vfs->open[slot] = file;
+	vfs->curropen++;
+
+	free(scpy);
+	free(rpath);
+	free(rbase);
+	return file;
+
+fail:
+	if (fd != -1) close(fd);
+	free(scpy);
+	free(rpath);
+	free(rbase);
+	free(real);
+	free(vmpath);
+	free(file);
+	vfs->err = err;
+	return NULL;
+}
+
+int vfsclose (struct vfs *vfs, struct file *file) {
+	if (vfs == NULL || file == NULL) return -1;
+	if (file->vfd >= vfs->maxopen || vfs->open[file->vfd] != file) return -1;
+
+	vfs->open[file->vfd] = NULL;
+	vfs->curropen--;
+
+	int ret = close(file->fd);
+	free((void *)file->realpath);
+	free((void *)file->vmpath);
+	free(file);
+
+	return ret == 0 ? 0 : -1;
+}
+
+/* returns the size of the file on the host, or -1 on error */
+long vfsgetrsize (struct file *file) {
+	if (file == NULL) return -1;
+
+	struct stat st;
+	if (fstat(file->fd, &st) != 0) return -1;
+	return (long)st.st_size;
 }
 
 void vfsupdate (struct file *file) {
 	if (file == NULL) return;
 
-	file->size = vfsgetrsize(file);
-
-	return;
+	long size = vfsgetrsize(file);
+	if (size >= 0) file->size = (unsigned long)size;
 }
 
 struct file *vfsvfdmap (struct vfs *vfs, word vfd) {
-	if (vfd > vfs->maxopen) return NULL;
-	if (vfs->open[vfd] == NULL) return NULL;
+	if (vfs == NULL) return NULL;
+	if (vfd >= vfs->maxopen) return NULL;
 	return vfs->open[vfd];
 }
 
+/* returns bytes read (may be short), or -1 on error with file->err set */
 int vfsread (struct file *file, void *buff, dword size, dword offset) {
-	if (file == 0) return -1;
-	if (buff == 0) return -1;
+	if (file == NULL) return -1;
+	if (buff == NULL) return -1;
 	if (size == 0) return 0;
 
-	vfsupdate(file);
+	if (!file->flags.read) { file->err = VFSERRFLAGS; return -1; }
+	if (size > INT_MAX) size = INT_MAX;	/* keep the result in an int */
+	if (offset > (dword)INT64_MAX) { file->err = VFSERRUSAGE; return -1; }
 
-	int ret = pread(file->fd, buff, size, offset);
-	if (ret == -1) return -1;
+	ssize_t ret = pread(file->fd, buff, (size_t)size, (off_t)offset);
+	if (ret == -1) { file->err = VFSERRGENERIC; return -1; }
 
-	return ret;
+	file->err = 0;
+	return (int)ret;
 }
 
+/* returns bytes written (may be short), or -1 on error with file->err set */
 int vfswrite (struct file *file, void *buff, dword size, dword offset) {
-	if (file == 0) return -1;
-	if (buff == 0) return -1;
+	if (file == NULL) return -1;
+	if (buff == NULL) return -1;
 	if (size == 0) return 0;
 
-	vfsupdate(file);
+	if (!file->flags.write) { file->err = VFSERRFLAGS; return -1; }
+	if (size > INT_MAX) size = INT_MAX;
+	if (offset > (dword)INT64_MAX) { file->err = VFSERRUSAGE; return -1; }
 
-	int ret = pwrite(file->fd, buff, size, offset);
-	if (ret == -1) return -1;
+	ssize_t ret = pwrite(file->fd, buff, (size_t)size, (off_t)offset);
+	if (ret == -1) { file->err = VFSERRGENERIC; return -1; }
 
-	return ret;
+	file->err = 0;
+	if (offset + (dword)ret > file->size)	/* keep size current, no syscall */
+		file->size = (unsigned long)(offset + (dword)ret);
+	return (int)ret;
 }
 
 void vfsmaptoflags (struct vfs *vfs, struct fsflags *flags, word flagsmap) {
-	flags->read = 0;
-	flags->write = 0;
+	(void)vfs;
 
-	if (checkbit(1, 31) == 0) flags->read = 1;
-	if (checkbit(1, 30) == 0) flags->write = 1;
-
-	return;
+	flags->read = checkbit(flagsmap, 31) ? 1 : 0;
+	flags->write = checkbit(flagsmap, 30) ? 1 : 0;
 }
 
 word vfsflagstomap (struct vfs *vfs, struct fsflags *flags) {
-	word word;
+	word map = 0;
+	(void)vfs;
 
-	if (flags->read == 1) setbit(&word, 31);
-	if (flags->write == 1) setbit(&word, 30);
+	if (flags->read) setbit(&map, 31);
+	if (flags->write) setbit(&map, 30);
 
-	return word;
+	return map;
 }

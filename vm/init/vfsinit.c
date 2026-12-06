@@ -2,35 +2,61 @@
 #include "vm.h"
 #include "vfs.h"
 
-#define VFS_NOPEN_ENTRIES 7
-#define VFS_MAP_ENTRIES 4
+#define VFS_MAX_OPEN 24 /* XXX testing value */
+
+static void vfsfree (struct vfs *vfs) {
+	if (vfs == NULL) return;
+	pthread_mutex_destroy(&vfs->lock);
+	free(vfs->open);
+	free((void *)vfs->fsinval);
+	free(vfs->fsmap);
+	free(vfs);
+}
 
 void vfsinit (struct vm *vm) {
+	static const struct fsmapper map[] = {
+		{ "%home", resolver_home },
+		{ "%temp", resolver_temp },
+		{ "%real", resolver_real },
+		{ NULL, NULL }		/* terminator */
+	};
+
+	static const char *const nopen[] = {
+		"/dev/",
+		"/proc/",
+		"/etc/",
+		"/root/",
+		"/run/",
+		"/var/run/",
+		NULL			/* terminator */
+	};
+
 	/* initialize the vfs */
 	struct vfs *vfs = calloc(1, sizeof(struct vfs));
-	struct fsmapper *vfsmap = calloc(VFS_MAP_ENTRIES, sizeof(struct fsmapper));
-	const char **vfsnopen = calloc(VFS_NOPEN_ENTRIES, sizeof(const char *));
+	if (vfs == NULL) goto err;
+	if (pthread_mutex_init(&vfs->lock, NULL) != 0) { free(vfs); vfs = NULL; goto err; }
 
-	vfsmap[0] = (struct fsmapper){ "%home", resolver_home };
-	vfsmap[1] = (struct fsmapper){ "%temp", resolver_temp };
-	vfsmap[2] = (struct fsmapper){ "%real", resolver_real };
-	vfsmap[3] = (struct fsmapper){ NULL, NULL };
+	/* the tables are copied to the heap so struct vfs owns all
+	 * of its memory and vfsfree() can release it uniformly */
+	vfs->fsmap = malloc(sizeof(map));
+	vfs->fsinval = malloc(sizeof(nopen));
+	vfs->open = calloc(VFS_MAX_OPEN, sizeof(struct file *));
+	if (vfs->fsmap == NULL || vfs->fsinval == NULL || vfs->open == NULL)
+		goto err;
 
-	vfsnopen[0] = "/dev/";
-	vfsnopen[1] = "/proc/";
-	vfsnopen[2] = "/etc/";
-	vfsnopen[3] = "/root/";
-	vfsnopen[4] = "/run/";
-	vfsnopen[5] = "/var/run/";
-	vfsnopen[6] = NULL;
+	for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+		vfs->fsmap[i] = map[i];
 
-	vfs->fsmap = vfsmap;
-	vfs->fsinval = vfsnopen;
-	vfs->maxopen = 24; /* XXX testing value */
+	for (size_t i = 0; i < sizeof(nopen) / sizeof(nopen[0]); i++)
+		vfs->fsinval[i] = nopen[i];
+
+	vfs->maxopen = VFS_MAX_OPEN;
 	vfs->curropen = 0;
 
-	for (word i = 0; i < VFS_MAP_ENTRIES; i++)
-		vfs->open[i] = NULL;
-
 	vm->vfs = vfs;
+	return;
+
+err:
+	vfsfree(vfs);
+	vm->vfs = NULL;
 }

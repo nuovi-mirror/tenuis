@@ -1,6 +1,8 @@
 #ifndef vfs_h_
 #define vfs_h_
 
+#include <pthread.h>
+
 #define VFSERRGENERIC 1		/* generic error */
 #define VFSERRINVALPATH 2	/* invalid path */
 #define VFSERRRESTRICTED 3	/* not allowed to be opened */
@@ -25,6 +27,9 @@ struct vfs {
 	struct file **open;	/* open files; open[vfd] */
 	unsigned int curropen;	/* current open file count */
 	unsigned int maxopen;	/* max open file count */
+	unsigned int err;	/* reason the last vfsopen failed (VFSERR*) */
+	pthread_mutex_t lock;	/* threads share one vfs; hold this around any
+				 * use of open[], files, vfsopen() or vfsclose() */
 };
 
 const char *resolver_home (void);
@@ -32,7 +37,8 @@ const char *resolver_temp (void);
 const char *resolver_real (void);
 
 struct file *vfsopen (const char *vfspath, struct vfs *vfs, struct fsflags *flags);
-unsigned long vfsgetrsize (struct file *file);
+int vfsclose (struct vfs *vfs, struct file *file);
+long vfsgetrsize (struct file *file);
 void vfsupdate (struct file *file);
 struct file *vfsvfdmap (struct vfs *vfs, word vfd);
 

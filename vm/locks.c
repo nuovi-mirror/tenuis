@@ -78,6 +78,17 @@ static inline void checkrange (struct vm *vm, word address, word count) {
 	}
 }
 
+static inline void checkbrange (struct vm *vm, word baddr, dword count) {
+	if (count == 0) return;
+	if (count > 0xFFFFFFFFu ||
+	    (dword)baddr + count > (dword)vm->heapsize * 4) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEHEAPOVERRUN;
+		vm->errmsg = "Heap Overflow!";
+		error(vm);
+	}
+}
+
 static inline word hload (struct vm *vm, word address) {
 	checkaddr(vm, address);
 	return vm->heap[address];

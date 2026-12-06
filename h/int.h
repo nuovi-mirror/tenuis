@@ -12,5 +12,7 @@ void int_printb		(struct vm *vm);
 void int_sha256		(struct vm *vm);
 void int_vfsopen	(struct vm *vm);
 void int_vfsread	(struct vm *vm);
+void int_vfswrite	(struct vm *vm);
+void int_vfsclose	(struct vm *vm);
 
 #endif
