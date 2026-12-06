@@ -38,4 +38,14 @@ static inline dword rshiftd (dword a, dword n) {
 	return a >> (n & 63u);
 }
 
+static inline word arshiftw (word a, word n) {
+	n &= 31u;
+	return (a >> n) | (((word)0 - (a >> 31)) << 1 << (31u - n));
+}
+
+static inline dword arshiftd (dword a, dword n) {
+	n &= 63u;
+	return (a >> n) | (((dword)0 - (a >> 63)) << 1 << (63u - n));
+}
+
 #endif

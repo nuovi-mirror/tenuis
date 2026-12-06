@@ -72,6 +72,11 @@ static inline dword dwop_rshift (struct vm *vm, dword a, dword b) {
 	return rshiftd(a, b);
 }
 
+static inline dword dwop_arshift (struct vm *vm, dword a, dword b) {
+	(void)vm;
+	return arshiftd(a, b);
+}
+
 /* the four operand forms */
 #define DW_DDD(NAME, OP) \
 static inline void opcode_dw##NAME##ddd (struct vm *vm) { \
@@ -132,6 +137,7 @@ DW_COMMUTATIVE(or, dwop_or)
 DW_COMMUTATIVE(xor, dwop_xor)
 DW_ORDERED(lshift, dwop_lshift)
 DW_ORDERED(rshift, dwop_rshift)
+DW_ORDERED(arshift, dwop_arshift)
 
 /* double reg -> double reg */
 static inline void opcode_dwnotdd (struct vm *vm) {

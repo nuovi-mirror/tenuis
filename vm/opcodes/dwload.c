@@ -1,13 +1,6 @@
 #include "vm.h"
 #include "../locks.c"
 
-/* double word (64-bit) loads and stores, see docs/opcodes.txt.
- *
- * a double word in memory is two consecutive words, the high half at the
- * given address and the low half at the next one. there is no alignment
- * requirement. each instruction takes the memory lock once across both
- * words, so another thread never sees a half-written value. */
-
 /* inline (high word, low word) -> double register */
 static inline void opcode_dwloadlld (struct vm *vm) {
 	rlockmem(vm);
@@ -85,4 +78,46 @@ static inline void opcode_dwloaddfhir (struct vm *vm) {
 	word addr = rload(vm, hreg);
 	hdstore(vm, addr, value);
 	fwlockmem(vm);
+}
+
+/* double register -> word register: the low word, the high word is dropped */
+static inline void opcode_dwloaddr (struct vm *vm) {
+	rlockmem(vm);
+	word reg0 = hload(vm, ++vm->pc);
+	word reg1 = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	rstore(vm, reg1, (word)dload(vm, reg0));
+}
+
+/* word register -> double register: zero extended */
+static inline void opcode_dwloadrd (struct vm *vm) {
+	rlockmem(vm);
+	word reg0 = hload(vm, ++vm->pc);
+	word reg1 = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	dstore(vm, reg1, (dword)rload(vm, reg0));
+}
+
+/* double register -> two word registers, high word first. if both
+ * destinations are the same register the low word is what is left in it */
+static inline void opcode_dwloaddrr (struct vm *vm) {
+	rlockmem(vm);
+	word reg0 = hload(vm, ++vm->pc);
+	word hi = hload(vm, ++vm->pc);
+	word lo = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	dword value = dload(vm, reg0);
+	rstore(vm, hi, (word)(value >> 32));
+	rstore(vm, lo, (word)value);
+}
+
+/* two word registers (high word, low word) -> double register */
+static inline void opcode_dwloadrrd (struct vm *vm) {
+	rlockmem(vm);
+	word hi = hload(vm, ++vm->pc);
+	word lo = hload(vm, ++vm->pc);
+	word reg = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	dword value = ((dword)rload(vm, hi) << 32) | rload(vm, lo);
+	dstore(vm, reg, value);
 }

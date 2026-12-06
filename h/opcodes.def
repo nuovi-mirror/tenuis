@@ -252,4 +252,28 @@ OPCODE(DWCMPDDR, 0xDC, dwcmpddr, "ddr")
 OPCODE(DWCMPLDR, 0xDD, dwcmpldr, "lldr")
 OPCODE(DWCMPDLR, 0xDE, dwcmpdlr, "dllr")
 
-OPCODE(__END, 0xDF, __end, "")
+/* double register <-> word register moves. a double word split into two
+ * words is always (high, low), as in the literal and memory layouts */
+OPCODE(DWLOADDR, 0xDF, dwloaddr, "dr")
+OPCODE(DWLOADRD, 0xE0, dwloadrd, "rd")
+OPCODE(DWLOADDRR, 0xE1, dwloaddrr, "drr")
+OPCODE(DWLOADRRD, 0xE2, dwloadrrd, "rrd")
+
+/* arithmetic (sign preserving) shift right */
+OPCODE(ARSHIFTLLR, 0xE3, arshiftllr, "llr")
+OPCODE(ARSHIFTLRR, 0xE4, arshiftlrr, "lrr")
+OPCODE(ARSHIFTLLH, 0xE5, arshiftllh, "llh")
+OPCODE(ARSHIFTRRR, 0xE6, arshiftrrr, "rrr")
+OPCODE(ARSHIFTHHH, 0xE7, arshifthhh, "hhh")
+OPCODE(ARSHIFTHHR, 0xE8, arshifthhr, "hhr")
+OPCODE(ARSHIFTRRH, 0xE9, arshiftrrh, "rrh")
+OPCODE(ARSHIFTLHR, 0xEA, arshiftlhr, "lhr")
+OPCODE(ARSHIFTLRH, 0xEB, arshiftlrh, "lrh")
+OPCODE(ARSHIFTLHH, 0xEC, arshiftlhh, "lhh")
+
+OPCODE(DWARSHIFTDDD, 0xED, dwarshiftddd, "ddd")
+OPCODE(DWARSHIFTLDD, 0xEE, dwarshiftldd, "lldd")
+OPCODE(DWARSHIFTDLD, 0xEF, dwarshiftdld, "dlld")
+OPCODE(DWARSHIFTLLD, 0xF0, dwarshiftlld, "lllld")
+
+OPCODE(__END, 0xF1, __end, "")

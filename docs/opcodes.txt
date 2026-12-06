@@ -43,6 +43,19 @@ dwload family - Load and store double words (64 bits)
 	dwloaddfhir	- Load a double register into the memory address held
 			  in a register
 
+dwload family - Move between double registers and word registers
+	dwloaddr	- Load the low word of a double register into a word
+			  register. The high word is dropped
+	dwloadrd	- Load a word register into a double register. The high
+			  word is zero, so the value is zero extended; to sign
+			  extend, shift left by 32 and then use dwarshift to shift
+			  right by 32
+	dwloaddrr	- Split a double register into two word registers: the
+			  high word into the first, the low word into the second.
+			  If both are the same register the low word is left in it
+	dwloadrrd	- Join two word registers, the high word first and the
+			  low word second, into a double register
+
 jmp family - Jump to address
 	jmpl		- Jump to literal address
 	jmperl		- Jump to literal address (second argument) if
@@ -185,6 +198,16 @@ dwrshift family - Shift right a double word
 	dwrshiftldd	- Shift right a literal by a double register
 	dwrshiftdld	- Shift right a double register by a literal
 	dwrshiftlld	- Shift right the first literal by the second
+
+dwarshift family - Arithmetic shift right a double word
+	Like dwrshift, but the sign bit (bit 63) is shifted in instead of zero,
+	so a negative value stays negative. Only the low 6 bits of the count
+	are used.
+
+	dwarshiftddd	- Shift right a double register by a double register
+	dwarshiftldd	- Shift right a literal by a double register
+	dwarshiftdld	- Shift right a double register by a literal
+	dwarshiftlld	- Shift right the first literal by the second
 
 dwcmp family - Compare two double words
 	dwcmpddr	- Compare two double registers into a word register
@@ -339,6 +362,34 @@ rshift family - Shift right
 	rshiftrrh	- Shift right a register by a register and store the
 			  result into a memory address
 	rshiftlhh	- Shift right a literal by the data in a memory
+			  address and store the result into a memory address
+
+arshift family - Arithmetic shift right
+	Like rshift, but the sign bit (bit 31) is shifted in instead of zero, so
+	a negative value stays negative. Only the low 5 bits of the count are
+	used. The forms are the same as for rshift.
+
+	arshiftrrr	- Shift right a register by a register and write the
+			  result into a register
+	arshiftllr	- Shift right a literal by a literal and write the
+			  result into a register
+	arshiftlrr	- Shift right a literal by a register and write the
+			  result into a register
+	arshifthhh	- Shift right the data in a memory address by the
+			  data in a memory address and store the result into
+			  a memory address
+	arshifthhr	- Shift right the data in a memory address by the
+			  data in a memory address and store the result into
+			  a register
+	arshiftllh	- Shift right a literal by a literal and store the
+			  result into a memory address
+	arshiftlhr	- Shift right a literal by the data in a memory
+			  address and store to a register
+	arshiftlrh	- Shift right a literal by a register and store the
+			  result into a memory address
+	arshiftrrh	- Shift right a register by a register and store the
+			  result into a memory address
+	arshiftlhh	- Shift right a literal by the data in a memory
 			  address and store the result into a memory address
 
 xor family - Bitwise XOR two values
