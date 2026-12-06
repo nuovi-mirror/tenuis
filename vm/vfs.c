@@ -3,6 +3,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 #include "vm.h"
 #include "vfs.h"
 
@@ -20,7 +21,7 @@ const char *resolver_real (void) {
 
 /* UNIX implimentation */
 
-struct file *fs_vfsopen (const char *path, struct vfs *vfs, struct fsflags *flags) {
+struct file *vfsopen (const char *path, struct vfs *vfs, struct fsflags *flags) {
 	struct file *file = (struct file *)malloc(sizeof(struct file));
 	if (file == NULL) return NULL; /* XXX add better handling here */
 	if (path == NULL) { file->err = VFSERRUSAGE; return file; }
@@ -100,12 +101,63 @@ struct file *fs_vfsopen (const char *path, struct vfs *vfs, struct fsflags *flag
 		return file;
 	}
 
+	file->fd = fd;
+	file->size = vfsgetrsize(file);
+	if (file->size == -1) {
+		close(fd);
+		free(scpy);
+		file->err = VFSERRINTERNAL;
+		return file;
+	}
+
 	vfs->curropen++;
 	vfs->open[vfs->curropen] = file;
 
-	file->fd = fd;
 	file->realpath = rpath;
 	file->vmpath = path;
+	file->flags = *flags;
 
 	return file;
+}
+
+unsigned long vfsgetrsize (struct file *file) {
+	if (file == NULL) return 0;
+
+	struct stat stat;
+	if (fstat(file->fd, &stat) != 0) return -1;
+	return (unsigned long)stat.st_size;
+}
+
+void vfsupdate (struct file *file) {
+	if (file == NULL) return;
+
+	file->size = vfsgetrsize(file);
+
+	return;
+}
+
+int vfsread (struct file *file, void *buff, dword size, dword offset) {
+	if (file == 0) return -1;
+	if (buff == 0) return -1;
+	if (size == 0) return 0;
+
+	vfsupdate(file);
+
+	int ret = pread(file->fd, buff, size, offset);
+	if (ret == -1) return -1;
+
+	return ret;
+}
+
+int vfswrite (struct file *file, void *buff, dword size, dword offset) {
+	if (file == 0) return -1;
+	if (buff == 0) return -1;
+	if (size == 0) return 0;
+
+	vfsupdate(file);
+
+	int ret = pwrite(file->fd, buff, size, offset);
+	if (ret == -1) return -1;
+
+	return ret;
 }

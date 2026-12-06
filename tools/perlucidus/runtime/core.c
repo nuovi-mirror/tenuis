@@ -33,7 +33,7 @@ struct object *perlucidus_lookupobj (struct system *system, word id) {
 
 struct object *perlucidus_alloc (struct system *system, enum objtype type, word size) {
 	if (system == null) return(null);
-	if (size == 0) return(null);
+	if (size == 0 && type != reference) return(null);
 	if (system->objc >= system->objcap + 1) return(null);
 	word words = align(size);
 
@@ -154,36 +154,36 @@ bool perlucidus_freefancy (struct system *system, word id) {
 bool perlucidus_objwrite (struct object *object, enum objtype type, void *data) {
 	if (object == null) return(false);
 	if (data == null) return(false);
-	if (object->type != type) return(false);
+	if (object->type != type && object->type != reference) return(false);
 
-	struct object *target, *old;
+	struct object *target = object;
 	word t0, t1, t2;
 
+	/* initialize a reference */
+	if (type == reference) {
+		object->data.reference = (struct object *)data;
+		return(true);
+	}
+
+	/* write through a reference */
+	while (true) {
+		if (target->type == reference) target = target->data.reference;
+		if (target->type != reference) break;
+	}
+
 	switch (type) {
-		case reference:
-			target = *(struct object **)data;
-			old = object->data.reference;
-
-			if (old == target) return(true);
-			if (target != null && !perlucidus_refinc(target)) return(false);
-
-			object->data.reference = target;
-			if (old != null) perlucidus_refdec(old);
-
-			break;
-
 		case integer:
-			object->data.integer = *(word *)data;
+			target->data.integer = *(word *)data;
 			break;
 
 		case string:
 			t0 = lenofstr((byte *)data) + 1;
-			if (t0 < object->size) {
-				thalloc_free((word *)object->data.string);
-				object->data.string = (byte *)thalloc_alloc(align(t0));
+			if (t0 > target->size) {
+				thalloc_free((word *)target->data.string);
+				target->data.string = (byte *)thalloc_alloc(align(t0));
 			}
 
-			copystr(data, object->data.string);
+			copystr(data, target->data.string);
 			break;
 
 		default: return(false); break;
@@ -195,19 +195,21 @@ bool perlucidus_objwrite (struct object *object, enum objtype type, void *data) 
 bool perlucidus_objread (struct object *object, enum objtype type, void *result) {
 	if (object == null) return(false);
 	if (result == null) return(false);
-	if (object->type != type) return(false);
+	if (object->type != type && object->type != reference) return(false);
+
+	struct object *target = object;
+	while (true) {
+		if (target->type == reference) target = target->data.reference;
+		if (target->type != reference) break;
+	}
 
 	switch(type) {
 		case integer:
-			*(word *)result = object->data.integer;
-			break;
-
-		case reference:
-			*(struct object **)result = object->data.reference;
+			*(word *)result = target->data.integer;
 			break;
 
 		case string:
-			copystr((const byte *)object->data.string, (byte *)result);
+			copystr((const byte *)target->data.string, (byte *)result);
 			break;
 
 		default: return(false); break;

@@ -26,6 +26,8 @@ void vfsinit (struct vm *vm) {
 
 	vfs->fsmap = vfsmap;
 	vfs->fsinval = vfsnopen;
+	vfs->maxopen = 24; /* XXX testing value */
+	vfs->curropen = 0;
 
 	vm->vfs = vfs;
 }

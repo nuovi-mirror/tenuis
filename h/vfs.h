@@ -1,5 +1,5 @@
-#ifndef fs_h_
-#define fs_h_
+#ifndef vfs_h_
+#define vfs_h_
 
 #define VFSERRGENERIC 1		/* generic error */
 #define VFSERRINVALPATH 2	/* invalid path */
@@ -32,18 +32,20 @@ const char *resolver_home (void);
 const char *resolver_temp (void);
 const char *resolver_real (void);
 
+struct file *vfsopen (const char *vfspath, struct vfs *vfs, struct fsflags *flags);
+unsigned long vfsgetrsize (struct file *file);
+
 /* UNIX implimentation */
 
 struct file {
 	const char *realpath;	/* host path */
 	const char *vmpath;	/* VFS path */
-	struct fsflags *flags;	/* flags it was opened with */
+	struct fsflags flags;	/* flags it was opened with */
 	unsigned long size;	/* file size (may be stale) */
-				/* error information */
 	unsigned int err;	/* error code; 0 for no error */
+
 				/* platform-specific */
 	int fd;			/* UNIX file descriptor */
-
 };
 
 #endif

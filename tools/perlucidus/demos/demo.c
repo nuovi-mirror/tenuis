@@ -29,6 +29,7 @@ int main(void) {
 
 	/* allocate another object */
 	byte *str = "Hello, World!";
+	byte *str2 = "Hi, World!";
 	byte sdst[32];
 
 	struct object *b = perlucidus_alloc(system, string, lenofstr(str));
@@ -41,11 +42,26 @@ int main(void) {
 	/* print it */
 	printf("%s: %s\n", "B contains", sdst);
 	
-	/* again, we no longer reference b, so we do the same */
-	perlucidus_refdec(b);
-
 	/* request a garbage collection cycle */
 	perlucidus_sweep(system);
+	/* a should be free now, b should not */
+
+	/* allocate a pointer object */
+	struct object *c = perlucidus_alloc(system, reference, 0);
+	if (c == null) { printf("allocation failed\n"); return(1); }
+
+	/* set it up as a pointer */
+	perlucidus_objwrite(c, reference, b);
+
+	/* write through the pointer */
+	perlucidus_objwrite(c, string, str2);
+
+	/* read through the pointer */
+	setmemb(&sdst[0], 0, 32);
+	perlucidus_objread(c, string, &sdst[0]);
+
+	/* print it */
+	printf("%s: %s\n", "B contains", sdst);
 
 	return(0);
 }
