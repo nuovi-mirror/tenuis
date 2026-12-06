@@ -25,7 +25,7 @@ The valid base paths include
 
 	home - used to represent the user's home folder
 	temp - used to represent a place for temporary files
-	raw  - raw file access to the host; described later
+	real - raw file access to the host; described later
 
 eg. if I wish to create a temporary file, I may create
 
@@ -35,12 +35,12 @@ or if I wish to save persistent state,
 
 	%home/my-app/state
 
-The raw base represents the real filesystem, which varies by platform.
+The real base represents the real filesystem, which varies by platform.
 On systems which use UNIX hiearichal fileystsems, it maps to the root,
 and on systems which use DOS drive letters, the first directory specifes
 the drive. eg. I may be able to say
 
-	%raw/C/Program Files/my-app/file.json
+	%real/C/Program Files/my-app/file.json
 
 on Windows systems, but this path will be invalid on UNIX systems. The
 example path maps to
@@ -49,7 +49,7 @@ example path maps to
 
 and a similar example on UNIX,
 
-	%raw/home/my-user/file.json
+	%real/home/my-user/file.json
 
 would map to
 
