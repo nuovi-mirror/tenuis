@@ -12,6 +12,7 @@
 #define NULL null
 
 typedef word long;
+typedef dword long long;
 typedef word int;
 typedef byte char;
 typedef word short;

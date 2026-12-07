@@ -30,6 +30,7 @@ typedef enum {
 	B_BOOL, 
 	B_BYTE, 
 	B_WORD, 
+	B_DWORD,			/* 64 bits: two words */
 	B_INT, 
 	B_NULL,
 	B_AGG			/* a struct or a union; Type.agg says which */
@@ -129,6 +130,7 @@ typedef struct {
 	int discard;			/* the "_" destination */
 	Sym *sym;
 	long long lit;
+	int wide;			/* a constant that does not fit in a word */
 	long long acount;		/* an array member: its element count (the value is the decayed pointer) */
 } Val;
 
@@ -148,7 +150,7 @@ const char *puncts2[] = {
 };
 
 const char *reserved[] = {
-	"word", "byte", "bool", "void", "const", "if", "else", "while", "for", "do",
+	"word", "dword", "byte", "bool", "void", "const", "if", "else", "while", "for", "do",
 	"break", "continue", "return", "true", "false", "null", "sizeof", "typedef",
 	"struct", "union", "enum", "switch", "case", "default", NULL
 };

@@ -147,11 +147,42 @@ int classify (Toks *t, int from, int to) {
 		if (!strcmp(a, "Word")) return T_WORD;
 		if (!strcmp(a, "Byte")) return T_BYTE;
 		if (!strcmp(a, "Boolean")) return T_BOOL;
+		if (!strcmp(a, "DWord")) return T_DWORD;
 	} else if (to - from == 2 && !strcmp(b, "Pointer")) {
 		if (!strcmp(a, "Byte")) return T_BPTR;
 		if (!strcmp(a, "Word")) return T_WPTR;
+		if (!strcmp(a, "DWord")) return T_DPTR;
 	}
 	fail("unknown type '%s'", a);
+}
+
+/* how many words a value of this type takes on the stack and in memory */
+int words_of (int type) {
+	return type == T_DWORD ? 2 : 1;
+}
+
+/* a pointer to words (not bytes) */
+int waddr (int type) {
+	return type == T_WPTR || type == T_DPTR;
+}
+
+/* the comma separated types in t[from, to) as T_* codes. "None" alone is an empty
+   list; with variadic given, a trailing "..." ends the list and sets it */
+int type_list (Toks *t, int from, int to, int *out, int *variadic) {
+	int n = 0, s = from, i;
+
+	if (to <= from || (to - from == 1 && !strcmp(tk(t, from), "None"))) return 0;
+	for (i = from; i <= to; i++) {
+		if (i < to && strcmp(t->v[i], ",")) continue;
+		if (variadic && i - s == 1 && !strcmp(t->v[s], "...")) {
+			*variadic = 1;
+		} else {
+			if (i == s) fail("malformed type list");
+			out[n++] = classify(t, s, i);
+		}
+		s = i + 1;
+	}
+	return n;
 }
 
 Sym *sym_find (SymTab *tab, const char *name) {
@@ -171,7 +202,7 @@ int fn_local (Fn *f, const char *name) {
 	return -1;
 }
 
-/* a new variable: a register, or one word of zeroed memory */
+/* a new variable: a register (a d register for a DWord), or zeroed memory: a word, or two for a DWord */
 Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type) {
 	Sym *s;
 
@@ -196,8 +227,13 @@ Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type) {
 	}
 	tab->v[tab->n++] = s;
 	if (s->reg < 0) {
-		bprintf(&data, "%s: .word 0\n", s->label);
-		ndata++;
+		if (type == T_DWORD) {		/* high word first */
+			bprintf(&data, "%s: .word x2 0\n", s->label);
+			ndata += 2;
+		} else {
+			bprintf(&data, "%s: .word 0\n", s->label);
+			ndata++;
+		}
 	}
 	return s;
 }
@@ -215,25 +251,76 @@ Sym *dst (const char *name) {
 	return s;
 }
 
-Opnd opnd (const char *tok) {
+/* a decimal constant as a 64-bit pattern: -2^63 .. 2^64 - 1 */
+int parse_d (const char *s, unsigned long long *out, int *neg) {
+	unsigned long long v = 0;
+	const char *p = s;
+
+	*neg = *p == '-';
+	if (*neg) p++;
+	if (!*p) return 0;
+	for (; *p; p++) {
+		unsigned long long dg;
+
+		if (*p < '0' || *p > '9') return 0;
+		dg = (unsigned long long)(*p - '0');
+		if (v > (~0ULL - dg) / 10) return 0;
+		v = v * 10 + dg;
+	}
+	if (*neg) {
+		if (v > 0x8000000000000000ULL) return 0;
+		v = 0 - v;
+	}
+	*out = v;
+	return 1;
+}
+
+/* what an operand may be: a word (the default), a DWord, or anything */
+enum { M_WORD, M_DWORD, M_ANY };
+
+Opnd mkopnd (const char *tok, int mode) {
 	Opnd o = {0};
 	Sym *s = lookup(tok);
 
 	if (s) {
+		if (mode == M_WORD && s->type == T_DWORD)
+			fail("'%s' is a DWord and does not fit in a word (use Convert)", tok);
+		if (mode == M_DWORD && s->type != T_DWORD)
+			fail("'%s' is not a DWord (use Convert)", tok);
 		o.sym = s;
+		o.isd = s->type == T_DWORD;
 		return o;
 	}
 	o.lit = 1;
 	if (is_number(tok)) {
-		long long v = strtoll(tok, NULL, 10);
+		if (mode == M_WORD) {
+			long long v = strtoll(tok, NULL, 10);
 
-		if (v < -2147483648LL || v > 4294967295LL) fail("constant %s does not fit in a word", tok);
+			if (v < -2147483648LL || v > 4294967295LL) fail("constant %s does not fit in a word", tok);
+		} else {
+			int neg;
+
+			if (!parse_d(tok, &o.dv, &neg)) fail("constant %s does not fit in 64 bits", tok);
+			o.wide = neg ? o.dv < 0xFFFFFFFF80000000ULL : o.dv > 0xFFFFFFFFULL;
+			o.isd = mode == M_DWORD;
+		}
 		o.text = tok;
 	}
+	else if (mode == M_DWORD) fail("'%s' is not a DWord variable or a 64-bit constant", tok);
 	else if (!strcmp(tok, "True")) o.text = "1";
 	else if (!strcmp(tok, "False") || !strcmp(tok, "Null")) o.text = "0";
 	else fail("unknown name '%s'", tok);
 	return o;
+}
+
+Opnd opnd (const char *tok) { return mkopnd(tok, M_WORD); }
+Opnd dopnd (const char *tok) { return mkopnd(tok, M_DWORD); }
+Opnd aopnd (const char *tok) { return mkopnd(tok, M_ANY); }
+
+int is_dsym (const char *tok) {
+	Sym *s = lookup(tok);
+
+	return s && s->type == T_DWORD;
 }
 
 /* functions and the call graph */
@@ -296,17 +383,16 @@ void parse_hdr (Toks *t, Hdr *h) {
 
 	want(t, 1, "(");
 	for (j = 2; j < t->n && strcmp(t->v[j], ")"); j++) ;
-	if (j - 2 == 1 && !strcmp(t->v[2], "None")) {
-		h->nrets = 0;
-	} else {
-		h->nrets = 1;
-		for (i = 2; i < j; i++) if (!strcmp(t->v[i], ",")) h->nrets++;
-	}
 	if (j + 2 >= t->n) fail("malformed Function line");
+	h->rtype = xmalloc((unsigned long)t->n * sizeof *h->rtype);
+	h->nrets = type_list(t, 2, j, h->rtype, NULL);
+	h->nrw = 0;
+	for (i = 0; i < h->nrets; i++) h->nrw += words_of(h->rtype[i]);
 	h->name = t->v[j + 1];
 	want(t, j + 2, "(");
 	want(t, t->n - 1, ")");
 	h->nparams = 0;
+	h->npw = 0;
 	h->variadic = 0;
 	h->ptype = xmalloc((unsigned long)t->n * sizeof *h->ptype);
 	h->pname = xmalloc((unsigned long)t->n * sizeof *h->pname);
@@ -321,6 +407,7 @@ void parse_hdr (Toks *t, Hdr *h) {
 			}
 			if (i - s < 2) fail("malformed parameter");
 			h->ptype[h->nparams] = classify(t, s, i - 1);
+			h->npw += words_of(h->ptype[h->nparams]);
 			h->pname[h->nparams] = t->v[i - 1];
 			h->nparams++;
 			s = i + 1;
@@ -349,7 +436,12 @@ void prescan (void) {
 			if (f->defined) fail("function '%s' is defined twice", h.name);
 			f->defined = 1;
 			f->external = 0;
-			f->nrets = h.nrets;
+			f->nrets = h.nrw;
+			f->have_sig = 1;
+			f->nptypes = h.nparams;
+			f->ptype = h.ptype;
+			f->nrtypes = h.nrets;
+			f->rtype = h.rtype;
 			f->hasbody = 1;
 			f->first = i;
 		} else if (!strcmp(op, "External") && !strcmp(tk(&t, 1), "Function")) {
@@ -359,18 +451,22 @@ void prescan (void) {
 			want(&ext, 1, "(");
 			for (j = 2; j < ext.n && strcmp(ext.v[j], ")"); j++) ;
 			if (j + 2 >= ext.n) fail("malformed External Function line");
-			h.nrets = 1;
-			if (j - 2 == 1 && !strcmp(ext.v[2], "None")) {
-				h.nrets = 0;
-			} else {
-				for (int k = 2; k < j; k++)
-					if (!strcmp(ext.v[k], ",")) h.nrets++;
-			}
 			h.name = ext.v[j + 1];
 			f = fn_get(h.name);
 			if (!f->defined) {
+				int *rt = xmalloc((unsigned long)ext.n * sizeof *rt);
+				int *pt = xmalloc((unsigned long)ext.n * sizeof *pt);
+				int k, var = 0, words = 0;
+
+				h.nrets = type_list(&ext, 2, j, rt, NULL);
+				for (k = 0; k < h.nrets; k++) words += words_of(rt[k]);
 				f->external = 1;
-				f->nrets = h.nrets;
+				f->nrets = words;
+				f->have_sig = 1;
+				f->nrtypes = h.nrets;
+				f->rtype = rt;
+				f->nptypes = type_list(&ext, j + 3, ext.n - 1, pt, &var);
+				f->ptype = pt;
 			}
 		} else if (!strcmp(op, "Initialize")) {
 			f = fn_get(".init");
@@ -413,15 +509,24 @@ void prescan (void) {
 
 #define RA_WEIGHT 3		/* the return address: popped once, jumped to once */
 
-void fn_add_local (Fn *f, const char *name) {
+void fn_add_local (Fn *f, const char *name, int isd) {
 	if (fn_local(f, name) >= 0) return;
 	f->lname = xrealloc(f->lname, (unsigned long)(f->nl + 1) * sizeof *f->lname);
 	f->lw = xrealloc(f->lw, (unsigned long)(f->nl + 1) * sizeof *f->lw);
 	f->lreg = xrealloc(f->lreg, (unsigned long)(f->nl + 1) * sizeof *f->lreg);
+	f->ldw = xrealloc(f->ldw, (unsigned long)(f->nl + 1) * sizeof *f->ldw);
 	f->lname[f->nl] = xstrdup(name);
 	f->lw[f->nl] = 0;
 	f->lreg[f->nl] = -1;
+	f->ldw[f->nl] = isd;
 	f->nl++;
+}
+
+/* does a numeric literal fit in a word? (the others are never kept in registers) */
+int lit_fits (const char *s) {
+	long long v = strtoll(s, NULL, 10);
+
+	return v >= -2147483648LL && v <= 4294967295LL;
 }
 
 /* how much one use counts for, by the number of loops around it */
@@ -475,9 +580,10 @@ void plan_uses (Fn *f) {
 		len = strlen(t.v[0]);
 		if (i == f->first && !strcmp(t.v[0], "Function")) {
 			parse_hdr(&t, &h);
-			for (j = 0; j < h.nparams; j++) fn_add_local(f, h.pname[j]);
+			for (j = 0; j < h.nparams; j++) fn_add_local(f, h.pname[j], h.ptype[j] == T_DWORD);
 		} else if (!strcmp(t.v[0], "Define")) {
-			fn_add_local(f, t.v[t.n - 1]);
+			fn_add_local(f, t.v[t.n - 1],
+				classify(&t, !strcmp(tk(&t, 1), "Constant") ? 2 : 1, t.n - 1) == T_DWORD);
 		} else if (t.n == 1 && len > 1 && t.v[0][len - 1] == ':') {
 			labname[nlab] = xstrdup(t.v[0]);
 			labname[nlab][len - 1] = 0;
@@ -511,7 +617,7 @@ void plan_uses (Fn *f) {
 			else if (!strcmp(op, "Shift") && t.n == 7) c[0] = t.v[4];
 			else if (!strcmp(op, "Store") && t.n == 4) c[0] = t.v[1];
 			for (j = 0; j < 2; j++)
-				if (c[j] && is_number(c[j]) && fn_local(f, c[j]) < 0)
+				if (c[j] && is_number(c[j]) && lit_fits(c[j]) && fn_local(f, c[j]) < 0)
 					fn_add_const(f, c[j], use_weight(depth[i - f->first]));
 		}
 	}
@@ -675,7 +781,7 @@ void plan_regs (void) {
 			if (g != f && g->planned && (reach(f, g) || reach(g, f))) taken |= g->mask;
 		}
 		for (k = 0; k < f->nl; k++)
-			if (f->lw[k] > 0) idx[ni++] = k;
+			if (f->lw[k] > 0 && !f->ldw[k]) idx[ni++] = k;
 		idx[ni++] = -1;
 		for (k = 0; k < f->nk; k++) idx[ni++] = -2 - k;
 		for (j = 1; j < ni; j++) {		/* most used first */
@@ -702,6 +808,39 @@ void plan_regs (void) {
 			if (idx[j] == -1) f->ra_reg = r;
 			else if (idx[j] < 0) f->kreg[-2 - idx[j]] = r;
 			else f->lreg[idx[j]] = r;
+		}
+		{
+			unsigned dtaken = 0;
+			int dn = 0, avail, cap;
+			int *didx = xmalloc((unsigned long)(f->nl + 1) * sizeof *didx);
+
+			for (j = 0; j < nfns; j++) {
+				Fn *g = fns[j];
+
+				if (g != f && g->planned && (reach(f, g) || reach(g, f))) dtaken |= g->dmask;
+			}
+			for (k = 0; k < f->nl; k++)
+				if (f->lw[k] > 0 && f->ldw[k]) didx[dn++] = k;
+			for (j = 1; j < dn; j++) {		/* most used first */
+				int x = didx[j];
+
+				for (k = j; k > 0 && f->lw[didx[k - 1]] < f->lw[x]; k--) didx[k] = didx[k - 1];
+				didx[k] = x;
+			}
+			f->dmask = 0;
+			avail = DREG_LAST - DREG_FIRST + 1 - __builtin_popcount(dtaken);
+			cap = avail > 8 ? avail / 2 : avail;
+			if (dn > cap) dn = cap;
+			for (j = 0; j < dn; j++) {
+				int r;
+
+				for (r = DREG_FIRST; r <= DREG_LAST; r++)
+					if (!((dtaken | f->dmask) >> r & 1)) break;
+				if (r > DREG_LAST) break;
+				f->dmask |= 1u << r;
+				f->lreg[didx[j]] = r;
+			}
+			free(didx);
 		}
 		f->planned = 1;
 		free(idx);
@@ -797,10 +936,28 @@ void push (Opnd o) {
 }
 
 void push_sym (Sym *s) {
+	if (s->type == T_DWORD) {		/* low word first, so the high word comes off first */
+		if (s->reg >= 0) {
+			ins("dwloaddrr d%d, r1, r2", s->reg);
+		} else {
+			ins("dwloadhd %s, d0", s->label);
+			ins("dwloaddrr d0, r1, r2");
+		}
+		ins("pushr r2");
+		ins("pushr r1");
+		return;
+	}
 	ins("push%c %s", skind(s), stext(s));
 }
 
 void pop_sym (Sym *s) {
+	if (s->type == T_DWORD) {		/* uses r1 and r2 */
+		ins("popr r1");
+		ins("popr r2");
+		ins("dwloadrrd r1, r2, d%d", s->reg >= 0 ? s->reg : 0);
+		if (s->reg < 0) ins("dwloaddh d0, %s", s->label);
+		return;
+	}
 	ins("pop%c %s", skind(s), stext(s));
 }
 
@@ -822,6 +979,145 @@ int lit_is (Opnd o, long long n) {
 /* the negation of a literal, as assembler text (words wrap around) */
 char *negate_lit (const char *text) {
 	return xsprintf("%u", 0u - (unsigned)strtoll(text, NULL, 10));
+}
+
+char *dhi (Opnd o) {
+	return xsprintf("%u", (unsigned)(o.dv >> 32));
+}
+
+char *dlo (Opnd o) {
+	return xsprintf("%u", (unsigned)(o.dv & 0xFFFFFFFFULL));
+}
+
+/* d<r> = o */
+char *dtext (Sym *s) {
+	return s->reg >= 0 ? xsprintf("d%d", s->reg) : s->label;
+}
+
+/* d<r> = o */
+void dld (int r, Opnd o) {
+	if (o.lit) {
+		ins("dwloadlld %s, %s, d%d", dhi(o), dlo(o), r);
+	} else if (o.sym->reg >= 0) {
+		if (o.sym->reg != r) ins("dwloaddd d%d, d%d", o.sym->reg, r);
+	} else {
+		ins("dwloadhd %s, d%d", o.sym->label, r);
+	}
+}
+
+int drd (Opnd o, int scr) {
+	if (!o.lit && o.sym->reg >= 0) return o.sym->reg;
+	dld(scr, o);
+	return scr;
+}
+
+int dwr (Sym *d, int scr) {
+	return d->reg >= 0 ? d->reg : scr;
+}
+
+/* d = a */
+void dmov (Opnd a, Sym *d) {
+	if (a.lit) {
+		ins("dwload%s %s, %s, %s", d->reg >= 0 ? "lld" : "llh", dhi(a), dlo(a), dtext(d));
+		return;
+	}
+	if (a.sym == d || (a.sym->reg >= 0 && a.sym->reg == d->reg)) return;
+	ins("dwload%c%c %s, %s", a.sym->reg >= 0 ? 'd' : 'h', d->reg >= 0 ? 'd' : 'h', dtext(a.sym), dtext(d));
+}
+
+/* d = d<r> */
+/* d = d<r> */
+void dstr (int r, Sym *d) {
+	if (d->reg >= 0) {
+		if (d->reg != r) ins("dwloaddd d%d, d%d", r, d->reg);
+	} else {
+		ins("dwloaddh d%d, %s", r, d->label);
+	}
+}
+
+int dcnt (Opnd b) {
+	if (b.isw) {
+		ins("dwloadrd r%d, d1", rd(b, 1));
+		return 1;
+	}
+	return drd(b, 1);
+}
+
+/* d = a op b */
+void binop_d (int op, Opnd a, Opnd b, Sym *d) {
+	const char *n = dwname[op];
+	int rr = dwr(d, 2);
+
+	if (!a.lit && b.lit && alu[op].comm) {		/* only a literal may come first */
+		Opnd x = a;
+
+		a = b;
+		b = x;
+	}
+	if (a.lit && b.lit) {
+		ins("%slld %s, %s, %s, %s, d%d", n, dhi(a), dlo(a), dhi(b), dlo(b), rr);
+	} else if (a.lit) {
+		int rb = dcnt(b);
+
+		ins("%sldd %s, %s, d%d, d%d", n, dhi(a), dlo(a), rb, rr);
+	} else if (b.lit) {
+		int ra = drd(a, 0);
+
+		ins("%sdld d%d, %s, %s, d%d", n, ra, dhi(b), dlo(b), rr);
+	} else {
+		int ra = drd(a, 0), rb = dcnt(b);
+
+		ins("%sddd d%d, d%d, d%d", n, ra, rb, rr);
+	}
+	dstr(rr, d);
+}
+
+/* d = -a, or ~a */
+void unop_d (int neg, Opnd a, Sym *d) {
+	int rr;
+
+	if (a.lit) {
+		a.dv = neg ? 0 - a.dv : ~a.dv;
+		dmov(a, d);
+		return;
+	}
+	rr = dwr(d, 1);
+	if (neg) ins("dwsubldd 0, 0, d%d, d%d", drd(a, 0), rr);
+	else ins("dwnotdd d%d, d%d", drd(a, 0), rr);
+	dstr(rr, d);
+}
+
+void dcmp (Opnd a, Opnd b) {
+	if (a.lit && !b.lit) {
+		ins("dwcmpldr %s, %s, d%d, r3", dhi(a), dlo(a), drd(b, 1));
+	} else if (b.lit) {
+		ins("dwcmpdlr d%d, %s, %s, r3", drd(a, 0), dhi(b), dlo(b));
+	} else {
+		int ra = drd(a, 0), rb = drd(b, 1);
+
+		ins("dwcmpddr d%d, d%d, r3", ra, rb);
+	}
+}
+
+void push_arg (Opnd o) {
+	if (!o.isd) {
+		push(o);
+	} else if (o.lit) {
+		ins("pushl %s", dlo(o));
+		ins("pushl %s", dhi(o));
+	} else {
+		ins("dwloaddrr d%d, r1, r2", drd(o, 0));
+		ins("pushr r2");
+		ins("pushr r1");
+	}
+}
+
+/* the words that n values take on the stack */
+int count_words (Opnd *v, int n) {
+	int i, w = 0;
+
+	for (i = 0; i < n; i++) w += v[i].isd ? 2 : 1;
+	return w;
 }
 
 void binop (int op, Opnd a, Opnd b, Sym *d) {
@@ -881,15 +1177,29 @@ int cmpbit (const char *op) {
 }
 
 /* bits are counted from the most significant end */
-void compare (Opnd a, const char *op, Opnd b, Sym *d) {
-	int bit = cmpbit(op), ra = rd(a, 1), rb = rd(b, 2), rr;
+void cmp_result (int bit, Sym *d) {
+	int rr;
 
-	ins("cmprrr r%d, r%d, r3", ra, rb);
 	ins("loadlr %d, r4", 31 - bit);
 	rr = wr(d, 3);
 	ins("rshiftrrr r3, r4, r%d", rr);
 	if (bit) ins("andlrr 1, r%d, r%d", rr, rr);	/* bit 0 shifts all the way down on its own */
 	st(rr, d);
+}
+
+/* bits are counted from the most significant end */
+void compare (Opnd a, const char *op, Opnd b, Sym *d) {
+	int bit = cmpbit(op), ra = rd(a, 1), rb = rd(b, 2);
+
+	ins("cmprrr r%d, r%d, r3", ra, rb);
+	cmp_result(bit, d);
+}
+
+void compare_d (Opnd a, const char *op, Opnd b, Sym *d) {
+	int bit = cmpbit(op);
+
+	dcmp(a, b);
+	cmp_result(bit, d);
 }
 
 void branch (const char *lab, Opnd a, const char *op, Opnd b) {
@@ -924,6 +1234,21 @@ void branch (const char *lab, Opnd a, const char *op, Opnd b) {
 	ins("%s r3, %s", bit == 2 ? "jmpgrl" : "jmpgerl", lab);
 }
 
+void branch_d (const char *lab, Opnd a, const char *op, Opnd b) {
+	int bit = cmpbit(op);
+
+	/* a < b is b > a, and a <= b is b >= a */
+	if (bit == 4 || bit == 8) {
+		Opnd x = a;
+
+		a = b;
+		b = x;
+		bit = bit == 4 ? 2 : 6;
+	}
+	dcmp(a, b);
+	ins("%s r3, %s", bit == 0 ? "jmperl" : bit == 1 ? "jmpnerl" : bit == 2 ? "jmpgrl" : "jmpgerl", lab);
+}
+
 char *jlab (const char *name) {
 	int i;
 
@@ -940,18 +1265,57 @@ char *jlab (const char *name) {
 }
 
 void do_convert (Toks *t) {
-	int arrow = t->n - 2, end = arrow, to, shift;
+	int arrow = t->n - 2, end = arrow, to, shift, sgn = 0;
 	Opnd a;
 	Sym *d;
 
 	want(t, 2, "Into");
 	want(t, arrow, "->");
-	if (!strcmp(tk(t, end - 1), "Aligned")) end--;
+	for (;;) {		/* Aligned, and Signed (sign extend a word into a DWord) */
+		if (end - 1 > 3 && !strcmp(tk(t, end - 1), "Aligned")) end--;
+		else if (end - 1 > 3 && !strcmp(tk(t, end - 1), "Signed")) { end--; sgn = 1; }
+		else break;
+	}
 	to = classify(t, 3, end);
-	a = opnd(t->v[1]);
+	a = aopnd(t->v[1]);
 	d = dst(t->v[t->n - 1]);
-	shift = !a.lit && ((a.sym->type == T_BPTR && to == T_WPTR) ||
-			   (a.sym->type == T_WPTR && to == T_BPTR));
+	if ((to == T_DWORD) != (d->type == T_DWORD))
+		fail("Convert into %s must write %s", to == T_DWORD ? "a DWord" : "a word type",
+		     to == T_DWORD ? "a DWord" : "something that is not a DWord");
+	if (to == T_DWORD) {
+		if (a.isd) {
+			dmov(a, d);
+		} else if (a.lit) {
+			unsigned w;
+
+			if (a.wide) fail("constant %s does not fit in a word", a.text);
+			w = (unsigned)a.dv;
+			a.dv = sgn ? (unsigned long long)(long long)(int)w : (unsigned long long)w;
+			dmov(a, d);
+		} else {
+			int rr = dwr(d, 0);
+
+			ins("dwloadrd r%d, d%d", rd(a, 1), rr);
+			if (sgn) {
+				ins("dwlshiftdld d%d, 0, 32, d%d", rr, rr);
+				ins("dwarshiftdld d%d, 0, 32, d%d", rr, rr);
+			}
+			dstr(rr, d);
+		}
+		return;
+	}
+	if (a.isd) {			/* a DWord into a word type: keep the low word */
+		int rr = wr(d, 1);
+
+		if (to == T_BOOL) fail("a DWord cannot be converted into a Boolean (compare it with 0)");
+		ins("dwloaddr d%d, r%d", drd(a, 0), rr);
+		if (to == T_BYTE) ins("andlrr 255, r%d, r%d", rr, rr);
+		st(rr, d);
+		return;
+	}
+	if (a.lit && a.wide) fail("constant %s does not fit in a word", a.text);
+	shift = !a.lit && ((a.sym->type == T_BPTR && waddr(to)) ||
+			   (waddr(a.sym->type) && to == T_BPTR));
 	if (!shift) {
 		/* no address change: a copy, or a copy that keeps the low byte */
 		if (to == T_BYTE) binop(AND, litopnd("255"), a, d);
@@ -970,14 +1334,24 @@ void do_convert (Toks *t) {
 
 void do_load (Toks *t) {
 	Opnd p;
+	Sym *d;
 
 	need_n(t, 4);
 	want(t, 2, "->");
 	p = opnd(t->v[1]);
-	if (p.lit || (p.sym->type != T_BPTR && p.sym->type != T_WPTR))
+	if (p.lit || (p.sym->type != T_BPTR && p.sym->type != T_WPTR && p.sym->type != T_DPTR))
 		fail("Load needs a pointer, not '%s'", t->v[1]);
+	d = dst(t->v[3]);
+	if ((p.sym->type == T_DPTR) != (d->type == T_DWORD))
+		fail("Load through '%s' must write %s", t->v[1], p.sym->type == T_DPTR ? "a DWord" : "a word type");
+	if (p.sym->type == T_DPTR) {
+		int rr = dwr(d, 0);
+
+		ins("dwloadfhird r%d, d%d", rd(p, 1), rr);
+		dstr(rr, d);
+		return;
+	}
 	{
-		Sym *d = dst(t->v[3]);
 		int rp = rd(p, 1), rr = wr(d, 2);
 
 		if (p.sym->type == T_BPTR) {
@@ -996,10 +1370,16 @@ void do_store (Toks *t) {
 
 	need_n(t, 4);
 	want(t, 2, "Into");
-	v = opnd(t->v[1]);
 	p = opnd(t->v[3]);
-	if (p.lit || (p.sym->type != T_BPTR && p.sym->type != T_WPTR))
+	if (p.lit || (p.sym->type != T_BPTR && p.sym->type != T_WPTR && p.sym->type != T_DPTR))
 		fail("Store needs a pointer, not '%s'", t->v[3]);
+	if (p.sym->type == T_DPTR) {
+		int rv = drd(dopnd(t->v[1]), 0);
+
+		ins("dwloaddfhir d%d, r%d", rv, rd(p, 1));
+		return;
+	}
+	v = opnd(t->v[1]);
 	{
 		int rv = rd(v, 1), rp = rd(p, 2);
 
@@ -1020,7 +1400,8 @@ void do_allocate (Toks *t) {
 	if (!bytes && strcmp(tk(t, 1), "Words")) fail("Allocate needs Words or Bytes");
 	n = opnd(t->v[2]);
 	d = dst(t->v[6]);
-	if (d->type != T_BPTR && d->type != T_WPTR) fail("Allocate needs a pointer to put the address in");
+	if (d->type != T_BPTR && d->type != T_WPTR && d->type != T_DPTR)
+		fail("Allocate needs a pointer to put the address in");
 	bptr = d->type == T_BPTR;
 	if (n.lit && !cur->rec) {
 		long w = strtol(n.text, NULL, 10);
@@ -1113,8 +1494,8 @@ void emit_return (int n, Opnd *v) {
 	} else if (cur_fb) {
 		ins("loadhr %s, r63", cur_fb);		/* free any Allocate */
 	}
-	for (i = n - 1; i >= 0; i--) push(v[i]);
-	ins("pushl %d", n);
+	for (i = n - 1; i >= 0; i--) push_arg(v[i]);
+	ins("pushl %d", count_words(v, n));		/* the count is in words */
 	if (cur_ra_reg >= 0) {
 		ins("jmpr r%d", cur_ra_reg);
 	} else {
@@ -1125,17 +1506,30 @@ void emit_return (int n, Opnd *v) {
 
 void do_return (Toks *t) {
 	Opnd v[MAXARGS];
-	int n = 0, i;
+	int n = 0, i, anyd = 0;
 
 	want(t, 1, "(");
 	want(t, t->n - 1, ")");
 	if (!(t->n == 4 && !strcmp(t->v[2], "None"))) {
 		for (i = 2; i < t->n - 1; i += 2) {
+			int rt = n < cur->nrtypes ? cur->rtype[n] : -1;
+
 			if (n == MAXARGS) fail("too many return values");
-			v[n++] = opnd(t->v[i]);
+			if (rt == T_DWORD) {
+				v[n] = dopnd(t->v[i]);
+			} else if (rt >= 0) {
+				v[n] = opnd(t->v[i]);
+			} else {
+				v[n] = aopnd(t->v[i]);
+				if (v[n].lit && v[n].wide) fail("constant %s does not fit in a word", t->v[i]);
+			}
+			anyd |= v[n].isd;
+			n++;
 			if (i + 1 < t->n - 1) want(t, i + 1, ",");
 		}
 	}
+	for (i = 0; i < cur->nrtypes; i++) anyd |= cur->rtype[i] == T_DWORD;
+	if (anyd && n != cur->nrtypes) fail("'%s' returns %d value(s), not %d", cur->name, cur->nrtypes, n);
 	emit_return(n, v);
 }
 
@@ -1143,9 +1537,10 @@ void do_return (Toks *t) {
 void do_call (Toks *t) {
 	Opnd args[MAXARGS];
 	Sym *dsts[MAXARGS];
-	int na = 0, nd = 0, i, save;
+	int dw[MAXARGS] = {0};
+	int na = 0, nd = 0, i, save, anyd = 0;
 	Fn *c;
-	char *ret, *rvt[MAXARGS] = {0};
+	char *ret, *rvt[MAXARGS] = {0}, *rvl[MAXARGS] = {0};
 	unsigned char *live = NULL;
 
 	want(t, 1, "Function");
@@ -1154,8 +1549,19 @@ void do_call (Toks *t) {
 	i = 4;
 	if (strcmp(tk(t, i), ")")) {
 		for (;;) {
+			int pt = c->have_sig && na < c->nptypes ? c->ptype[na] : -1;
+
 			if (na == MAXARGS) fail("too many arguments");
-			args[na++] = opnd(tk(t, i++));
+			if (pt == T_DWORD) {
+				args[na] = dopnd(tk(t, i));
+			} else if (pt >= 0) {
+				args[na] = opnd(tk(t, i));
+			} else {
+				args[na] = aopnd(tk(t, i));
+				if (args[na].lit && args[na].wide) fail("constant %s does not fit in a word", tk(t, i));
+			}
+			na++;
+			i++;
 			if (!strcmp(tk(t, i), ",")) { i++; continue; }
 			break;
 		}
@@ -1164,8 +1570,16 @@ void do_call (Toks *t) {
 	if (i < t->n) {
 		want(t, i++, "->");
 		for (;;) {
+			int rt = c->have_sig && nd < c->nrtypes ? c->rtype[nd] : -1;
+			Sym *s = strcmp(tk(t, i), "_") ? dst(tk(t, i)) : NULL;
+
 			if (nd == MAXARGS) fail("too many return values");
-			dsts[nd++] = strcmp(tk(t, i), "_") ? dst(tk(t, i)) : NULL;
+			if (s && rt >= 0 && (rt == T_DWORD) != (s->type == T_DWORD))
+				fail("result %d of '%s' does not match the type of '%s'", nd + 1, c->name, s->name);
+			dsts[nd] = s;
+			dw[nd] = s ? s->type == T_DWORD : rt == T_DWORD;
+			anyd |= dw[nd];
+			nd++;
 			i++;
 			if (!strcmp(tk(t, i), ",")) { i++; continue; }
 			break;
@@ -1178,13 +1592,15 @@ void do_call (Toks *t) {
 	if (save) {
 		live = live_after(cur, (int)cur_line - 1);
 		for (i = 0; i < ltab.n; i++)
+			if (ltab.v[i]->type == T_DWORD && must_save(ltab.v[i], live)) anyd = 1;
+		for (i = 0; i < ltab.n; i++)
 			if (must_save(ltab.v[i], live)) push_sym(ltab.v[i]);
 		if (cur_ra_reg >= 0) ins("pushr r%d", cur_ra_reg);
 		else ins("pushh %s", cur_ra);
 		if (cur_fb) ins("pushh %s", cur_fb);
 	}
-	for (i = na - 1; i >= 0; i--) push(args[i]);
-	ins("pushl %d", na);
+	for (i = na - 1; i >= 0; i--) push_arg(args[i]);
+	ins("pushl %d", count_words(args, na));		/* the count is in words */
 	ret = mklabel(cur->name, xsprintf("ret%u", nret++));
 	ins("pushl %s", ret);
 	ins("jmpl %s", c->label);
@@ -1195,17 +1611,24 @@ void do_call (Toks *t) {
 	} else if (!save) {
 		for (i = 0; i < nd; i++) {
 			if (dsts[i]) pop_sym(dsts[i]);
+			else if (dw[i]) { ins("popr r1"); ins("popr r1"); }
 			else ins("popr r1");
 		}
 	} else {
 		for (i = 0; i < nd; i++) {
-			if (i < 3) {
+			if (!anyd && i < 3) {
 				ins("popr r%d", 2 + i);
 			} else {
 				rvt[i] = mklabel(cur->name, xsprintf("rv%u", nrv++));
 				bprintf(&data, "%s: .word 0\n", rvt[i]);
 				ndata++;
 				ins("poph %s", rvt[i]);
+				if (dw[i]) {
+					rvl[i] = mklabel(cur->name, xsprintf("rv%u", nrv++));
+					bprintf(&data, "%s: .word 0\n", rvl[i]);
+					ndata++;
+					ins("poph %s", rvl[i]);
+				}
 			}
 		}
 	}
@@ -1217,7 +1640,14 @@ void do_call (Toks *t) {
 			if (must_save(ltab.v[i], live)) pop_sym(ltab.v[i]);
 		for (i = 0; i < nd; i++) {		/* only now, or the restore would undo them */
 			if (!dsts[i]) continue;
-			if (i < 3) {
+			if (dw[i]) {
+				ins("loadhr %s, r1", rvt[i]);
+				ins("loadhr %s, r2", rvl[i]);
+				int rr = dwr(dsts[i], 0);
+
+				ins("dwloadrrd r1, r2, d%d", rr);
+				dstr(rr, dsts[i]);
+			} else if (!anyd && i < 3) {
 				st(2 + i, dsts[i]);
 			} else {
 				ins("loadhr %s, r1", rvt[i]);
@@ -1225,6 +1655,10 @@ void do_call (Toks *t) {
 			}
 		}
 	}
+}
+
+int cmp_is_d (const char *a, const char *b) {
+	return is_dsym(a) || is_dsym(b) || (is_number(a) && !lit_fits(a)) || (is_number(b) && !lit_fits(b));
 }
 
 void stmt (Toks *t) {
@@ -1243,32 +1677,60 @@ void stmt (Toks *t) {
 		!strcmp(op, "Or") || !strcmp(op, "Xor")) {
 		int k = !strcmp(op, "Add") ? ADD : !strcmp(op, "Multiply") ? MUL :
 			!strcmp(op, "And") ? AND : !strcmp(op, "Or") ? OR : XOR;
+		Sym *d;
 
 		need_n(t, 6);
 		want(t, 2, ",");
 		want(t, 4, "->");
-		binop(k, opnd(t->v[1]), opnd(t->v[3]), dst(t->v[5]));
+		d = dst(t->v[5]);
+		if (d->type == T_DWORD) binop_d(k, dopnd(t->v[1]), dopnd(t->v[3]), d);
+		else binop(k, opnd(t->v[1]), opnd(t->v[3]), d);
 	} else if (!strcmp(op, "Subtract")) {
+		Sym *d;
+
 		need_n(t, 6);			/* Subtract b From a -> d */
 		want(t, 2, "From");
 		want(t, 4, "->");
-		binop(SUB, opnd(t->v[3]), opnd(t->v[1]), dst(t->v[5]));
+		d = dst(t->v[5]);
+		if (d->type == T_DWORD) binop_d(SUB, dopnd(t->v[3]), dopnd(t->v[1]), d);
+		else binop(SUB, opnd(t->v[3]), opnd(t->v[1]), d);
 	} else if (!strcmp(op, "Divide") || !strcmp(op, "Modulo")) {
+		int k = op[0] == 'D' ? DIV : MOD;
+		Sym *d;
+
 		need_n(t, 6);
 		want(t, 2, "By");
 		want(t, 4, "->");
-		binop(op[0] == 'D' ? DIV : MOD, opnd(t->v[1]), opnd(t->v[3]), dst(t->v[5]));
+		d = dst(t->v[5]);
+		if (d->type == T_DWORD) binop_d(k, dopnd(t->v[1]), dopnd(t->v[3]), d);
+		else binop(k, opnd(t->v[1]), opnd(t->v[3]), d);
 	} else if (!strcmp(op, "Offset")) {
 		need_n(t, 6);			/* Offset p By i -> d */
 		want(t, 2, "By");
 		want(t, 4, "->");
 		binop(ADD, opnd(t->v[1]), opnd(t->v[3]), dst(t->v[5]));
 	} else if (!strcmp(op, "Shift")) {
+		int k;
+		Sym *d;
+
 		need_n(t, 7);			/* Shift Left a By b -> d */
 		want(t, 3, "By");
 		want(t, 5, "->");
-		if (strcmp(t->v[1], "Left") && strcmp(t->v[1], "Right")) fail("Shift needs Left or Right");
-		binop(t->v[1][0] == 'L' ? SHL : SHR, opnd(t->v[2]), opnd(t->v[4]), dst(t->v[6]));
+		k = !strcmp(t->v[1], "Left") ? SHL : !strcmp(t->v[1], "Right") ? SHR :
+		    !strcmp(t->v[1], "ArithmeticRight") ? SAR : -1;
+		if (k < 0) fail("Shift needs Left, Right or ArithmeticRight");
+		d = dst(t->v[6]);
+		if (d->type == T_DWORD) {
+			Opnd b = aopnd(t->v[4]);		/* the count may be a word */
+
+			if (!b.lit) {
+				if (b.sym->type == T_BPTR || waddr(b.sym->type)) fail("'%s' is not a shift count", t->v[4]);
+				b.isw = !b.isd;
+			}
+			binop_d(k, dopnd(t->v[2]), b, d);
+		} else {
+			binop(k, opnd(t->v[2]), opnd(t->v[4]), d);
+		}
 	} else if (!strcmp(op, "Negate") || !strcmp(op, "Not")) {
 		Opnd a;
 		Sym *d;
@@ -1276,19 +1738,28 @@ void stmt (Toks *t) {
 
 		need_n(t, 4);
 		want(t, 2, "->");
-		a = opnd(t->v[1]);
 		d = dst(t->v[3]);
-		if (neg) binop(SUB, litopnd("0"), a, d);
-		else ins("not%c%c %s, %s", kind(a), skind(d), otext(a), stext(d));
+		if (d->type == T_DWORD) {
+			unop_d(neg, dopnd(t->v[1]), d);
+		} else {
+			a = opnd(t->v[1]);
+			if (neg) binop(SUB, litopnd("0"), a, d);
+			else ins("not%c%c %s, %s", kind(a), skind(d), otext(a), stext(d));
+		}
 	} else if (!strcmp(op, "Move")) {
 		Opnd a;
 		Sym *d;
 
 		need_n(t, 4);
 		want(t, 2, "->");
-		a = opnd(t->v[1]);
 		d = dst(t->v[3]);
-		mov(a, d);
+		if (d->type == T_DWORD) {
+			a = dopnd(t->v[1]);
+			dmov(a, d);
+		} else {
+			a = opnd(t->v[1]);
+			mov(a, d);
+		}
 	} else if (!strcmp(op, "Convert")) {
 		do_convert(t);
 	} else if (!strcmp(op, "Load")) {
@@ -1302,14 +1773,20 @@ void stmt (Toks *t) {
 	} else if (!strcmp(op, "Compare")) {
 		need_n(t, 6);			/* Compare a OP b -> d */
 		want(t, 4, "->");
-		compare(opnd(t->v[1]), t->v[2], opnd(t->v[3]), dst(t->v[5]));
+		if (cmp_is_d(t->v[1], t->v[3]))
+			compare_d(dopnd(t->v[1]), t->v[2], dopnd(t->v[3]), dst(t->v[5]));
+		else
+			compare(opnd(t->v[1]), t->v[2], opnd(t->v[3]), dst(t->v[5]));
 	} else if (!strcmp(op, "Goto")) {
 		if (t->n == 2) {
 			ins("jmpl %s", jlab(t->v[1]));
 		} else {
 			need_n(t, 6);		/* Goto L If a OP b */
 			want(t, 2, "If");
-			branch(jlab(t->v[1]), opnd(t->v[3]), t->v[4], opnd(t->v[5]));
+			if (cmp_is_d(t->v[3], t->v[5]))
+				branch_d(jlab(t->v[1]), dopnd(t->v[3]), t->v[4], dopnd(t->v[5]));
+			else
+				branch(jlab(t->v[1]), opnd(t->v[3]), t->v[4], opnd(t->v[5]));
 		}
 	} else if (!strcmp(op, "Call")) {
 		do_call(t);
@@ -1353,14 +1830,26 @@ void fn_begin (Toks *t) {
 
 	parse_hdr(t, &h);
 	begin_body(fn_get(h.name));
-	for (i = 0; i < h.nparams; i++)
-		pop_sym(sym_add(&ltab, cur->name, h.pname[i], h.ptype[i]));
+	for (i = 0; i < h.nparams; i++) {
+		Sym *p = sym_add(&ltab, cur->name, h.pname[i], h.ptype[i]);
+
+		if (p->type == T_DWORD) {	/* high word first. r1 still holds the argument count */
+			int rr = dwr(p, 0);
+
+			ins("popr r2");
+			ins("popr r3");
+			ins("dwloadrrd r2, r3, d%d", rr);
+			dstr(rr, p);
+		} else {
+			pop_sym(p);
+		}
+	}
 	if (h.variadic) {
 		/* extra args sit on the stack */
 		cur_vb = sym_add(&ltab, cur->name, ".vb", T_WORD);
 		cur_vn = sym_add(&ltab, cur->name, ".vn", T_WORD);
 		ins("loadrh r63, %s", cur_vb->label);
-		ins("addlrr %s, r1, r2", negate_lit(xsprintf("%d", h.nparams)));
+		ins("addlrr %s, r1, r2", negate_lit(xsprintf("%d", h.npw)));
 		ins("loadrh r2, %s", cur_vn->label);
 	}
 	if (cur_fb) ins("loadrh r63, %s", cur_fb);	/* where Allocate starts from */

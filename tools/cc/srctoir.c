@@ -54,8 +54,10 @@ Tok *lex (const char *src, int *count) {
 			else if (p[0] == '0' && (p[1] == 'b' || p[1] == 'B')) { base = 2; p += 2; }
 			if (hexval(*p) < 0 || hexval(*p) >= base) fail("malformed number");
 			while (hexval(*p) >= 0 && hexval(*p) < base) {
-				val = val * (unsigned)base + (unsigned)hexval(*p++);
-				if (val > 0xFFFFFFFFULL) fail("integer constant does not fit in a word");
+				unsigned long long dg = (unsigned long long)hexval(*p++);
+
+				if (val > (~0ULL - dg) / (unsigned)base) fail("integer constant does not fit in 64 bits");
+				val = val * (unsigned)base + dg;
 			}
 			if (isalnum((unsigned char)*p) || *p == '_') fail("malformed number");
 			t.kind = T_NUM;
@@ -194,7 +196,7 @@ int tok_is_typename (Tok *t) {
 }
 
 int tok_starts_type (Tok *t) {
-	return t->kind == T_IDENT && (strcmp(t->text, "word") == 0 || strcmp(t->text, "byte") == 0 ||
+	return t->kind == T_IDENT && (strcmp(t->text, "word") == 0 || strcmp(t->text, "dword") == 0 || strcmp(t->text, "byte") == 0 ||
 		strcmp(t->text, "bool") == 0 || strcmp(t->text, "void") == 0 || strcmp(t->text, "const") == 0 ||
 		strcmp(t->text, "struct") == 0 || strcmp(t->text, "union") == 0 || strcmp(t->text, "enum") == 0 ||
 		tok_is_typename(t));
@@ -254,6 +256,14 @@ int is_intlike (Type t) {
 	return t.ptr == 0 && (t.base == B_BYTE || t.base == B_WORD || t.base == B_INT);
 }
 
+int is_dwt (Type t) { return t.ptr == 0 && t.base == B_DWORD; }
+
+/* any number: a byte, a word, an integer constant or a dword */
+int is_arith (Type t) { return is_intlike(t) || is_dwt(t); }
+
+/* a dword, or an integer constant too big for a word (which can only be one) */
+int val_is_d (Val v) { return is_dwt(v.type) || (v.kind == V_LIT && v.wide); }
+
 int is_boolt (Type t) { return t.ptr == 0 && t.base == B_BOOL; }
 int is_voidt (Type t) { return t.ptr == 0 && t.base == B_VOID; }
 int is_nullt (Type t) { return t.ptr == 0 && t.base == B_NULL; }
@@ -278,12 +288,17 @@ int void_param_words (void) {
 }
 
 char *irtype (Type t) {
-	if (t.ptr > 0) return (t.ptr == 1 && (t.base == B_BYTE || t.base == B_BOOL || t.base == B_VOID)) ? "Byte Pointer" : "Word Pointer";
+	if (t.ptr > 0) {
+		if (t.ptr == 1 && (t.base == B_BYTE || t.base == B_BOOL || t.base == B_VOID)) return "Byte Pointer";
+		if (t.ptr == 1 && t.base == B_DWORD) return "DWord Pointer";
+		return "Word Pointer";
+	}
 	switch (t.base) {
 		case B_VOID: return "None";
 		case B_BOOL: return "Boolean";
 		case B_BYTE: return "Byte";
 		case B_WORD: case B_INT: return "Word";
+		case B_DWORD: return "DWord";
 		case B_NULL: return "Word Pointer";
 		case B_AGG: return "Word Pointer";	/* the IR only ever sees the address of a struct */
 	}
@@ -309,6 +324,7 @@ const char *tstr (Type t) {
 		case B_BOOL: bn = "bool"; break;
 		case B_BYTE: bn = "byte"; break;
 		case B_WORD: bn = "word"; break;
+		case B_DWORD: bn = "dword"; break;
 		case B_INT: bn = "integer"; break;
 		case B_NULL: bn = "null"; break;
 		case B_AGG: bn = t.agg ? agg_name(t.agg) : "struct"; break;
@@ -343,11 +359,12 @@ int type_bytes (Type t) {
 		return t.agg->size;
 	}
 	if (t.ptr == 0 && (t.base == B_BYTE || t.base == B_BOOL)) return 1;
+	if (t.ptr == 0 && t.base == B_DWORD) return 8;
 	return 4;
 }
 
 int elem_units (Type p) {
-	if (p.ptr == 1 && p.base == B_AGG) return type_bytes(pointee(p)) / 4;
+	if (p.ptr == 1 && (p.base == B_AGG || p.base == B_DWORD)) return type_bytes(pointee(p)) / 4;
 	return 1;
 }
 
@@ -456,6 +473,7 @@ Val lit_int (long long n) {
 	v.kind = V_LIT;
 	v.type = mkt(B_INT);
 	v.lit = n;
+	v.wide = n < -2147483648LL || n > 4294967295LL;
 	snprintf(v.op, sizeof v.op, "%lld", n);
 	return v;
 }
@@ -512,7 +530,28 @@ Val emit_convert (Val v, Type to, int aligned) {
 
 Val to_word (Val v) {
 	if (v.type.ptr == 0 && v.type.base == B_BYTE) return emit_convert(v, mkt(B_WORD), 0);
+	if (is_dwt(v.type)) {			/* the low word */
+		if (v.kind == V_LIT) {
+			Val r = lit_int((long long)((unsigned long long)v.lit & 0xFFFFFFFFULL));
+
+			r.type = mkt(B_WORD);
+			return r;
+		}
+		return emit_convert(v, mkt(B_WORD), 0);
+	}
+	if (v.kind == V_LIT && v.wide) fail("constant %s does not fit in a word", v.op);
 	return v;
+}
+
+/* a byte, word or integer as a dword. a constant keeps its exact value, and a
+   variable is zero extended (see __sext for the other way) */
+Val to_dword (Val v) {
+	if (is_dwt(v.type)) return v;
+	if (v.kind == V_LIT) {
+		v.type = mkt(B_DWORD);
+		return v;
+	}
+	return emit_convert(v, mkt(B_DWORD), 0);
 }
 
 int lenient_convert = 0;
@@ -525,11 +564,11 @@ int is_zero_lit (Val v) {
 
 /* under -fextra-lenient-convert: can any scalar be turned into this scalar type? */
 int lenient_castable (Type from, Type to) {
-	int scalar = is_intlike(from) || is_boolt(from) || is_ptrt(from) || is_nullt(from);
+	int scalar = is_arith(from) || is_boolt(from) || is_ptrt(from) || is_nullt(from);
 
 	if (!scalar || is_voidt(to) || is_aggt(to) || is_nullt(to)) return 0;
 	if (to.ptr > 0) return 1;
-	return to.base == B_BOOL || to.base == B_BYTE || to.base == B_WORD;
+	return to.base == B_BOOL || to.base == B_BYTE || to.base == B_WORD || to.base == B_DWORD;
 }
 
 Val implicit (Val v, Type to, const char *what) {
@@ -542,7 +581,7 @@ Val implicit (Val v, Type to, const char *what) {
 			if (is_boolt(from)) return v;
 			/* ISO: any scalar converts to a bool, true unless it is zero or null */
 			if (lenient_convert && (is_ptrt(from) || is_nullt(from))) return do_cast(v, to);
-			if (lenient_convert && is_intlike(from)) {
+			if (lenient_convert && is_arith(from)) {
 				char *t;
 
 				if (v.kind == V_LIT) return reg_val(mkt(B_BOOL), v.lit ? "True" : "False");
@@ -550,14 +589,24 @@ Val implicit (Val v, Type to, const char *what) {
 				emit("Compare %s != 0 -> %s", v.op, t);
 				return reg_val(mkt(B_BOOL), t);
 			}
+		} else if (to.base == B_DWORD) {
+			if (is_dwt(from)) return v;
+			if (lenient_convert && is_boolt(from)) return emit_convert(v, mkt(B_DWORD), 0);
+			if (is_intlike(from)) return to_dword(v);
 		} else if (to.base == B_BYTE || to.base == B_WORD) {
 			if (lenient_convert && is_boolt(from)) return emit_convert(v, mkt(to.base), 0);
-			if (is_intlike(from)) {
+			if (is_arith(from)) {
 				if (v.kind == V_LIT) {
 					if (to.base == B_BYTE && (v.lit < 0 || v.lit > 255)) {
 						if (!lenient_convert)
 							fail("%s: constant %lld does not fit in a byte", what, v.lit);
 						v.lit &= 0xFF;
+						snprintf(v.op, sizeof v.op, "%lld", v.lit);
+					} else if (to.base == B_WORD && v.wide) {
+						if (!lenient_convert)
+							fail("%s: constant %s does not fit in a word (use a dword)", what, v.op);
+						v.lit = (long long)((unsigned long long)v.lit & 0xFFFFFFFFULL);
+						v.wide = 0;
 						snprintf(v.op, sizeof v.op, "%lld", v.lit);
 					}
 					v.type = mkt(to.base);
@@ -610,9 +659,25 @@ Val do_cast (Val v, Type to) {
 			else emit("Compare %s != 0 -> %s", v.op, t);
 			return reg_val(mkt(B_BOOL), t);
 		}
+		if (to.base == B_DWORD) {
+			if (is_dwt(from)) return v;
+			if (is_intlike(from)) return to_dword(v);
+			if (is_boolt(from) || is_ptrt(from) || is_nullt(from)) return emit_convert(v, mkt(B_DWORD), 0);
+		}
+		if (is_dwt(from)) {			/* to a byte or a word: the low part */
+			if (v.kind == V_LIT) {
+				long long n = to.base == B_BYTE ? (v.lit & 0xFF) : (long long)((unsigned long long)v.lit & 0xFFFFFFFFULL);
+				Val r = lit_int(n);
+
+				r.type = mkt(to.base);
+				return r;
+			}
+			return emit_convert(v, mkt(to.base), 0);
+		}
 		if (is_intlike(from)) {
 			if (v.kind == V_LIT) {
-				long long n = to.base == B_BYTE ? (v.lit & 0xFF) : v.lit;
+				long long n = to.base == B_BYTE ? (v.lit & 0xFF) :
+					v.wide ? (long long)((unsigned long long)v.lit & 0xFFFFFFFFULL) : v.lit;
 				Val r = lit_int(n);
 
 				r.type = mkt(to.base);
@@ -625,6 +690,7 @@ Val do_cast (Val v, Type to) {
 		if ((is_ptrt(from) || is_nullt(from)) && to.base == B_WORD) return emit_convert(v, mkt(B_WORD), 0);
 	} else {
 		if (is_nullt(from)) { v.type = to; return v; }
+		if (is_dwt(from)) return do_cast(do_cast(v, mkt(B_WORD)), to);	/* by way of its low word */
 		if (is_ptrt(from)) {
 			if (strcmp(irtype(from), irtype(to)) == 0) { v.type = to; return v; }
 			v.aligned = v.aligned && strcmp(irtype(from), "Byte Pointer") == 0;
@@ -670,20 +736,36 @@ Val ptr_offset (Val p, Val i, int neg, const char *dest) {
 Val do_arith (const char *op, Val l, Val r, const char *dest) {
 	const char *kind = op;
 	char *d;
-	Type wt = mkt(B_WORD);
+	Type wt = mkt(B_WORD), rt;
+	int shift = !strcmp(op, "<<") || !strcmp(op, ">>");
 
 	if (is_voidp(l.type) || is_voidp(r.type))
 		fail("invalid arithmetic on a void pointer: %s %s %s", tstr(l.type), op, tstr(r.type));
-	if (strcmp(op, "+") == 0 && is_ptrt(l.type) && is_intlike(r.type)) return ptr_offset(l, r, 0, dest);
-	if (strcmp(op, "+") == 0 && is_intlike(l.type) && is_ptrt(r.type)) return ptr_offset(r, l, 0, dest);
-	if (strcmp(op, "-") == 0 && is_ptrt(l.type) && is_intlike(r.type)) return ptr_offset(l, r, 1, dest);
+	if (strcmp(op, "+") == 0 && is_ptrt(l.type) && is_arith(r.type)) return ptr_offset(l, r, 0, dest);
+	if (strcmp(op, "+") == 0 && is_arith(l.type) && is_ptrt(r.type)) return ptr_offset(r, l, 0, dest);
+	if (strcmp(op, "-") == 0 && is_ptrt(l.type) && is_arith(r.type)) return ptr_offset(l, r, 1, dest);
 	if (is_ptrt(l.type) || is_ptrt(r.type) || is_nullt(l.type) || is_nullt(r.type))
 		fail("invalid pointer arithmetic: %s %s %s", tstr(l.type), op, tstr(r.type));
-	if (!is_intlike(l.type) || !is_intlike(r.type))
+	if (!is_arith(l.type) || !is_arith(r.type))
 		fail("operator '%s' needs integer operands, not %s and %s", op, tstr(l.type), tstr(r.type));
-	l = to_word(l);
-	r = to_word(r);
-	d = dest ? (char *)dest : new_temp(wt);
+	if (shift && val_is_d(l)) {		/* the result is as wide as the left side; the count may be a word */
+		l = to_dword(l);
+		if (!is_dwt(r.type)) r = to_word(r);
+		rt = mkt(B_DWORD);
+	} else if (shift) {			/* a word, shifted by a count that is at most 63 anyway */
+		l = to_word(l);
+		r = to_word(r);
+		rt = wt;
+	} else if (val_is_d(l) || val_is_d(r)) {	/* a dword beside anything: both are dwords */
+		l = to_dword(l);
+		r = to_dword(r);
+		rt = mkt(B_DWORD);
+	} else {
+		l = to_word(l);
+		r = to_word(r);
+		rt = wt;
+	}
+	d = dest ? (char *)dest : new_temp(rt);
 	if (strcmp(kind, "+") == 0) emit("Add %s, %s -> %s", l.op, r.op, d);
 	else if (strcmp(kind, "-") == 0) emit("Subtract %s From %s -> %s", r.op, l.op, d);
 	else if (strcmp(kind, "*") == 0) emit("Multiply %s, %s -> %s", l.op, r.op, d);
@@ -695,7 +777,7 @@ Val do_arith (const char *op, Val l, Val r, const char *dest) {
 	else if (strcmp(kind, "<<") == 0) emit("Shift Left %s By %s -> %s", l.op, r.op, d);
 	else if (strcmp(kind, ">>") == 0) emit("Shift Right %s By %s -> %s", l.op, r.op, d);
 	else fail("internal error: operator %s", op);
-	return reg_val(wt, d);
+	return reg_val(rt, d);
 }
 
 Val do_compare (const char *op, Val l, Val r) {
@@ -732,7 +814,16 @@ Val do_compare (const char *op, Val l, Val r) {
 		else if (is_ptrt(l.type) && is_ptrt(r.type) && strcmp(irtype(l.type), irtype(r.type)) != 0)
 			r = do_cast(r, l.type);
 	}
-	if (is_intlike(l.type) && is_intlike(r.type)) {
+	if (is_arith(l.type) && is_arith(r.type) && (val_is_d(l) || val_is_d(r))) {
+		l = to_dword(l);
+		r = to_dword(r);
+		if (l.kind == V_LIT && r.kind == V_LIT) {
+			char *t = new_temp(mkt(B_DWORD));
+
+			emit("Move %s -> %s", l.op, t);
+			l = reg_val(mkt(B_DWORD), t);
+		}
+	} else if (is_intlike(l.type) && is_intlike(r.type)) {
 		l = to_word(l);
 		r = to_word(r);
 	} else if ((is_ptrt(l.type) || is_nullt(l.type)) && (is_ptrt(r.type) || is_nullt(r.type))) {
@@ -760,7 +851,7 @@ Val make_not (Val v) {
 		const char *zero;
 
 		if (is_boolt(v.type)) zero = "False";
-		else if (is_intlike(v.type)) zero = "0";
+		else if (is_arith(v.type)) zero = "0";
 		else if (is_ptrt(v.type) || is_nullt(v.type)) zero = "Null";
 		else fail("cannot apply '!' to %s", tstr(v.type));
 		memset(&r, 0, sizeof r);
@@ -778,7 +869,7 @@ void bool_into (Val v, const char *dest) {
 	v = rv(v);
 	if (v.kind == V_CMP) emit("Compare %s %s %s -> %s", v.a, v.cmp, v.b, dest);
 	else if (is_boolt(v.type)) emit("Move %s -> %s", v.op, dest);
-	else if (is_intlike(v.type)) emit("Compare %s != 0 -> %s", v.op, dest);
+	else if (is_arith(v.type)) emit("Compare %s != 0 -> %s", v.op, dest);
 	else if (is_ptrt(v.type) || is_nullt(v.type)) emit("Compare %s != Null -> %s", v.op, dest);
 	else fail("cannot use %s as a condition", tstr(v.type));
 }
@@ -788,7 +879,7 @@ void branch (Val v, int on_true, const char *label) {
 	v = rv(v);
 	if (v.kind == V_CMP) emit("Goto %s If %s %s %s", label, v.a, on_true ? v.cmp : inv_cmp(v.cmp), v.b);
 	else if (is_boolt(v.type)) emit("Goto %s If %s == %s", label, v.op, on_true ? "True" : "False");
-	else if (is_intlike(v.type)) emit("Goto %s If %s %s 0", label, v.op, on_true ? "!=" : "==");
+	else if (is_arith(v.type)) emit("Goto %s If %s %s 0", label, v.op, on_true ? "!=" : "==");
 	else if (is_ptrt(v.type) || is_nullt(v.type)) emit("Goto %s If %s %s Null", label, v.op, on_true ? "!=" : "==");
 	else fail("cannot use %s as a condition", tstr(v.type));
 }
@@ -826,6 +917,13 @@ Val string_literal (const char *s, unsigned long n) {
 Val variadic_arg (Val v) {
 	v = mat(v);
 	if (is_aggt(v.type)) fail("cannot pass a %s as a variable argument; pass a pointer to it", agg_name(v.type.agg));
+	if (val_is_d(v) && v.kind == V_LIT) {
+		char *t = new_temp(mkt(B_DWORD));
+
+		v = to_dword(v);
+		emit("Move %s -> %s", v.op, t);
+		return reg_val(mkt(B_DWORD), t);
+	}
 	return v;
 }
 
@@ -947,7 +1045,19 @@ Val parse_va_builtin (const char *name) {
 		if (!left && accept_p(",")) { to = parse_type_full(); typed = 1; }
 		emit_call(h, ap, &t, 1);
 		r = reg_val(h->rets[0], t);
-		if (typed) r = do_cast(r, to);
+		if (typed && is_dwt(to)) {
+			/* the high word was pushed last, so it is read first */
+			char *lo = new_temp(h->rets[0]), *hi = new_temp(mkt(B_DWORD)), *res = new_temp(mkt(B_DWORD));
+
+			emit_call(h, ap, &lo, 1);
+			r = to_dword(r);
+			emit("Shift Left %s By 32 -> %s", r.op, hi);
+			r = to_dword(reg_val(h->rets[0], lo));
+			emit("Or %s, %s -> %s", hi, r.op, res);
+			r = reg_val(mkt(B_DWORD), res);
+		} else if (typed) {
+			r = do_cast(r, to);
+		}
 	}
 	expect_p(")");
 	return r;
@@ -993,7 +1103,7 @@ Val parse_sizeof (void) {
 			v = lit_int(e.acount * type_bytes(pointee(e.type)));
 		} else if (e.kind == V_CMP || e.kind == V_REG || e.kind == V_MEM || e.kind == V_LIT) {
 			if (is_voidt(e.type)) fail("sizeof of an expression with no value");
-			v = lit_int(e.kind == V_LIT ? 4 : type_bytes(e.type));
+			v = lit_int(e.kind == V_LIT ? (val_is_d(e) ? 8 : 4) : type_bytes(e.type));
 		} else {
 			fail("sizeof needs a type or an expression");
 		}
@@ -1002,14 +1112,59 @@ Val parse_sizeof (void) {
 	return v;
 }
 
+/* __sext(w): a word as a dword, sign extended (a plain conversion zero extends)
+   __sar(x, n): x shifted right n places, keeping its sign (>> shifts in zeros) */
+Val parse_sign_builtin (const char *name) {
+	int ext = !strcmp(name, "__sext");
+	Val x, n, r;
+	char *t;
+
+	advance();
+	expect_p("(");
+	x = mat(parse_expr());
+	if (!is_arith(x.type)) fail("%s needs a number, not %s", name, tstr(x.type));
+	if (ext) {
+		if (val_is_d(x)) fail("__sext extends a word, which this already is not");
+		x = to_word(x);
+		expect_p(")");
+		if (x.kind == V_LIT) {
+			r = lit_int((long long)(int)(unsigned)x.lit);
+			r.type = mkt(B_DWORD);
+			return r;
+		}
+		t = new_temp(mkt(B_DWORD));
+		emit("Convert %s Into DWord Signed -> %s", x.op, t);
+		return reg_val(mkt(B_DWORD), t);
+	}
+	expect_p(",");
+	n = mat(parse_expr());
+	if (!is_arith(n.type)) fail("%s needs a number for the count, not %s", name, tstr(n.type));
+	expect_p(")");
+	if (val_is_d(x)) {
+		x = to_dword(x);
+		if (!is_dwt(n.type)) n = to_word(n);
+		r = reg_val(mkt(B_DWORD), new_temp(mkt(B_DWORD)));
+	} else {
+		x = to_word(x);
+		n = to_word(n);
+		r = reg_val(mkt(B_WORD), new_temp(mkt(B_WORD)));
+	}
+	emit("Shift ArithmeticRight %s By %s -> %s", x.op, n.op, r.op);
+	return r;
+}
+
 Val parse_primary (void) {
 	Tok *t = cur();
 	Val v;
 
 	if (t->kind == T_NUM) {
 		advance();
-		return lit_int((long long)t->num);
+		v = lit_int((long long)t->num);
+		if (t->num > 0xFFFFFFFFULL) v.wide = 1;	/* 0xFFFFFFFFFFFFFFFF reads as -1 here, but is not a word */
+		return v;
 	}
+	if ((!strcmp(t->text, "__sext") || !strcmp(t->text, "__sar")) && t->kind == T_IDENT && tok_is_p(peekn(1), "("))
+		return parse_sign_builtin(t->text);
 	if (t->kind == T_STR) {
 		advance();
 		return string_literal(t->str, t->slen);
@@ -1121,8 +1276,19 @@ Val parse_unary (void) {
 	if (is_p("-")) {
 		advance();
 		v = mat(parse_unary());
-		if (!is_intlike(v.type)) fail("cannot negate %s", tstr(v.type));
-		if (v.kind == V_LIT) return lit_int(-v.lit);
+		if (!is_arith(v.type)) fail("cannot negate %s", tstr(v.type));
+		if (v.kind == V_LIT) {
+			Val r = lit_int(-v.lit);
+
+			if (is_dwt(v.type)) r.type = v.type;
+			return r;
+		}
+		if (is_dwt(v.type)) {
+			char *t = new_temp(mkt(B_DWORD));
+
+			emit("Negate %s -> %s", v.op, t);
+			return reg_val(mkt(B_DWORD), t);
+		}
 		{
 			char *t = new_temp(mkt(B_WORD));
 
@@ -1135,7 +1301,19 @@ Val parse_unary (void) {
 		char *t;
 
 		advance();
-		v = to_word(mat(parse_unary()));
+		v = mat(parse_unary());
+		if (val_is_d(v)) {
+			if (v.kind == V_LIT) {
+				Val r = lit_int(~v.lit);
+
+				r.type = mkt(B_DWORD);
+				return r;
+			}
+			t = new_temp(mkt(B_DWORD));
+			emit("Not %s -> %s", v.op, t);
+			return reg_val(mkt(B_DWORD), t);
+		}
+		v = to_word(v);
 		if (!is_intlike(v.type)) fail("cannot apply '~' to %s", tstr(v.type));
 		t = new_temp(mkt(B_WORD));
 		emit("Not %s -> %s", v.op, t);
@@ -1218,6 +1396,7 @@ long long const_primary (void) {
 	Tok *t = cur();
 
 	if (t->kind == T_NUM) {
+		if (t->num > 0xFFFFFFFFULL) fail("integer constant does not fit in a word");
 		advance();
 		return (long long)t->num;
 	}
@@ -1488,6 +1667,7 @@ void parse_base (Type *t) {
 		return;
 	}
 	if (is_kw("word")) *t = mkt(B_WORD);
+	else if (is_kw("dword")) *t = mkt(B_DWORD);
 	else if (is_kw("byte")) *t = mkt(B_BYTE);
 	else if (is_kw("bool")) *t = mkt(B_BOOL);
 	else if (is_kw("void")) *t = mkt(B_VOID);
@@ -1580,8 +1760,10 @@ int direct_dest_ok (Val lhs, Type from) {
 /* lhs op= rhs */
 void compound_assign (Val lhs, const char *op, Val rhs) {
 	Val l, res;
+	int shift = !strcmp(op, "<<") || !strcmp(op, ">>");
 	int direct = lhs.kind == V_REG && lhs.isvar && !lhs.type.tconst &&
-		(lhs.type.ptr > 0 || (lhs.type.base == B_WORD && lhs.type.ptr == 0));
+		(lhs.type.ptr > 0 || (lhs.type.base == B_DWORD && lhs.type.ptr == 0) ||
+		 (lhs.type.base == B_WORD && lhs.type.ptr == 0 && (shift || !val_is_d(rhs))));
 
 	if (lhs.kind == V_ARR) fail("cannot assign to array '%s'", lhs.sym->name);
 	if (!(lhs.kind == V_REG && lhs.isvar) && lhs.kind != V_MEM) fail("expression is not assignable");
@@ -1774,6 +1956,10 @@ void arr_put (Arr *a, long long i, Val v, int last) {
 		store_at(a->ir, a->pt, i, v.op);
 		return;
 	}
+	if (a->unit == 8) {			/* a dword is two words */
+		store_at(a->ir, a->pt, i * 2, v.op);
+		return;
+	}
 	if (pos == 0) { a->pend = 0; a->bytewise = 0; }
 	if (!a->bytewise && lit_byte(v, &b)) {
 		a->pend |= (unsigned long)b << (24 - 8 * pos);
@@ -1873,6 +2059,9 @@ Val member_val (Val ap, Member *m, int ro) {
 	} else if (m->offset) {
 		op = new_temp(pt);
 		emit("Offset %s By %d -> %s", ap.op, m->offset / 4, op);
+	} else if (mt.ptr == 0 && mt.base == B_DWORD) {
+		op = new_temp(pt);
+		emit("Convert %s Into %s -> %s", ap.op, irtype(pt), op);
 	} else {
 		op = ap.op;
 	}
@@ -2126,7 +2315,7 @@ void parse_array (Type et, const char *name, int file) {
 	}
 
 	asz = sz;
-	if (is_aggt(et) && unit > 4) {
+	if ((is_aggt(et) || is_dwt(et)) && unit > 4) {
 		/* an element is several words long */
 		int k, digits = 1;
 
@@ -2181,7 +2370,12 @@ void parse_array (Type et, const char *name, int file) {
 		}
 	}
 	/* the rest is zero. File scope memory starts out that way; a local's may be left from before */
-	if (!file) arr_zero(&a, unit == 4 ? cnt : (cnt + 3) / 4, unit == 4 ? size : (size + 3) / 4);
+	if (!file) {
+		long long from = unit == 8 ? cnt * 2 : unit == 4 ? cnt : (cnt + 3) / 4;
+		long long to = unit == 8 ? size * 2 : unit == 4 ? size : (size + 3) / 4;
+
+		arr_zero(&a, from, to);
+	}
 }
 
 void parse_agg_var (Type t, char *name, int file) {
@@ -2239,7 +2433,7 @@ void parse_boxed_var (Type t, const char *name, int file) {
 		ir = unique_ir(name);
 		bprintf(&F->defs, "\tDefine %s %s\n", irtype(pt), ir);
 	}
-	emit("Allocate %s 1 Aligned Word -> %s", type_bytes(t) == 1 ? "Bytes" : "Words", ir);
+	emit("Allocate %s %d Aligned Word -> %s", type_bytes(t) == 1 ? "Bytes" : "Words", type_bytes(t) == 8 ? 2 : 1, ir);
 	if (accept_p("=")) {
 		Val v = implicit(parse_expr(), t, "initializer");
 
@@ -2260,7 +2454,7 @@ void box_param (Sym *s) {
 	char *bx = unique_ir(xsprintf("%s.box", s->name));
 
 	bprintf(&F->defs, "\tDefine %s %s\n", irtype(pt), bx);
-	emit("Allocate %s 1 Aligned Word -> %s", type_bytes(s->type) == 1 ? "Bytes" : "Words", bx);
+	emit("Allocate %s %d Aligned Word -> %s", type_bytes(s->type) == 1 ? "Bytes" : "Words", type_bytes(s->type) == 8 ? 2 : 1, bx);
 	emit("Store %s Into %s", s->ir, bx);
 	s->ir = bx;
 	s->boxed = 1;
@@ -2414,7 +2608,9 @@ void parse_switch (void) {
 
 	advance();
 	expect_p("(");
-	v = implicit(parse_expr(), mkt(B_WORD), "switch expression");
+	v = mat(parse_expr());
+	if (val_is_d(v)) fail("switch needs a word or a byte, not a dword");
+	v = implicit(v, mkt(B_WORD), "switch expression");
 	expect_p(")");
 	/* the value is read once, and not from a variable the body might change */
 	t = new_temp(mkt(B_WORD));

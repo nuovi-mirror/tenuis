@@ -8,17 +8,26 @@
 #define AS_MAX_LABELS 16386	/* MAX_LABELS in tools/as/as.h */
 #define MAXARGS 32		/* more than the front end allows */
 
-enum { T_WORD, T_BYTE, T_BOOL, T_BPTR, T_WPTR };
+enum { T_WORD, T_BYTE, T_BOOL, T_BPTR, T_WPTR, T_DWORD, T_DPTR };
 
-enum { ADD, SUB, MUL, DIV, MOD, AND, OR, XOR, SHL, SHR };
+enum { ADD, SUB, MUL, DIV, MOD, AND, OR, XOR, SHL, SHR, SAR };
 
 static const struct { const char *base; int comm; } alu[] = {
 	{ "add", 1 }, { "sub", 0 }, { "mul", 1 }, { "div", 0 }, { "mod", 0 },
 	{ "and", 1 }, { "or", 1 }, { "xor", 1 }, { "lshift", 0 }, { "rshift", 0 },
+	{ "arshift", 0 },
+};
+
+/* the same operations on double words, in the same order */
+static const char *const dwname[] = {
+	"dwadd", "dwsub", "dwmul", "dwdiv", "dwmod", "dwand", "dwor", "dwxor",
+	"dwlshift", "dwrshift", "dwarshift",
 };
 
 #define REG_FIRST 5
 #define REG_LAST 62
+#define DREG_FIRST 4		/* d0 - d3 are scratch, like r1 - r4 */
+#define DREG_LAST 15
 
 typedef struct Sym {
 	char *name;
@@ -64,12 +73,21 @@ typedef struct Fn {
 	int ncl;			/* the calls in it, and which locals are live after each */
 	int *clline;
 	unsigned char **cllive;
+	int *ldw;		/* which locals are DWords: they get d registers, not r */
+	unsigned dmask;		/* every d register it uses */
+	int have_sig;		/* the types below are known */
+	int nptypes, *ptype;	/* parameter types (T_*) */
+	int nrtypes, *rtype;	/* return types (nrets counts words) */
 } Fn;
 
 typedef struct Opnd {
 	int lit;		/* a literal rather than a variable */
 	const char *text;	/* the literal, as assembler text */
 	Sym *sym;
+	unsigned long long dv;	/* a numeric literal as 64 bits */
+	int wide;		/* ... that does not fit in a word */
+	int isd;		/* a DWord: a variable, or a literal in a DWord place */
+	int isw;		/* a word used as a DWord shift count */
 } Opnd;
 
 typedef struct Toks {
@@ -83,6 +101,8 @@ typedef struct Hdr {
 	int variadic;		/* the parameter list ends in "..." */
 	int *ptype;
 	char **pname;
+	int *rtype;		/* return types, nrets of them */
+	int nrw, npw;		/* words returned, words of named parameters */
 } Hdr;
 
 static Buf code, data;			/* the output, as text */

@@ -1,0 +1,26 @@
+Function (DWord) fact (DWord n)
+	Define DWord m
+	Define DWord t
+	Define DWord r
+	Goto .base If n <= 1
+	Subtract 1 From n -> m
+	Call Function fact (m) -> t
+	Multiply t, n -> r
+	Return (r)
+.base:
+	Return (1)
+Finish Function fact
+
+Function (DWord, Word, Word) main ()
+	Define DWord f
+	Define DWord shifted
+	Define Word hi
+	Define Word lo
+	Call Function fact (20) -> f
+	Shift Right f By 32 -> shifted
+	Convert shifted Into Word -> hi
+	Convert f Into Word -> lo
+	Return (f, hi, lo)
+Finish Function main
+
+Entry main

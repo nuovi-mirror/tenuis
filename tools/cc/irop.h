@@ -6,7 +6,7 @@
 
 #define MAXPASSES 128		/* most times the pass loop runs per function */
 
-typedef uint32_t uword;		/* a Tenuis word */
+typedef uint32_t uword;		/* word */
 typedef int32_t sword;		/* ... and as the signed number it can be */
 
 /* a string -> int hash table (keys are copied) */
@@ -37,7 +37,7 @@ enum {
 
 /* binary operations (K_BIN's op) */
 enum { BO_ADD, BO_SUB, BO_MUL, BO_DIV, BO_MOD, BO_AND, BO_OR, BO_XOR,
-	BO_SHL, BO_SHR, BO_OFFSET, BO_COUNT };
+	BO_SHL, BO_SHR, BO_SAR, BO_OFFSET, BO_COUNT };
 
 /* unary operations (K_UN's op) */
 enum { UO_NEG, UO_NOT };

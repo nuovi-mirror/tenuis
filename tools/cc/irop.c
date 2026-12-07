@@ -209,6 +209,7 @@ const struct { const char *name, *kw; int shape; } bo[BO_COUNT] = {
 	[BO_XOR]	= { "Xor",		",",	SH_PLAIN },
 	[BO_SHL]	= { "Shift Left",	"By",	SH_SHIFT },
 	[BO_SHR]	= { "Shift Right",	"By",	SH_SHIFT },
+	[BO_SAR]	= { "Shift ArithmeticRight", "By", SH_SHIFT },
 	[BO_OFFSET]	= { "Offset",		"By",	SH_PLAIN },
 };
 
@@ -355,6 +356,7 @@ Instr *parse (Fn *f, const char *line, Toks *t) {
 		if (n != 7 || strcmp(t->v[3], "By") || strcmp(t->v[5], "->")) return NULL;
 		if (!strcmp(t->v[1], "Left")) k = BO_SHL;
 		else if (!strcmp(t->v[1], "Right")) k = BO_SHR;
+		else if (!strcmp(t->v[1], "ArithmeticRight")) k = BO_SAR;
 		else return NULL;
 		in = newinstr(K_BIN, line);
 		in->op = k;
@@ -482,7 +484,24 @@ Instr *parse (Fn *f, const char *line, Toks *t) {
 	return NULL;
 }
 
-/* read one function; NULL if it should be left exactly as it is */
+int line_unsafe (Toks *t) {
+	int i, g;
+
+	for (i = 0; i < t->n; i++) {
+		const char *s = t->v[i];
+
+		if (!strcmp(s, "DWord")) return 1;
+		if (is_number(s)) {
+			long long v = strtoll(s, NULL, 10);
+
+			if (v < -2147483648LL || v > 4294967295LL) return 1;
+		} else if ((g = tab_get(&gtab, s)) >= 0 && strstr(gtype[g], "DWord")) {
+			return 1;
+		}
+	}
+	return 0;
+}
+
 Fn *fn_parse (char **lines, int n) {
 	Fn *f = xmalloc(sizeof *f);
 	Toks t = {0};
@@ -492,6 +511,10 @@ Fn *fn_parse (char **lines, int n) {
 	f->head = lines[0];
 	f->tail = lines[n - 1];
 	tokenize(lines[0], &t);
+	if (line_unsafe(&t)) {
+		if (stats) fprintf(stderr, "irop: left alone, uses DWords: %s\n", lines[0]);
+		return NULL;
+	}
 	if (!strcmp(t.v[0], "Function")) {
 		if (!parse_header(f, &t)) return NULL;
 	} else {
@@ -502,6 +525,10 @@ Fn *fn_parse (char **lines, int n) {
 		int from;
 
 		tokenize(lines[i], &t);
+		if (line_unsafe(&t)) {
+			if (stats) fprintf(stderr, "irop: %s: left alone, uses DWords: %s\n", f->name, lines[i]);
+			return NULL;
+		}
 		if (t.n < 3 || strcmp(t.v[0], "Define")) continue;
 		from = !strcmp(t.v[1], "Constant") ? 2 : 1;
 		if (t.n - 1 - from < 1) return NULL;
@@ -678,6 +705,10 @@ int fold (int op, uword a, uword b, uword *r) {
 		return 1;
 	case BO_SHL: if (b >= 32) return 0; *r = a << b; return 1;
 	case BO_SHR: if (b >= 32) return 0; *r = a >> b; return 1;
+	case BO_SAR:				/* the sign bit is shifted in */
+		if (b >= 32) return 0;
+		*r = (a >> b) | (((uword)0 - (a >> 31)) << 1 << (31 - b));
+		return 1;
 	}
 	return 0;
 }
@@ -756,7 +787,7 @@ int simplify_bin (Instr *in) {
 		if (IS(l, 0)) return make_move(in, r);
 		if (same) return make_move(in, mklit(0));
 		break;
-	case BO_SHL: case BO_SHR:
+	case BO_SHL: case BO_SHR: case BO_SAR:
 		if (IS(r, 0)) return make_move(in, l);
 		if (IS(l, 0)) return make_move(in, mklit(0));
 		break;

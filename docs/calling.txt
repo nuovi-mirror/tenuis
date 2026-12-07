@@ -12,6 +12,11 @@ called as
 
 The argument count states how many arguments were pushed onto the stack.
 
+Everything on the stack is a word, so the count is a count of words. A
+double word is two of them: the high word is pushed last, so it is the
+first one the function pops. Return values work the same way, and the
+return count is in words too.
+
 The stack, when returning from a function, should appear as
 
 	--- top of stack ---
