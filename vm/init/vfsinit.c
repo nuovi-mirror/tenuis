@@ -17,6 +17,7 @@ void vfsinit (struct vm *vm) {
 	static const struct fsmapper map[] = {
 		{ "%home", resolver_home },
 		{ "%temp", resolver_temp },
+		{ "%curr", resolver_curr },
 		{ "%real", resolver_real },
 		{ NULL, NULL }		/* terminator */
 	};

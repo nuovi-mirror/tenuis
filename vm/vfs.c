@@ -4,6 +4,7 @@
 #include <limits.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include "vm.h"
@@ -13,15 +14,19 @@
 #define O_CLOEXEC 0
 #endif
 
-const char *resolver_home (void) {
+const char *resolver_home (struct vfs *vfs, struct file *file) {
 	return getenv("HOME");
 }
 
-const char *resolver_temp (void) {
+const char *resolver_temp (struct vfs *vfs, struct file *file) {
 	return "/tmp/";
 }
 
-const char *resolver_real (void) {
+const char *resolver_curr (struct vfs *vfs, struct file *file) {
+	return (const char *)vfs->cwd;
+}
+
+const char *resolver_real (struct vfs *vfs, struct file *file) {
 	return "/";
 }
 
@@ -182,8 +187,7 @@ struct file *vfsvfdmap (struct vfs *vfs, word vfd) {
 /* returns bytes read (may be short), or -1 on error with file->err set */
 int vfsread (struct file *file, void *buff, dword size, dword offset) {
 	if (file == NULL) return -1;
-	if (buff == NULL) return -1;
-	if (size == 0) return 0;
+	if (!file->flags.read || file->flags.dir) return -1;
 
 	if (!file->flags.read) { file->err = VFSERRFLAGS; return -1; }
 	if (size > INT_MAX) size = INT_MAX;	/* keep the result in an int */
@@ -198,8 +202,8 @@ int vfsread (struct file *file, void *buff, dword size, dword offset) {
 
 /* returns bytes written (may be short), or -1 on error with file->err set */
 int vfswrite (struct file *file, void *buff, dword size, dword offset) {
-	if (file == NULL) return -1;
-	if (buff == NULL) return -1;
+	if (file == NULL || buff == NULL) return -1;
+	if (!file->flags.write || file->flags.dir) return -1;
 	if (size == 0) return 0;
 
 	if (!file->flags.write) { file->err = VFSERRFLAGS; return -1; }
@@ -215,11 +219,25 @@ int vfswrite (struct file *file, void *buff, dword size, dword offset) {
 	return (int)ret;
 }
 
+int vfsdirenter (struct file *file) {
+	if (file == NULL) return -1;
+	if (!file->flags.dir || !file->flags.enter) return -1;
+
+	vfs->cwd = file->realpath;
+	return 0;
+}
+
 void vfsmaptoflags (struct vfs *vfs, struct fsflags *flags, word flagsmap) {
 	(void)vfs;
 
 	flags->read = checkbit(flagsmap, 31) ? 1 : 0;
 	flags->write = checkbit(flagsmap, 30) ? 1 : 0;
+	flags->dir = checkbit(flagsmap, 29) ? 1 : 0;
+	flags->creat = checkbit(flagsmap, 28) ? 1 : 0;
+	flags->enter = checkbit(flagsmap, 27) ? 1 : 0;
+	flags->del = checkbit(flagsmap, 26) ? 1 : 0;
+	flags->stat = checkbit(flagsmap, 25) ? 1 : 0;
+	flags->err = checkbit(flagsmap, 24) ? 1 : 0;
 }
 
 word vfsflagstomap (struct vfs *vfs, struct fsflags *flags) {
@@ -228,6 +246,12 @@ word vfsflagstomap (struct vfs *vfs, struct fsflags *flags) {
 
 	if (flags->read) setbit(&map, 31);
 	if (flags->write) setbit(&map, 30);
+	if (flags->dir) setbit(&map, 29);
+	if (flags->creat) setbit(&map, 28);
+	if (flags->enter) setbit(&map, 27);
+	if (flags->del) setbit(&map, 26);
+	if (flags->stat) setbit(&map, 25);
+	if (flags->err) setbit(&map, 24);
 
 	return map;
 }

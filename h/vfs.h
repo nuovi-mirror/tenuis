@@ -2,6 +2,7 @@
 #define vfs_h_
 
 #include <pthread.h>
+#include <stdbool.h>
 
 #define VFSERRGENERIC 1		/* generic error */
 #define VFSERRINVALPATH 2	/* invalid path */
@@ -13,13 +14,28 @@
 
 struct fsmapper {
 	const char *prefix;
-	const char *(*resolver)(void);
+	const char *(*resolver)(struct vfs *vfs, struct file *file);
 };
 
 struct fsflags {
-	int read;
-	int write;
+	bool read;		/* readable */
+	bool write;		/* writable */
+	bool dir;		/* directory */
+	bool creat;		/* create it */
+	bool enter;		/* enter the directory */
+	bool del;		/* delete */
+	bool stat;		/* get status word */
+	bool err;		/* error on op-fail path */
 };
+
+struct fsstat {
+	struct fsflags *flags; 	/* flags it is open with */
+	word vfd;		/* the vfd of it */
+	dword len;		/* the length of the file */
+	bool file;		/* true if normal file */
+	bool dir;		/* true if directory */
+	char *vpath;		/* vfs path */
+}
 
 struct vfs {
 	struct fsmapper *fsmap;	/* vfs -> real path mapper */
@@ -28,13 +44,15 @@ struct vfs {
 	unsigned int curropen;	/* current open file count */
 	unsigned int maxopen;	/* max open file count */
 	unsigned int err;	/* reason the last vfsopen failed (VFSERR*) */
+	char *cwd;		/* current directory to base %curr on (real path) */
 	pthread_mutex_t lock;	/* threads share one vfs; hold this around any
 				 * use of open[], files, vfsopen() or vfsclose() */
 };
 
-const char *resolver_home (void);
-const char *resolver_temp (void);
-const char *resolver_real (void);
+const char *resolver_home (struct vfs *vfs, struct file *file);
+const char *resolver_temp (struct vfs *vfs, struct file *file);
+const char *resolver_curr (struct vfs *vfs, struct file *file);
+const char *resolver_real (struct vfs *vfs, struct file *file);
 
 struct file *vfsopen (const char *vfspath, struct vfs *vfs, struct fsflags *flags);
 int vfsclose (struct vfs *vfs, struct file *file);
