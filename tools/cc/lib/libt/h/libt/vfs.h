@@ -19,8 +19,8 @@ word, word rvfswrite (word vfd, const byte *buff, word lenhi, word lenlo, word o
 word rvfsclose (word vfd);
 
 bool, word vfsopen (const byte *path, word flags);
-bool, word vfsread (word vfd, byte *buff, word bytes, word offset);
-bool, word vfswrite (word vfd, byte *buff, word bytes, word offset);
+bool, word vfsread (word vfd, byte *buff, dword bytes, dword offset);
+bool, word vfswrite (word vfd, byte *buff, dword bytes, dword offset);
 bool, word vfsclose (word vfd);
 
 #include <vfs/vfsopen.c>

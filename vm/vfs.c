@@ -82,7 +82,7 @@ struct file *vfsopen (const char *path, struct vfs *vfs, struct fsflags *flags) 
 		if (strcmp(vfs->fsmap[i].prefix, scpy) == 0) break;
 	if (vfs->fsmap[i].prefix == NULL) { err = VFSERRINVALPATH; goto fail; }
 
-	base = vfs->fsmap[i].resolver();
+	base = vfs->fsmap[i].resolver(vfs, NULL);
 	if (base == NULL) { err = VFSERRINVALPATH; goto fail; }
 
 	size_t len = strlen(base) + strlen(remaining) + 2;
@@ -219,7 +219,7 @@ int vfswrite (struct file *file, void *buff, dword size, dword offset) {
 	return (int)ret;
 }
 
-int vfsdirenter (struct file *file) {
+int vfsdirenter (struct vfs *vfs, struct file *file) {
 	if (file == NULL) return -1;
 	if (!file->flags.dir || !file->flags.enter) return -1;
 

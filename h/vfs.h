@@ -35,7 +35,7 @@ struct fsstat {
 	bool file;		/* true if normal file */
 	bool dir;		/* true if directory */
 	char *vpath;		/* vfs path */
-}
+};
 
 struct vfs {
 	struct fsmapper *fsmap;	/* vfs -> real path mapper */
