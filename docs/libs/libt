@@ -109,15 +109,15 @@ routines that are generally useful to everyday applications.
 					- Raw write to tstdout from buff for
 					bytes bytes. Returns boolean true
 					on success and false on fail
-				bool rioread (byte *buff, word bytes)
+				word rioread (byte *buff, word bytes)
 					Blocking read of bytes bytes from
-					tstdin into buff. Returns boolean
-					true on success and false on fail.
+					tstdin into buff. Returns the
+					number of bytes read.
 				bool iowrite (word stream, const byte *buff, 
 					word bytes) - stream-safe wrapper of
 						riowrite. Use this instead
 						of riowrite.
-				bool ioread (word stream, byte *buff, 
+				word ioread (word stream, byte *buff, 
 					word bytes) - stream-safe wrapper
 						of rioread. Use this
 						instead of rioread.
@@ -129,13 +129,12 @@ routines that are generally useful to everyday applications.
 					null-terminated string to stream
 					tstdout, Returns the number of
 					characters written.
-				bool input (byte *buff, word bytes) -
+				word input (byte *buff, word bytes) -
 					Wrapper of ioread which handles
 					specials like backspace and null
-					termination. Returns a boolean
-					true on success and false on fail.
-					Reads at most bytes bytes.
-				bool inputl (byte *buff, word buffsize) -
+					termination. Returns the number of
+					bytes read.
+				word inputl (byte *buff, word buffsize) -
 					Wrapper of input, reading until
 					a newline. Reads at most buffsize.
 

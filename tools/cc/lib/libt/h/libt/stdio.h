@@ -13,8 +13,8 @@ word ioread (word stream, byte *data, word bytes);
 
 word print (word stream, const byte *buff);
 void sprint (const byte *buff);
-bool input (byte *buff, word buffsize);
-void inputl (byte *buff, word buffsize);
+word input (byte *buff, word buffsize);
+word inputl (byte *buff, word buffsize);
 
 #include <stdio/iowrite.c>
 #include <stdio/ioread.c>

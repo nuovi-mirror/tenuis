@@ -1,7 +1,7 @@
 #include <libt/stdio.h>
 #include <libt/memory.h>
 
-bool input (byte *out, word bytes) {
+word input (byte *out, word bytes) {
 	byte ibuff[bytes];
 	byte buff[bytes];
 	word o = 0;
@@ -23,6 +23,5 @@ bool input (byte *out, word bytes) {
 		o++;
 	}
 
-	if (result != 0) return(true);
-	else return(false);
+	return(result);
 }

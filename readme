@@ -59,5 +59,7 @@ todo:
 	- add floating-point opcodes
 	- add more useful fused opcodes
 	- write documentation on the IR and C dialects
+	- finish documenting libt
+	- document libsors and libc
 	- improve the IR optimizer
 	- get ANSI C compat

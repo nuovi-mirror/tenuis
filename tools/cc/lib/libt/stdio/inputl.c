@@ -1,16 +1,18 @@
-void inputl (byte *buff, word buffsize) {
-	if (buffsize == 0) return;
+#include <libt/stdio.h>
 
-	byte ch[1];
+word inputl (byte *buff, word buffsize) {
+	if (buffsize == 0) return(0);
+
+	byte ch;
 	word i = 0;
 
 	while (i < buffsize - 1) {
-		if (!ioread(tstdin, &ch[0], 1)) break;
+		if (!ioread(tstdin, &ch, 1)) break;
 
-		if (ch[0] == '\n') break;
-		if (ch[0] == '\r') break;
+		if (ch == '\n') break;
+		if (ch == '\r') break;
 
-		if (ch[0] == 8 || ch[0] == 127) {
+		if (ch == 8 || ch == 127) {
 			if (i > 0) {
 				i--;
 				byte erase[] = { 8, ' ', 8 };
@@ -20,10 +22,11 @@ void inputl (byte *buff, word buffsize) {
 			continue;
 		}
 
-		buff[i] = ch[0];
+		buff[i] = ch;
 		i++;
 	}
 
 
 	buff[i] = '\0';
+	return(i);
 }
