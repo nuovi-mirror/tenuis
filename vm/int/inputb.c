@@ -26,15 +26,21 @@ void int_inputb (struct vm *vm) {
 
 	while (n < len) {
 		int c = getchar();
-		putchar((char)c);
+		if (c == EOF || c == 0x04) break;
+		if (tty) putchar((char)c);
 		bwrite(vm, (base + n) / 4, (base + n) & 3u, (byte)c);
 		n++;
 	}
 
+	if (n < len)		/* one EOF marker */
+		bwrite(vm, (base + n) / 4, (base + n) & 3u, 0xFF);
+
 	for (word p = n; p % 4 != 0; p++)
-		bwrite(vm, base + p / 4, p % 4, 0);
+		bwrite(vm, (base + p) / 4, (base + p) & 3u, 0);
 
 	fwlockmem(vm);
+
+	rstore(vm, 1, n);	/* the length read */
 
 	if (tty) tcsetattr(0, TCSANOW, &told);
 }	

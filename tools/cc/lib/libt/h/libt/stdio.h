@@ -6,10 +6,10 @@
 #define tstderr 2
 
 bool riowrite (const byte *data, word bytes);
-bool rioread (byte *data, word bytes);
+word rioread (byte *data, word bytes);
 
 bool iowrite (word stream, const byte *data, word bytes);
-bool ioread (word stream, byte *data, word bytes);
+word ioread (word stream, byte *data, word bytes);
 
 word print (word stream, const byte *buff);
 void sprint (const byte *buff);

@@ -1,7 +1,7 @@
 #include <libt/memory.h>
 
-bool ioread (word stream, byte *buff, word bytes) {
-	bool result = rioread(buff, bytes);
+word ioread (word stream, byte *buff, word bytes) {
+	word result = rioread(buff, bytes);
 	/* from rioread.asm */
 
 	return result;

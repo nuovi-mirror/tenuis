@@ -5,7 +5,7 @@ bool input (byte *out, word bytes) {
 	byte ibuff[bytes];
 	byte buff[bytes];
 	word o = 0;
-	bool result = ioread(tstdout, ibuff, bytes);
+	word result = ioread(tstdout, ibuff, bytes);
 	copymemb(ibuff, buff, bytes);
 
 	for (word i = 0; i < bytes; i++) {
@@ -23,5 +23,6 @@ bool input (byte *out, word bytes) {
 		o++;
 	}
 
-	return result;
+	if (result != 0) return(true);
+	else return(false);
 }

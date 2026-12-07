@@ -1,6 +1,7 @@
 0 - Print a string of ASCII text
 	Reads memory address at register 0 for n words specified by
-	register 1 and writes them to standard output.
+	register 1 and writes them to standard output. This interrupt
+	is depreciated and should not be used.
 
 1 - Generate random data
 	Writes n cryptographically secure random words specified by
@@ -16,13 +17,14 @@
 	Busy wait read from input to a buffer pointer held in r0 of
 	size held in r1 in words. Blocks until the buffer is filled.
 	If too much data is given, it does not fill the buffer all
-	the way.
+	the way. This interrupt is depreciated and should not be used.
 
 4 - Read from input (bytes)
 	Much like interrupt 3, but based on bytes; accepts a byte address
 	in place of a word address and a byte count in place of a word
 	count, and reads bytes of input. This was added to solve issues
 	with text processing, since most text is based on byte values.
+	Writes the number of bytes read to register 1.
 
 5 - Print a string of ASCII test (bytes)
 	Much like interrupt 0, but based on bytes; accepts a byte address
