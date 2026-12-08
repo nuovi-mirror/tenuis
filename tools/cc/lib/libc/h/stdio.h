@@ -10,9 +10,24 @@ word, word fmtprint(bool b, word stream, byte *out, word buffsize, const byte *f
 int printf (const char *fmt, ...);
 int snprintf (char *out, size_t size, const char *fmt, ...);
 
+typedef struct FILE {
+	dword offset;		/* current offset into the file */
+	word vfd;		/* the virtual file descriptor */
+} FILE;
+
+FILE *fopen (const char *path, const char *mode);
+int fclose (FILE *file);
+
+word fmodetomap (const char *mode);
+
 #include <stdio/puts.c>
 #include <stdio/fmtvprint.c>
 #include <stdio/printf.c>
 #include <stdio/snprintf.c>
+
+#include <stdio/fopen.c>
+#include <stdio/fclose.c>
+
+#include <stdio/fmodetomap.c>
 
 #endif
