@@ -22,6 +22,22 @@ static inline dword smodd (dword a, dword b) {
 	return (dword)((sdword)a % (sdword)b);
 }
 
+static inline word udivw (word a, word b) {
+	return a / b;
+}
+
+static inline word umodw (word a, word b) {
+	return a % b;
+}
+
+static inline dword udivd (dword a, dword b) {
+	return a / b;
+}
+
+static inline dword umodd (dword a, dword b) {
+	return a % b;
+}
+
 static inline word lshiftw (word a, word n) {
 	return a << (n & 31u);
 }
@@ -46,6 +62,16 @@ static inline word arshiftw (word a, word n) {
 static inline dword arshiftd (dword a, dword n) {
 	n &= 63u;
 	return (a >> n) | (((dword)0 - (a >> 63)) << 1 << (63u - n));
+}
+
+/* the low byte of a as a word, bit 7 copied up through bit 31 */
+static inline word sextb (word a) {
+	return ((a & 0xFFu) ^ 0x80u) - 0x80u;
+}
+
+/* a word as a dword, bit 31 copied up through bit 63 */
+static inline dword sextw (word a) {
+	return ((dword)a ^ 0x80000000u) - 0x80000000u;
 }
 
 #endif

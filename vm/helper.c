@@ -138,6 +138,36 @@ void dwordcmp (dword unum0, dword unum1, word *reg) {
 	if (!(num0 <= num1)) setbit(reg, 9);
 }
 
+/* same packed result as wordcmp, but unsigned */
+void uwordcmp (word num0, word num1, word *reg) {
+	*reg = 0;
+	if (num0 == num1) setbit(reg, 0);
+	if (!(num0 == num1)) setbit(reg, 1);
+	if (num0 > num1) setbit(reg, 2);
+	if (!(num0 > num1)) setbit(reg, 3);
+	if (num0 < num1) setbit(reg, 4);
+	if (!(num0 < num1)) setbit(reg, 5);
+	if (num0 >= num1) setbit(reg, 6);
+	if (!(num0 >= num1)) setbit(reg, 7);
+	if (num0 <= num1) setbit(reg, 8);
+	if (!(num0 <= num1)) setbit(reg, 9);
+}
+
+/* same packed result as dwordcmp, but unsigned */
+void udwordcmp (dword num0, dword num1, word *reg) {
+	*reg = 0;
+	if (num0 == num1) setbit(reg, 0);
+	if (!(num0 == num1)) setbit(reg, 1);
+	if (num0 > num1) setbit(reg, 2);
+	if (!(num0 > num1)) setbit(reg, 3);
+	if (num0 < num1) setbit(reg, 4);
+	if (!(num0 < num1)) setbit(reg, 5);
+	if (num0 >= num1) setbit(reg, 6);
+	if (!(num0 >= num1)) setbit(reg, 7);
+	if (num0 <= num1) setbit(reg, 8);
+	if (!(num0 <= num1)) setbit(reg, 9);
+}
+
 void bwrite (struct vm *vm, word index, word bpos, byte value) {
 	word shift = (3 - bpos) * 8;
 	word mask = 0xFFu << shift;

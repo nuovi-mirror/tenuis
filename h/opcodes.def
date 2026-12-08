@@ -190,7 +190,6 @@ OPCODE(SPAWNLL, 0x2F, spawnll, "ll")
 OPCODE(SPAWNRL, 0x30, spawnrl, "rl")
 OPCODE(STOP, 0x31, stop, "")
 
-/* double word (64-bit) load family; "d" is a 64-bit register, d0 - d15 */
 OPCODE(DWLOADLLD, 0xAF, dwloadlld, "lld")
 OPCODE(DWLOADLLH, 0xB0, dwloadllh, "llh")
 OPCODE(DWLOADDD, 0xB1, dwloaddd, "dd")
@@ -200,7 +199,6 @@ OPCODE(DWLOADHH, 0xB4, dwloadhh, "hh")
 OPCODE(DWLOADFHIRD, 0xB5, dwloadfhird, "rd")
 OPCODE(DWLOADDFHIR, 0xB6, dwloaddfhir, "dr")
 
-/* double word (64-bit) add family */
 OPCODE(DWADDDDD, 0xB7, dwaddddd, "ddd")
 OPCODE(DWADDLDD, 0xB8, dwaddldd, "lldd")
 OPCODE(DWADDLLD, 0xB9, dwaddlld, "lllld")
@@ -252,14 +250,11 @@ OPCODE(DWCMPDDR, 0xDC, dwcmpddr, "ddr")
 OPCODE(DWCMPLDR, 0xDD, dwcmpldr, "lldr")
 OPCODE(DWCMPDLR, 0xDE, dwcmpdlr, "dllr")
 
-/* double register <-> word register moves. a double word split into two
- * words is always (high, low), as in the literal and memory layouts */
 OPCODE(DWLOADDR, 0xDF, dwloaddr, "dr")
 OPCODE(DWLOADRD, 0xE0, dwloadrd, "rd")
 OPCODE(DWLOADDRR, 0xE1, dwloaddrr, "drr")
 OPCODE(DWLOADRRD, 0xE2, dwloadrrd, "rrd")
 
-/* arithmetic (sign preserving) shift right */
 OPCODE(ARSHIFTLLR, 0xE3, arshiftllr, "llr")
 OPCODE(ARSHIFTLRR, 0xE4, arshiftlrr, "lrr")
 OPCODE(ARSHIFTLLH, 0xE5, arshiftllh, "llh")
@@ -276,4 +271,44 @@ OPCODE(DWARSHIFTLDD, 0xEE, dwarshiftldd, "lldd")
 OPCODE(DWARSHIFTDLD, 0xEF, dwarshiftdld, "dlld")
 OPCODE(DWARSHIFTLLD, 0xF0, dwarshiftlld, "lllld")
 
-OPCODE(__END, 0xF1, __end, "")
+OPCODE(UCMPRRR, 0xF1, ucmprrr, "rrr")
+OPCODE(DWUCMPDDR, 0xF2, dwucmpddr, "ddr")
+OPCODE(DWUCMPLDR, 0xF3, dwucmpldr, "lldr")
+OPCODE(DWUCMPDLR, 0xF4, dwucmpdlr, "dllr")
+
+OPCODE(UDIVLLR, 0xF5, udivllr, "llr")
+OPCODE(UDIVLRR, 0xF6, udivlrr, "lrr")
+OPCODE(UDIVLLH, 0xF7, udivllh, "llh")
+OPCODE(UDIVRRR, 0xF8, udivrrr, "rrr")
+OPCODE(UDIVHHH, 0xF9, udivhhh, "hhh")
+OPCODE(UDIVHHR, 0xFA, udivhhr, "hhr")
+OPCODE(UDIVRRH, 0xFB, udivrrh, "rrh")
+OPCODE(UDIVLHR, 0xFC, udivlhr, "lhr")
+OPCODE(UDIVLRH, 0xFD, udivlrh, "lrh")
+OPCODE(UDIVLHH, 0xFE, udivlhh, "lhh")
+
+OPCODE(UMODLLR, 0xFF, umodllr, "llr")
+OPCODE(UMODLRR, 0x100, umodlrr, "lrr")
+OPCODE(UMODLLH, 0x101, umodllh, "llh")
+OPCODE(UMODRRR, 0x102, umodrrr, "rrr")
+OPCODE(UMODHHH, 0x103, umodhhh, "hhh")
+OPCODE(UMODHHR, 0x104, umodhhr, "hhr")
+OPCODE(UMODRRH, 0x105, umodrrh, "rrh")
+OPCODE(UMODLHR, 0x106, umodlhr, "lhr")
+OPCODE(UMODLRH, 0x107, umodlrh, "lrh")
+OPCODE(UMODLHH, 0x108, umodlhh, "lhh")
+
+OPCODE(DWUDIVDDD, 0x109, dwudivddd, "ddd")
+OPCODE(DWUDIVLDD, 0x10A, dwudivldd, "lldd")
+OPCODE(DWUDIVDLD, 0x10B, dwudivdld, "dlld")
+OPCODE(DWUDIVLLD, 0x10C, dwudivlld, "lllld")
+
+OPCODE(DWUMODDDD, 0x10D, dwumodddd, "ddd")
+OPCODE(DWUMODLDD, 0x10E, dwumodldd, "lldd")
+OPCODE(DWUMODDLD, 0x10F, dwumoddld, "dlld")
+OPCODE(DWUMODLLD, 0x110, dwumodlld, "lllld")
+
+OPCODE(SEXTBRR, 0x111, sextbrr, "rr")
+OPCODE(SEXTRD, 0x112, sextrd, "rd")
+
+OPCODE(__END, 0x113, __end, "")

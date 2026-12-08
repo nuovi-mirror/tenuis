@@ -67,10 +67,8 @@ struct vm {
 
 	/* data */
 	word registers[64];
-	dword dregisters[VMNDREGS];	/* 64-bit registers, d0 - d15; hold raw
-					 * bits, the opcode decides whether they are
-					 * an integer or an IEEE binary64 value */
-	word *heap;  /* word-addressed heap */
+	dword dregisters[VMNDREGS];	/* 64-bit registers, d0 - d15 */
+	word *heap;  			/* word-addressed heap */
 	unsigned long heapsize;
 	unsigned long codesize;
 	unsigned long datasize;
@@ -93,6 +91,8 @@ void unsetbit (word *reg, unsigned int bit);
 unsigned int checkbit (word value, unsigned int bit);
 void wordcmp (word num0, word num1, word *reg);
 void dwordcmp (dword num0, dword num1, word *reg);
+void uwordcmp (word num0, word num1, word *reg);
+void udwordcmp (dword num0, dword num1, word *reg);
 
 void interpret (struct vm *vm);
 void interpret_single (struct vm *vm);	/* memory locks compiled out */

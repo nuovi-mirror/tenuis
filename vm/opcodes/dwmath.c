@@ -47,6 +47,16 @@ static inline dword dwop_mod (struct vm *vm, dword a, dword b) {
 	return smodd(a, b);
 }
 
+static inline dword dwop_udiv (struct vm *vm, dword a, dword b) {
+	if (b == 0) { dwdivzero(vm); return 0; }
+	return udivd(a, b);
+}
+
+static inline dword dwop_umod (struct vm *vm, dword a, dword b) {
+	if (b == 0) { dwmodzero(vm); return 0; }
+	return umodd(a, b);
+}
+
 static inline dword dwop_and (struct vm *vm, dword a, dword b) {
 	(void)vm;
 	return a & b;
@@ -132,6 +142,8 @@ DW_ORDERED(sub, dwop_sub)
 DW_COMMUTATIVE(mul, dwop_mul)
 DW_ORDERED(div, dwop_div)
 DW_ORDERED(mod, dwop_mod)
+DW_ORDERED(udiv, dwop_udiv)
+DW_ORDERED(umod, dwop_umod)
 DW_COMMUTATIVE(and, dwop_and)
 DW_COMMUTATIVE(or, dwop_or)
 DW_COMMUTATIVE(xor, dwop_xor)
@@ -190,5 +202,41 @@ static inline void opcode_dwcmpdlr (struct vm *vm) {
 	frlockmem(vm);
 	word res;
 	dwordcmp(dload(vm, r0), b, &res);
+	rstore(vm, rd, res);
+}
+
+/* unsigned cmp(double reg, double reg) -> reg */
+static inline void opcode_dwucmpddr (struct vm *vm) {
+	rlockmem(vm);
+	word r0 = dwfetchr(vm);
+	word r1 = dwfetchr(vm);
+	word rd = dwfetchr(vm);
+	frlockmem(vm);
+	word res;
+	udwordcmp(dload(vm, r0), dload(vm, r1), &res);
+	rstore(vm, rd, res);
+}
+
+/* unsigned cmp(inline, double reg) -> reg */
+static inline void opcode_dwucmpldr (struct vm *vm) {
+	rlockmem(vm);
+	dword a = dwfetchl(vm);
+	word r1 = dwfetchr(vm);
+	word rd = dwfetchr(vm);
+	frlockmem(vm);
+	word res;
+	udwordcmp(a, dload(vm, r1), &res);
+	rstore(vm, rd, res);
+}
+
+/* unsigned cmp(double reg, inline) -> reg */
+static inline void opcode_dwucmpdlr (struct vm *vm) {
+	rlockmem(vm);
+	word r0 = dwfetchr(vm);
+	dword b = dwfetchl(vm);
+	word rd = dwfetchr(vm);
+	frlockmem(vm);
+	word res;
+	udwordcmp(dload(vm, r0), b, &res);
 	rstore(vm, rd, res);
 }
