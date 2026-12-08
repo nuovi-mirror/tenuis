@@ -1,4 +1,5 @@
 #include <libt/vfs.h>
+#include <libt/string.h>
 #include <stdlib.h>
 #include <stdio.h>
 
@@ -23,7 +24,17 @@ FILE *fopen (const char *path, const char *mode) {
 	bool b;
 	word vfd;
 
-	b, vfd = vfsopen(path, map);
+	word psize = lenofstr(path) + 1;
+	word npsize = psize + sizeof("%real");
+	byte buff[npsize];
+
+	copystr("%real", buff);
+	appendstr(buff, path);
+
+	/* XXX opens the real path; mostly bypasses the VFS
+	 * but not entirly, so behavior may differ from ISO
+	 * fopen() */
+	b, vfd = vfsopen(buff, map);
 	if (!b) {
 		errno = EINTERNAL;	/* XXX this behavior is not ISO */
 		free((void *)file);
