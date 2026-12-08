@@ -29,7 +29,6 @@ struct system {
 	word mid;			/* base to make a new object id */
 };
 
-struct system *perlucidus_init (word mobjc);
 struct object *perlucidus_lookupobj (struct system *system, word id);
 struct object *perlucidus_alloc (struct system *system, enum objtype type, word size);
 bool perlucidus_objread (struct object *object, enum objtype type, void *result);

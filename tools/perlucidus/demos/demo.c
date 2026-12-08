@@ -1,14 +1,10 @@
 #include <stdio.h>
 #include <libt/string.h>
-#include <perlucidus/runtime.h>
+#include <perlucidus/include.h>
 
 /* demo program in C using the perlucidus runtime */
 
-int main(void) {
-
-	/* initialize */
-	struct system *system = perlucidus_init(2);
-	if (system == null) { printf("init failed\n"); return(1); }
+int perlucidus_main (struct system *system) {
 
 	/* allocate an object */
 	struct object *a = perlucidus_alloc(system, integer, sizeof(word));

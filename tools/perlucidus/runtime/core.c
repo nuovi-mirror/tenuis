@@ -1,25 +1,7 @@
 #include <libt/allocators/thalloc.h>
 #include <libt/memory.h>
 #include <libt/string.h>
-#include <perlucidus/runtime.h>
-
-/* core */
-
-struct system *perlucidus_init (word mobjc) {
-	if (mobjc == 0) return(null);
-
-	struct system *system = (struct system *)thalloc_alloc(align(sizeof(struct system)));
-	if (system == null) return(null);
-
-	system->objects = (struct object **)thalloc_alloc(align(mobjc * sizeof(struct object *)));
-	if (system->objects == null) { thalloc_free((word *)system); return(null); }
-
-	system->objcap = mobjc - 1;
-	system->objc = 0;
-	system->mid = 0;
-
-	return(system);
-}
+#include <perlucidus/include.h>
 
 struct object *perlucidus_lookupobj (struct system *system, word id) {
 	if (system == null) return(null);
