@@ -22,6 +22,26 @@ struct system *perlucidus_init (word mobjc) {
 	return(system);
 }
 
+void perlucidus_fault (struct system *system, const char *funcname, const char *msg, word class, word err) {
+	byte buff[32];
+	perlucidus_stdio_print(system, "Error ");
+	perlucidus_convert_wordtostr(system, err, &buff[0], 32);
+	perlucidus_stdio_print(system, buff);
+	perlucidus_stdio_print(system, ", class ");
+	perlucidus_convert_wordtostr(system, class, &buff[0], 32);
+	perlucidus_stdio_print(system, buff);
+	perlucidus_stdio_print(system, " from function ");
+	perlucidus_stdio_print(system, funcname);
+	perlucidus_stdio_print(system, ": ");
+	perlucids_stdio_print(system, msg);
+	perlucids_stdio_print(system, "\n");
+
+	if (class = perlucidus_errclass_fatal) {
+		perlucidus_stdio_print(system, "Shutting down...\n");
+		perlucidus_shutdown(system);
+	}
+}
+
 void perlucidus_shutdown (struct system *system) {
 	if (system != null) {
 		if (system->objects != null) thalloc_free((word *)system->objects);

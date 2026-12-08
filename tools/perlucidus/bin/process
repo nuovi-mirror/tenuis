@@ -1,0 +1,36 @@
+#!/bin/sh
+
+# patched tools/misc/compile.sh for perlucidus runtimes
+
+while getopts "aib:f" opt; do
+	case "$opt" in
+		a) # ANSI mode
+			fcpp="${fcpp} -ansi"
+			fsrctoir="${fsrctoir} -flenient-convert"
+			;;
+		i) # implicit conversions
+			fsrctoir="${fsrctoir} -fextra-lenient-convert"
+			;;
+		b) # set the base directory
+			vmdir="$OPTARG"
+			;;
+		f) # aggressive optimization
+			fasop="${fasop:--finline 250}"
+			;;
+	esac
+done
+
+back="$(realpath ../../)"
+vmdir="${vmdir:-$back}"
+fasop="${fasop:--finline 80}"
+shift $((OPTIND - 1))
+
+cat "$1" | "$vmdir/bin/cpp" $fcpp \
+	-I"./h/" \
+	-I"$vmdir/tools/cc/lib/libt/" \
+	-I"$vmdir/tools/cc/lib/libt/h/" \
+	-I"$vmdir/tools/cc/lib/libc/" \
+	-I"$vmdir/tools/cc/lib/libc/h/" \
+	-I"$vmdir/tools/cc/lib/libsors/" \
+	-I"$vmdir/tools/cc/lib/libsors/h/" \
+	> "$2"

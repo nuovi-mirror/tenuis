@@ -58,6 +58,46 @@ struct object *perlucidus_alloc (struct system *system, enum objtype type, word 
 	return(object);
 }
 
+struct object *perlucidus_objconv (struct system *system, struct object *src, enum objtype to) {
+	if (object == null) return(false);
+	struct object *target = src;
+	byte buff[128];
+
+	while (true) {
+		if (target->type == reference) target = target->data.reference;
+		if (target->type != reference) break;
+	}
+
+
+	struct object *new = perlucidus_alloc(system, type, 1);
+	if (new == null) return(null);
+
+	if (target->type = type)
+		if (!perlucidus_objcpy(system, target, new))
+			return(null);
+
+	if (target->type == integer && type == string) {
+		word sz = perlucidus_convert_wordtostr(system, target->data.integer, buff, 128);
+		if (sz == 0) return(null);
+
+		byte *data = thalloc_alloc(align(sz));
+		copymemb(buff, data, sz);
+		bool b = perlucidus_objwrite(new, string, data);
+		if (!b) return(null);
+		return(new);
+	}
+
+	/* XXX do string -> word */
+
+	return(null);
+}
+
+bool perlucidus_objcpy (struct system *system, struct object *src, struct object *dst) {
+	if (src == null || dst == null) return(false);
+	copymemb((const byte *)src, (byte *)dst, sizeof(struct object));
+	return(true);
+}
+
 bool perlucidus_free (struct object *object) {
 	if (object == null) return(false);
 	union objdata target;
@@ -144,6 +184,7 @@ bool perlucidus_objwrite (struct object *object, enum objtype type, void *data) 
 	/* initialize a reference */
 	if (type == reference) {
 		object->data.reference = (struct object *)data;
+		perlucidus_refinc(data);
 		return(true);
 	}
 
