@@ -311,4 +311,41 @@ OPCODE(DWUMODLLD, 0x110, dwumodlld, "lllld")
 OPCODE(SEXTBRR, 0x111, sextbrr, "rr")
 OPCODE(SEXTRD, 0x112, sextrd, "rd")
 
-OPCODE(__END, 0x113, __end, "")
+OPCODE(FPADDDDD, 0x113, fpaddddd, "ddd")
+OPCODE(FPADDLDD, 0x114, fpaddldd, "lldd")
+OPCODE(FPADDLLD, 0x115, fpaddlld, "lllld")
+
+OPCODE(FPSUBDDD, 0x116, fpsubddd, "ddd")
+OPCODE(FPSUBLDD, 0x117, fpsubldd, "lldd")
+OPCODE(FPSUBDLD, 0x118, fpsubdld, "dlld")
+OPCODE(FPSUBLLD, 0x119, fpsublld, "lllld")
+
+OPCODE(FPMULDDD, 0x11A, fpmulddd, "ddd")
+OPCODE(FPMULLDD, 0x11B, fpmulldd, "lldd")
+OPCODE(FPMULLLD, 0x11C, fpmullld, "lllld")
+
+OPCODE(FPDIVDDD, 0x11D, fpdivddd, "ddd")
+OPCODE(FPDIVLDD, 0x11E, fpdivldd, "lldd")
+OPCODE(FPDIVDLD, 0x11F, fpdivdld, "dlld")
+OPCODE(FPDIVLLD, 0x120, fpdivlld, "lllld")
+
+OPCODE(FPMODDDD, 0x121, fpmodddd, "ddd")
+OPCODE(FPMODLDD, 0x122, fpmodldd, "lldd")
+OPCODE(FPMODDLD, 0x123, fpmoddld, "dlld")
+OPCODE(FPMODLLD, 0x124, fpmodlld, "lllld")
+
+OPCODE(FPSQRTDD, 0x125, fpsqrtdd, "dd")
+OPCODE(FPSQRTLD, 0x126, fpsqrtld, "lld")
+
+OPCODE(FPCMPDDR, 0x127, fpcmpddr, "ddr")
+OPCODE(FPCMPLDR, 0x128, fpcmpldr, "lldr")
+OPCODE(FPCMPDLR, 0x129, fpcmpdlr, "dllr")
+
+OPCODE(FPITOFDD, 0x12A, fpitofdd, "dd")
+OPCODE(FPUITOFDD, 0x12B, fpuitofdd, "dd")
+OPCODE(FPFTOIDD, 0x12C, fpftoidd, "dd")
+OPCODE(FPFTOUIDD, 0x12D, fpftouidd, "dd")
+OPCODE(FPITOFRD, 0x12E, fpitofrd, "rd")
+OPCODE(FPFTOIDR, 0x12F, fpftoidr, "dr")
+
+OPCODE(__END, 0x130, __end, "")

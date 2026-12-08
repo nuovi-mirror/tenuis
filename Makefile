@@ -4,7 +4,8 @@ LDFLAGS = -flto
 OBJDIR = ${.CURDIR}/objs
 OUT = ${.CURDIR}/bin
 
-CFLAGS_VM = -pthread
+CFLAGS_VM = -pthread -ffp-contract=off -fno-math-errno
+LIBS_VM = -lm
 CFLAGS_CC = -I./tools/cc
 CFLAGS_AS = -I./tools/as
 

@@ -93,6 +93,7 @@ void wordcmp (word num0, word num1, word *reg);
 void dwordcmp (dword num0, dword num1, word *reg);
 void uwordcmp (word num0, word num1, word *reg);
 void udwordcmp (dword num0, dword num1, word *reg);
+void fpcmp (dword bits0, dword bits1, word *reg);
 
 void interpret (struct vm *vm);
 void interpret_single (struct vm *vm);	/* memory locks compiled out */

@@ -55,8 +55,8 @@ Please note, this is not close to a release. This is very early.
 todo:
 	- finish the VFS
 	- finish breaking up the monolithic init code
+	- wire up floats and signed/unsigned into the IR and C compiler
 	- add more conditionals
-	- add floating-point opcodes
 	- add more useful fused opcodes
 	- write documentation on the IR and C dialects
 	- finish documenting libt

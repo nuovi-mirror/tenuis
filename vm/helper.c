@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <inttypes.h>
+#include <string.h>
 #include "vm.h"
 #include "locks.c"
 
@@ -166,6 +167,26 @@ void udwordcmp (dword num0, dword num1, word *reg) {
 	if (!(num0 >= num1)) setbit(reg, 7);
 	if (num0 <= num1) setbit(reg, 8);
 	if (!(num0 <= num1)) setbit(reg, 9);
+}
+
+/* same deal, but floating-point */
+void fpcmp (dword bits0, dword bits1, word *reg) {
+	double num0, num1;
+	memcpy(&num0, &bits0, sizeof num0);
+	memcpy(&num1, &bits1, sizeof num1);
+
+	*reg = 0;
+	if (num0 == num1) setbit(reg, 0);
+	if (!(num0 == num1)) setbit(reg, 1);
+	if (num0 > num1) setbit(reg, 2);
+	if (!(num0 > num1)) setbit(reg, 3);
+	if (num0 < num1) setbit(reg, 4);
+	if (!(num0 < num1)) setbit(reg, 5);
+	if (num0 >= num1) setbit(reg, 6);
+	if (!(num0 >= num1)) setbit(reg, 7);
+	if (num0 <= num1) setbit(reg, 8);
+	if (!(num0 <= num1)) setbit(reg, 9);
+	if (num0 != num0 || num1 != num1) setbit(reg, 10);
 }
 
 void bwrite (struct vm *vm, word index, word bpos, byte value) {

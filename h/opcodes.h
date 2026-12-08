@@ -25,5 +25,6 @@
 #include "../vm/opcodes/dwadd.c"
 #include "../vm/opcodes/dwmath.c"
 #include "../vm/opcodes/sext.c"
+#include "../vm/opcodes/fp.c"
 
 #endif
