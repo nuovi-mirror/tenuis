@@ -25,7 +25,7 @@ dir="${dir:-$(pwd)}"
 fasop="${fasop:--finline 80}"
 shift $((OPTIND - 1))
 
-cat "$1" | "$dir/bin/cpp" $fcpp \
+"$dir/bin/cpp" $fcpp \
 	-I"$dir/tools/cc/lib/libt/" \
 	-I"$dir/tools/cc/lib/libt/h/" \
 	-I"$dir/tools/cc/lib/libc/" \
@@ -33,6 +33,7 @@ cat "$1" | "$dir/bin/cpp" $fcpp \
 	-I"$dir/tools/cc/lib/libsors/" \
 	-I"$dir/tools/cc/lib/libsors/h/" \
 	-I"./" \
+	"$1" \
 	| "$dir/bin/srctoir" $fsrctoir \
 	| "$dir/bin/irop" $firop \
 	| "$dir/bin/irtoasm" $firtoasm \
