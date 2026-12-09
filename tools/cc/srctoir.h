@@ -192,6 +192,8 @@ void parse_base (Type *t);
 void parse_stars (Type *t);
 Val parse_member (Val base, const char *name, int arrow);
 void agg_copy (Val dst, Val src);
+void store_lvalue (Val lhs, Val rhs);
+void compound_assign (Val lhs, const char *op, Val rhs);
 void loop_push (char *brk, char *cont);
 void parse_stmt (void);
 Val do_cast (Val v, Type to);

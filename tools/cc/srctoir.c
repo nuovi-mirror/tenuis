@@ -1247,7 +1247,33 @@ Val parse_index (Val base, Val idx) {
 	return v;
 }
 
-Val parse_postfix (void) {
+Val incdec_value (Val lv, int inc, int post) {
+	const char *name = inc ? "++" : "--";
+	const char *op = inc ? "+" : "-";
+	Val old, res;
+
+	if (lv.kind == V_ARR) fail("cannot apply '%s' to array '%s'", name, lv.sym->name);
+	if (!(lv.kind == V_REG && lv.isvar) && lv.kind != V_MEM)
+		fail("operand of '%s' must be a variable, a[i], *p or a member", name);
+	if (!is_arith(lv.type) && !is_ptrt(lv.type)) fail("cannot apply '%s' to %s", name, tstr(lv.type));
+	if (lv.kind == V_REG) {
+		if (post) {
+			char *t = new_temp(lv.type);
+
+			emit("Move %s -> %s", lv.op, t);
+			compound_assign(lv, op, lit_int(1));
+			return reg_val(lv.type, t);
+		}
+		compound_assign(lv, op, lit_int(1));
+		return reg_val(lv.type, lv.op);
+	}
+	old = rv(lv);
+	res = implicit(do_arith(op, old, lit_int(1), NULL), lv.type, "assignment");
+	store_lvalue(lv, res);
+	return post ? old : res;
+}
+
+Val parse_postfix (int top) {
 	Val v = parse_primary();
 
 	for (;;) {
@@ -1265,12 +1291,17 @@ Val parse_postfix (void) {
 			advance();
 			name = expect_ident();
 			v = parse_member(v, name, arrow);
+		} else if (!top && (is_p("++") || is_p("--"))) {
+			int inc = is_p("++");
+
+			advance();
+			v = incdec_value(v, inc, 1);
 		} else break;
 	}
 	return v;
 }
 
-Val parse_unary (void) {
+Val parse_unary_ex (int top) {
 	Val v;
 
 	if (is_p("-")) {
@@ -1343,9 +1374,16 @@ Val parse_unary (void) {
 		r.aligned = v.aligned;
 		return r;
 	}
-	if (is_p("++") || is_p("--")) fail("++ and -- are statements, not expressions");
-	return parse_postfix();
+	if (is_p("++") || is_p("--")) {
+		int inc = is_p("++");
+
+		advance();
+		return incdec_value(parse_unary(), inc, 0);
+	}
+	return parse_postfix(top);
 }
+
+Val parse_unary (void) { return parse_unary_ex(0); }
 
 int binary_prec (const char **opname) {
 	int i;
@@ -1748,7 +1786,7 @@ void store_lvalue (Val lhs, Val rhs) {
 }
 
 Val parse_lvalue (void) {
-	Val v = parse_unary();
+	Val v = parse_unary_ex(1);
 
 	return v;
 }
