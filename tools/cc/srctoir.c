@@ -1,4 +1,5 @@
 #include <ctype.h>
+#include <float.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +13,48 @@ void tok_push (Tok **v, int *n, int *cap, Tok t) {
 		*v = xrealloc(*v, (unsigned long)*cap * sizeof **v);
 	}
 	(*v)[(*n)++] = t;
+}
+
+int starts_float (const char *p) {
+	if (*p == '.') return isdigit((unsigned char)p[1]);
+	if (!isdigit((unsigned char)*p)) return 0;
+	if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X' || p[1] == 'b' || p[1] == 'B')) return 0;
+	while (isdigit((unsigned char)*p)) p++;
+	return *p == '.' || *p == 'e' || *p == 'E';
+}
+
+unsigned long long lex_float (const char **pp) {
+	const char *p = *pp, *q = p;
+	char buf[400];
+	unsigned long long bits;
+	double d;
+	size_t n;
+
+	while (isdigit((unsigned char)*q)) q++;
+	if (*q == '.') {
+		q++;
+		while (isdigit((unsigned char)*q)) q++;
+	}
+	if (*q == 'e' || *q == 'E') {
+		const char *e = q + 1;
+
+		if (*e == '+' || *e == '-') e++;
+		if (!isdigit((unsigned char)*e)) fail("malformed floating-point constant");
+		while (isdigit((unsigned char)*e)) e++;
+		q = e;
+	}
+	if (isalnum((unsigned char)*q) || *q == '_')
+		fail("a floating-point constant is always a double and takes no suffix");
+	if (*q == '.') fail("malformed floating-point constant");
+	n = (size_t)(q - p);
+	if (n >= sizeof buf) fail("floating-point constant too long");
+	memcpy(buf, p, n);
+	buf[n] = 0;
+	d = strtod(buf, NULL);
+	if (d > DBL_MAX) fail("floating-point constant %s is out of range", buf);
+	memcpy(&bits, &d, sizeof bits);
+	*pp = q;
+	return bits;
 }
 
 Tok *lex (const char *src, int *count) {
@@ -46,6 +89,9 @@ Tok *lex (const char *src, int *count) {
 				t.text[i++] = *p++;
 			}
 			t.kind = T_IDENT;
+		} else if (starts_float(p)) {
+			t.kind = T_FLOAT;
+			t.num = lex_float(&p);
 		} else if (isdigit((unsigned char)*p)) {
 			unsigned long long val = 0;
 			int base = 10;
@@ -196,7 +242,7 @@ int tok_is_typename (Tok *t) {
 }
 
 int tok_starts_type (Tok *t) {
-	return t->kind == T_IDENT && (strcmp(t->text, "word") == 0 || strcmp(t->text, "dword") == 0 || strcmp(t->text, "byte") == 0 ||
+	return t->kind == T_IDENT && (strcmp(t->text, "word") == 0 || strcmp(t->text, "dword") == 0 || strcmp(t->text, "double") == 0 || strcmp(t->text, "byte") == 0 ||
 		strcmp(t->text, "bool") == 0 || strcmp(t->text, "void") == 0 || strcmp(t->text, "const") == 0 ||
 		strcmp(t->text, "struct") == 0 || strcmp(t->text, "union") == 0 || strcmp(t->text, "enum") == 0 ||
 		tok_is_typename(t));
@@ -258,8 +304,17 @@ int is_intlike (Type t) {
 
 int is_dwt (Type t) { return t.ptr == 0 && t.base == B_DWORD; }
 
+/* a double */
+int is_dbl (Type t) { return t.ptr == 0 && t.base == B_DOUBLE; }
+
+/* a 64-bit scalar: a dword or a double. Both take two words, in memory and in a d register */
+int is_wide (Type t) { return is_dwt(t) || is_dbl(t); }
+
 /* any number: a byte, a word, an integer constant or a dword */
 int is_arith (Type t) { return is_intlike(t) || is_dwt(t); }
+
+/* any number: an integer type or a double */
+int is_num (Type t) { return is_arith(t) || is_dbl(t); }
 
 /* a dword, or an integer constant too big for a word (which can only be one) */
 int val_is_d (Val v) { return is_dwt(v.type) || (v.kind == V_LIT && v.wide); }
@@ -290,7 +345,7 @@ int void_param_words (void) {
 char *irtype (Type t) {
 	if (t.ptr > 0) {
 		if (t.ptr == 1 && (t.base == B_BYTE || t.base == B_BOOL || t.base == B_VOID)) return "Byte Pointer";
-		if (t.ptr == 1 && t.base == B_DWORD) return "DWord Pointer";
+		if (t.ptr == 1 && (t.base == B_DWORD || t.base == B_DOUBLE)) return "DWord Pointer";
 		return "Word Pointer";
 	}
 	switch (t.base) {
@@ -299,6 +354,7 @@ char *irtype (Type t) {
 		case B_BYTE: return "Byte";
 		case B_WORD: case B_INT: return "Word";
 		case B_DWORD: return "DWord";
+		case B_DOUBLE: return "Double";
 		case B_NULL: return "Word Pointer";
 		case B_AGG: return "Word Pointer";	/* the IR only ever sees the address of a struct */
 	}
@@ -306,15 +362,15 @@ char *irtype (Type t) {
 }
 
 const char *agg_name (Agg *a) {
-	static char buf[128];
+	char buf[128];
 
 	snprintf(buf, sizeof buf, "%s %s", a->isunion ? "union" : "struct", a->tag[0] ? a->tag : "<anonymous>");
 	return buf;
 }
 
 const char *tstr (Type t) {
-	static char buf[8][128];
-	static int k;
+	char buf[8][128];
+	int k;
 	char *b = buf[k++ & 7];
 	const char *bn = "?";
 	int i, n = 0;
@@ -325,6 +381,7 @@ const char *tstr (Type t) {
 		case B_BYTE: bn = "byte"; break;
 		case B_WORD: bn = "word"; break;
 		case B_DWORD: bn = "dword"; break;
+		case B_DOUBLE: bn = "double"; break;
 		case B_INT: bn = "integer"; break;
 		case B_NULL: bn = "null"; break;
 		case B_AGG: bn = t.agg ? agg_name(t.agg) : "struct"; break;
@@ -359,12 +416,12 @@ int type_bytes (Type t) {
 		return t.agg->size;
 	}
 	if (t.ptr == 0 && (t.base == B_BYTE || t.base == B_BOOL)) return 1;
-	if (t.ptr == 0 && t.base == B_DWORD) return 8;
+	if (t.ptr == 0 && (t.base == B_DWORD || t.base == B_DOUBLE)) return 8;
 	return 4;
 }
 
 int elem_units (Type p) {
-	if (p.ptr == 1 && (p.base == B_AGG || p.base == B_DWORD)) return type_bytes(pointee(p)) / 4;
+	if (p.ptr == 1 && (p.base == B_AGG || p.base == B_DWORD || p.base == B_DOUBLE)) return type_bytes(pointee(p)) / 4;
 	return 1;
 }
 
@@ -478,6 +535,21 @@ Val lit_int (long long n) {
 	return v;
 }
 
+/* a double constant, from the bits of the number */
+Val lit_dbl (unsigned long long bits) {
+	Val v;
+
+	memset(&v, 0, sizeof v);
+	v.kind = V_LIT;
+	v.type = mkt(B_DOUBLE);
+	v.lit = (long long)bits;
+	snprintf(v.op, sizeof v.op, "0x%016llX", bits);
+	return v;
+}
+
+/* the double 0.0 as an operand, for testing a double against zero */
+#define DZERO "0x0000000000000000"
+
 const char *inv_cmp (const char *op) {
 	if (strcmp(op, "==") == 0) return "!=";
 	if (strcmp(op, "!=") == 0) return "==";
@@ -485,6 +557,26 @@ const char *inv_cmp (const char *op) {
 	if (strcmp(op, ">=") == 0) return "<";
 	if (strcmp(op, ">") == 0) return "<=";
 	return ">";
+}
+
+/* the opposite of a comparison of doubles. Not the other test: with a NaN every test is false, so
+   the opposite of "<" is not ">=" but "not <", which the IR spells "!<" */
+const char *inv_cmp_f (const char *op) {
+	if (strcmp(op, "==") == 0) return "!=";
+	if (strcmp(op, "!=") == 0) return "==";
+	if (strcmp(op, "<") == 0) return "!<";
+	if (strcmp(op, "!<") == 0) return "<";
+	if (strcmp(op, "<=") == 0) return "!<=";
+	if (strcmp(op, "!<=") == 0) return "<=";
+	if (strcmp(op, ">") == 0) return "!>";
+	if (strcmp(op, "!>") == 0) return ">";
+	if (strcmp(op, ">=") == 0) return "!>=";
+	return ">=";
+}
+
+/* the opposite of a lazy comparison */
+const char *inv_of (Val v) {
+	return v.fcmp ? inv_cmp_f(v.cmp) : inv_cmp(v.cmp);
 }
 
 /* load memory and decay arrays; comparisons stay lazy */
@@ -554,6 +646,36 @@ Val to_dword (Val v) {
 	return emit_convert(v, mkt(B_DWORD), 0);
 }
 
+/* a byte, word, dword, bool or integer as a double. An integer constant is worked out here, rounded
+   the way the machine would (to the nearest double); anything else is a Convert. The integer types
+   are unsigned, so sgn asks for the signed conversion (that is what __sitod is) */
+Val to_double (Val v, int sgn) {
+	char *t;
+
+	if (is_dbl(v.type)) return v;
+	if (v.kind == V_LIT && is_arith(v.type)) {
+		/* the value as written: lit, or 2^64 more if it was an integer constant of 2^63 or over */
+		double d = v.big ? (double)(unsigned long long)v.lit : (double)v.lit;
+		unsigned long long bits;
+
+		memcpy(&bits, &d, sizeof bits);
+		return lit_dbl(bits);
+	}
+	t = new_temp(mkt(B_DOUBLE));
+	emit("Convert %s Into Double%s -> %s", v.op, sgn ? " Signed" : "", t);
+	return reg_val(mkt(B_DOUBLE), t);
+}
+
+/* a double as an integer type, truncating toward zero. A double too big for the type gives the
+   nearest value that fits (a word out of one that fits 64 bits wraps instead), and NaN gives 0.
+   sgn asks for a signed result, which only __dtosw and __dtosd do */
+Val from_double (Val v, Type to, int sgn) {
+	char *t = new_temp(to);
+
+	emit("Convert %s Into %s%s -> %s", v.op, irtype(to), sgn ? " Signed" : "", t);
+	return reg_val(to, t);
+}
+
 int lenient_convert = 0;
 int extra_lenient_convert = 0;
 
@@ -576,6 +698,23 @@ Val implicit (Val v, Type to, const char *what) {
 
 	v = mat(v);
 	from = v.type;
+	if (to.ptr == 0 && to.base == B_DOUBLE) {
+		if (is_dbl(from)) return v;
+		/* a byte, a word or an integer constant fits in a double as it is. A dword or a bool
+		   needs a cast, unless the conversions are lenient (a dword with over 53 bits is rounded) */
+		if (is_intlike(from)) return to_double(v, 0);
+		if (lenient_convert && (is_dwt(from) || is_boolt(from))) return to_double(v, 0);
+		fail("%s: cannot convert %s to double%s", what, tstr(from), (is_dwt(from) || is_boolt(from)) ? " (use a cast)" : "");
+	}
+	if (is_dbl(from)) {
+		if (to.ptr == 0 && (to.base == B_BOOL || to.base == B_BYTE || to.base == B_WORD || to.base == B_DWORD)) {
+			/* ISO C converts a double to an integer or a bool on its own; Tenuis C wants a cast */
+			if (lenient_convert) return do_cast(v, to);
+			fail("%s: cannot convert double to %s (use a cast%s)", what, tstr(to),
+			     to.base == B_BOOL ? " or compare it with 0.0" : "");
+		}
+		fail("%s: cannot convert double to %s", what, tstr(to));
+	}
 	if (to.ptr == 0) {
 		if (to.base == B_BOOL) {
 			if (is_boolt(from)) return v;
@@ -650,6 +789,22 @@ Val do_cast (Val v, Type to) {
 	v = mat(v);
 	from = v.type;
 	if (is_voidt(to)) fail("cannot cast to void");
+	if (to.ptr == 0 && to.base == B_DOUBLE) {
+		if (is_dbl(from)) return v;
+		if (is_arith(from) || is_boolt(from)) return to_double(v, 0);
+		fail("cannot cast %s to double", tstr(from));
+	}
+	if (is_dbl(from)) {
+		if (to.ptr > 0 || is_aggt(to)) fail("cannot cast a double to %s", tstr(to));
+		if (to.base == B_BOOL) {				/* true unless it is zero (a NaN is not zero) */
+			char *t = new_temp(mkt(B_BOOL));
+
+			emit("Compare %s != %s -> %s", v.op, DZERO, t);
+			return reg_val(mkt(B_BOOL), t);
+		}
+		if (to.base == B_BYTE || to.base == B_WORD || to.base == B_DWORD) return from_double(v, mkt(to.base), 0);
+		fail("cannot cast a double to %s", tstr(to));
+	}
 	if (to.ptr == 0) {
 		if (to.base == B_BOOL) {
 			char *t = new_temp(mkt(B_BOOL));
@@ -746,6 +901,19 @@ Val do_arith (const char *op, Val l, Val r, const char *dest) {
 	if (strcmp(op, "-") == 0 && is_ptrt(l.type) && is_arith(r.type)) return ptr_offset(l, r, 1, dest);
 	if (is_ptrt(l.type) || is_ptrt(r.type) || is_nullt(l.type) || is_nullt(r.type))
 		fail("invalid pointer arithmetic: %s %s %s", tstr(l.type), op, tstr(r.type));
+	if ((is_dbl(l.type) || is_dbl(r.type)) && is_num(l.type) && is_num(r.type) &&
+	    (strcmp(op, "+") == 0 || strcmp(op, "-") == 0 || strcmp(op, "*") == 0 || strcmp(op, "/") == 0)) {
+		Type dt = mkt(B_DOUBLE);
+
+		l = implicit(l, dt, "arithmetic");
+		r = implicit(r, dt, "arithmetic");
+		d = dest ? (char *)dest : new_temp(dt);
+		if (strcmp(op, "+") == 0) emit("Add %s, %s -> %s", l.op, r.op, d);
+		else if (strcmp(op, "-") == 0) emit("Subtract %s From %s -> %s", r.op, l.op, d);
+		else if (strcmp(op, "*") == 0) emit("Multiply %s, %s -> %s", l.op, r.op, d);
+		else emit("Divide %s By %s -> %s", l.op, r.op, d);
+		return reg_val(dt, d);
+	}
 	if (!is_arith(l.type) || !is_arith(r.type))
 		fail("operator '%s' needs integer operands, not %s and %s", op, tstr(l.type), tstr(r.type));
 	if (shift && val_is_d(l)) {		/* the result is as wide as the left side; the count may be a word */
@@ -782,6 +950,7 @@ Val do_arith (const char *op, Val l, Val r, const char *dest) {
 
 Val do_compare (const char *op, Val l, Val r) {
 	Val v;
+	int fl = 0;
 
 	if (lenient_convert) {
 		Type wt = mkt(B_WORD);
@@ -814,7 +983,13 @@ Val do_compare (const char *op, Val l, Val r) {
 		else if (is_ptrt(l.type) && is_ptrt(r.type) && strcmp(irtype(l.type), irtype(r.type)) != 0)
 			r = do_cast(r, l.type);
 	}
-	if (is_arith(l.type) && is_arith(r.type) && (val_is_d(l) || val_is_d(r))) {
+	if (is_num(l.type) && is_num(r.type) && (is_dbl(l.type) || is_dbl(r.type))) {
+		Type dt = mkt(B_DOUBLE);
+
+		l = implicit(l, dt, "comparison");
+		r = implicit(r, dt, "comparison");
+		fl = 1;
+	} else if (is_arith(l.type) && is_arith(r.type) && (val_is_d(l) || val_is_d(r))) {
 		l = to_dword(l);
 		r = to_dword(r);
 		if (l.kind == V_LIT && r.kind == V_LIT) {
@@ -838,6 +1013,7 @@ Val do_compare (const char *op, Val l, Val r) {
 	v.kind = V_CMP;
 	v.type = mkt(B_BOOL);
 	v.cmp = op;
+	v.fcmp = fl;
 	snprintf(v.a, sizeof v.a, "%s", l.op);
 	snprintf(v.b, sizeof v.b, "%s", r.op);
 	return v;
@@ -845,16 +1021,18 @@ Val do_compare (const char *op, Val l, Val r) {
 
 Val make_not (Val v) {
 	v = rv(v);
-	if (v.kind == V_CMP) { v.cmp = inv_cmp(v.cmp); return v; }
+	if (v.kind == V_CMP) { v.cmp = inv_of(v); return v; }
 	{
 		Val r;
 		const char *zero;
 
 		if (is_boolt(v.type)) zero = "False";
 		else if (is_arith(v.type)) zero = "0";
+		else if (is_dbl(v.type)) zero = DZERO;
 		else if (is_ptrt(v.type) || is_nullt(v.type)) zero = "Null";
 		else fail("cannot apply '!' to %s", tstr(v.type));
 		memset(&r, 0, sizeof r);
+		r.fcmp = is_dbl(v.type);
 		r.kind = V_CMP;
 		r.type = mkt(B_BOOL);
 		r.cmp = "==";
@@ -870,6 +1048,7 @@ void bool_into (Val v, const char *dest) {
 	if (v.kind == V_CMP) emit("Compare %s %s %s -> %s", v.a, v.cmp, v.b, dest);
 	else if (is_boolt(v.type)) emit("Move %s -> %s", v.op, dest);
 	else if (is_arith(v.type)) emit("Compare %s != 0 -> %s", v.op, dest);
+	else if (is_dbl(v.type)) emit("Compare %s != %s -> %s", v.op, DZERO, dest);
 	else if (is_ptrt(v.type) || is_nullt(v.type)) emit("Compare %s != Null -> %s", v.op, dest);
 	else fail("cannot use %s as a condition", tstr(v.type));
 }
@@ -877,9 +1056,10 @@ void bool_into (Val v, const char *dest) {
 /* jump to label when the condition is true (on_true) or false */
 void branch (Val v, int on_true, const char *label) {
 	v = rv(v);
-	if (v.kind == V_CMP) emit("Goto %s If %s %s %s", label, v.a, on_true ? v.cmp : inv_cmp(v.cmp), v.b);
+	if (v.kind == V_CMP) emit("Goto %s If %s %s %s", label, v.a, on_true ? v.cmp : inv_of(v), v.b);
 	else if (is_boolt(v.type)) emit("Goto %s If %s == %s", label, v.op, on_true ? "True" : "False");
 	else if (is_arith(v.type)) emit("Goto %s If %s %s 0", label, v.op, on_true ? "!=" : "==");
+	else if (is_dbl(v.type)) emit("Goto %s If %s %s %s", label, v.op, on_true ? "!=" : "==", DZERO);
 	else if (is_ptrt(v.type) || is_nullt(v.type)) emit("Goto %s If %s %s Null", label, v.op, on_true ? "!=" : "==");
 	else fail("cannot use %s as a condition", tstr(v.type));
 }
@@ -1045,7 +1225,7 @@ Val parse_va_builtin (const char *name) {
 		if (!left && accept_p(",")) { to = parse_type_full(); typed = 1; }
 		emit_call(h, ap, &t, 1);
 		r = reg_val(h->rets[0], t);
-		if (typed && is_dwt(to)) {
+		if (typed && is_wide(to)) {
 			/* the high word was pushed last, so it is read first */
 			char *lo = new_temp(h->rets[0]), *hi = new_temp(mkt(B_DWORD)), *res = new_temp(mkt(B_DWORD));
 
@@ -1055,6 +1235,12 @@ Val parse_va_builtin (const char *name) {
 			r = to_dword(reg_val(h->rets[0], lo));
 			emit("Or %s, %s -> %s", hi, r.op, res);
 			r = reg_val(mkt(B_DWORD), res);
+			if (is_dbl(to)) {		/* the same 64 bits, as a double */
+				char *dres = new_temp(mkt(B_DOUBLE));
+
+				emit("Convert %s Into Double Bits -> %s", res, dres);
+				r = reg_val(mkt(B_DOUBLE), dres);
+			}
 		} else if (typed) {
 			r = do_cast(r, to);
 		}
@@ -1103,7 +1289,7 @@ Val parse_sizeof (void) {
 			v = lit_int(e.acount * type_bytes(pointee(e.type)));
 		} else if (e.kind == V_CMP || e.kind == V_REG || e.kind == V_MEM || e.kind == V_LIT) {
 			if (is_voidt(e.type)) fail("sizeof of an expression with no value");
-			v = lit_int(e.kind == V_LIT ? (val_is_d(e) ? 8 : 4) : type_bytes(e.type));
+			v = lit_int(e.kind == V_LIT ? (val_is_d(e) || is_dbl(e.type) ? 8 : 4) : type_bytes(e.type));
 		} else {
 			fail("sizeof needs a type or an expression");
 		}
@@ -1153,18 +1339,46 @@ Val parse_sign_builtin (const char *name) {
 	return r;
 }
 
+/* __sitod(x): a signed byte, word or dword as a double (a plain conversion treats it as unsigned)
+   __dtosw(d), __dtosd(d): a double as a signed word, or dword (a plain cast gives an unsigned one) */
+Val parse_dbl_builtin (const char *name) {
+	Val x;
+
+	advance();
+	expect_p("(");
+	x = mat(parse_expr());
+	expect_p(")");
+	if (!strcmp(name, "__sitod")) {
+		if (!is_arith(x.type)) fail("%s needs an integer, not %s", name, tstr(x.type));
+		return to_double(x, 1);
+	}
+	if (!is_dbl(x.type)) fail("%s needs a double, not %s", name, tstr(x.type));
+	return from_double(x, mkt(!strcmp(name, "__dtosw") ? B_WORD : B_DWORD), 1);
+}
+
+int is_dbl_builtin (const char *name) {
+	return !strcmp(name, "__sitod") || !strcmp(name, "__dtosw") || !strcmp(name, "__dtosd");
+}
+
 Val parse_primary (void) {
 	Tok *t = cur();
 	Val v;
 
+	if (t->kind == T_FLOAT) {
+		advance();
+		return lit_dbl(t->num);
+	}
 	if (t->kind == T_NUM) {
 		advance();
 		v = lit_int((long long)t->num);
 		if (t->num > 0xFFFFFFFFULL) v.wide = 1;	/* 0xFFFFFFFFFFFFFFFF reads as -1 here, but is not a word */
+		if (t->num > 0x7FFFFFFFFFFFFFFFULL) v.big = 1;	/* ... and it is really 2^64 more than that */
 		return v;
 	}
 	if ((!strcmp(t->text, "__sext") || !strcmp(t->text, "__sar")) && t->kind == T_IDENT && tok_is_p(peekn(1), "("))
 		return parse_sign_builtin(t->text);
+	if (t->kind == T_IDENT && is_dbl_builtin(t->text) && tok_is_p(peekn(1), "("))
+		return parse_dbl_builtin(t->text);
 	if (t->kind == T_STR) {
 		advance();
 		return string_literal(t->str, t->slen);
@@ -1307,6 +1521,14 @@ Val parse_unary_ex (int top) {
 	if (is_p("-")) {
 		advance();
 		v = mat(parse_unary());
+		if (is_dbl(v.type)) {
+			char *t;
+
+			if (v.kind == V_LIT) return lit_dbl((unsigned long long)v.lit ^ 0x8000000000000000ULL);
+			t = new_temp(mkt(B_DOUBLE));
+			emit("Negate %s -> %s", v.op, t);
+			return reg_val(mkt(B_DOUBLE), t);
+		}
 		if (!is_arith(v.type)) fail("cannot negate %s", tstr(v.type));
 		if (v.kind == V_LIT) {
 			Val r = lit_int(-v.lit);
@@ -1706,6 +1928,7 @@ void parse_base (Type *t) {
 	}
 	if (is_kw("word")) *t = mkt(B_WORD);
 	else if (is_kw("dword")) *t = mkt(B_DWORD);
+	else if (is_kw("double")) *t = mkt(B_DOUBLE);
 	else if (is_kw("byte")) *t = mkt(B_BYTE);
 	else if (is_kw("bool")) *t = mkt(B_BOOL);
 	else if (is_kw("void")) *t = mkt(B_VOID);
@@ -1800,13 +2023,15 @@ void compound_assign (Val lhs, const char *op, Val rhs) {
 	Val l, res;
 	int shift = !strcmp(op, "<<") || !strcmp(op, ">>");
 	int direct = lhs.kind == V_REG && lhs.isvar && !lhs.type.tconst &&
-		(lhs.type.ptr > 0 || (lhs.type.base == B_DWORD && lhs.type.ptr == 0) ||
+		(lhs.type.ptr > 0 || (lhs.type.base == B_DWORD && lhs.type.ptr == 0) || (lhs.type.base == B_DOUBLE && lhs.type.ptr == 0) ||
 		 (lhs.type.base == B_WORD && lhs.type.ptr == 0 && (shift || !val_is_d(rhs))));
 
 	if (lhs.kind == V_ARR) fail("cannot assign to array '%s'", lhs.sym->name);
 	if (!(lhs.kind == V_REG && lhs.isvar) && lhs.kind != V_MEM) fail("expression is not assignable");
 	l = mat(lhs.kind == V_MEM ? lhs : lhs);
 	rhs = mat(rhs);
+	/* "w += 1.5" works out a double, which cannot be built in the word w itself */
+	if (is_dbl(rhs.type) && !is_dbl(lhs.type)) direct = 0;
 	res = do_arith(op, l, rhs, direct ? lhs.op : NULL);
 	if (!direct) store_lvalue(lhs, implicit(res, lhs.type, "assignment"));
 }
@@ -1981,7 +2206,7 @@ int lit_byte (Val v, unsigned *out) {
 	return 0;
 }
 
-static void arr_flush (Arr *a, long long word) {
+void arr_flush (Arr *a, long long word) {
 	store_at(arr_words(a), pointer_to(mkt(B_WORD)), word, xsprintf("%lu", a->pend));
 }
 
@@ -2097,7 +2322,7 @@ Val member_val (Val ap, Member *m, int ro) {
 	} else if (m->offset) {
 		op = new_temp(pt);
 		emit("Offset %s By %d -> %s", ap.op, m->offset / 4, op);
-	} else if (mt.ptr == 0 && mt.base == B_DWORD) {
+	} else if (is_wide(mt)) {
 		op = new_temp(pt);
 		emit("Convert %s Into %s -> %s", ap.op, irtype(pt), op);
 	} else {
@@ -2353,7 +2578,7 @@ void parse_array (Type et, const char *name, int file) {
 	}
 
 	asz = sz;
-	if ((is_aggt(et) || is_dwt(et)) && unit > 4) {
+	if ((is_aggt(et) || is_wide(et)) && unit > 4) {
 		/* an element is several words long */
 		int k, digits = 1;
 

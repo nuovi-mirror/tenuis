@@ -5,14 +5,6 @@
 #include <string.h>
 #include "irop.h"
 
-static int stats;			/* -s: say what was done */
-
-static Tab gtab;			/* global name -> index in gtype */
-static char **gtype;
-static int ngtype, cgtype;
-
-/* tables */
-
 unsigned hashstr (const char *s) {
 	unsigned h = 2166136261u;
 
@@ -77,12 +69,6 @@ void tab_put (Tab *t, const char *key, int val) {
 }
 
 /* text in: words, ( ) , and "strings" (kept whole), like irtoasm reads it */
-
-typedef struct {
-	char **v;
-	int n, cap;
-} Toks;
-
 void tok_clear (Toks *t) {
 	int i;
 
@@ -185,34 +171,12 @@ Opd mklit (uword v) {
 	return o;
 }
 
-/* which comparison is this, or -1 */
-const char *const cmpname[] = { "==", "!=", ">", "<", ">=", "<=" };
-const int cmpinv[] = { CO_NE, CO_EQ, CO_LE, CO_GE, CO_LT, CO_GT };
-
 int cmpop (const char *s) {
 	int i;
 
 	for (i = 0; i < 6; i++) if (!strcmp(s, cmpname[i])) return i;
 	return -1;
 }
-
-enum { SH_PLAIN, SH_FROM, SH_SHIFT };
-
-const struct { const char *name, *kw; int shape; } bo[BO_COUNT] = {
-	[BO_ADD]	= { "Add",		",",	SH_PLAIN },
-	[BO_SUB]	= { "Subtract",		"From",	SH_FROM },
-	[BO_MUL]	= { "Multiply",		",",	SH_PLAIN },
-	[BO_DIV]	= { "Divide",		"By",	SH_PLAIN },
-	[BO_MOD]	= { "Modulo",		"By",	SH_PLAIN },
-	[BO_AND]	= { "And",		",",	SH_PLAIN },
-	[BO_OR]		= { "Or",		",",	SH_PLAIN },
-	[BO_XOR]	= { "Xor",		",",	SH_PLAIN },
-	[BO_SHL]	= { "Shift Left",	"By",	SH_SHIFT },
-	[BO_SHR]	= { "Shift Right",	"By",	SH_SHIFT },
-	[BO_SAR]	= { "Shift ArithmeticRight", "By", SH_SHIFT },
-	[BO_OFFSET]	= { "Offset",		"By",	SH_PLAIN },
-};
-
 /* the operands an instruction reads, and the ones it writes */
 
 int nreads (Instr *in) {
@@ -490,12 +454,12 @@ int line_unsafe (Toks *t) {
 	for (i = 0; i < t->n; i++) {
 		const char *s = t->v[i];
 
-		if (!strcmp(s, "DWord")) return 1;
+		if (!strcmp(s, "DWord") || !strcmp(s, "Double")) return 1;
 		if (is_number(s)) {
 			long long v = strtoll(s, NULL, 10);
 
 			if (v < -2147483648LL || v > 4294967295LL) return 1;
-		} else if ((g = tab_get(&gtab, s)) >= 0 && strstr(gtype[g], "DWord")) {
+		} else if ((g = tab_get(&gtab, s)) >= 0 && (strstr(gtype[g], "DWord") || strstr(gtype[g], "Double"))) {
 			return 1;
 		}
 	}
@@ -512,7 +476,7 @@ Fn *fn_parse (char **lines, int n) {
 	f->tail = lines[n - 1];
 	tokenize(lines[0], &t);
 	if (line_unsafe(&t)) {
-		if (stats) fprintf(stderr, "irop: left alone, uses DWords: %s\n", lines[0]);
+		if (stats) fprintf(stderr, "irop: left alone, uses DWords or Doubles: %s\n", lines[0]);
 		return NULL;
 	}
 	if (!strcmp(t.v[0], "Function")) {
@@ -526,7 +490,7 @@ Fn *fn_parse (char **lines, int n) {
 
 		tokenize(lines[i], &t);
 		if (line_unsafe(&t)) {
-			if (stats) fprintf(stderr, "irop: %s: left alone, uses DWords: %s\n", f->name, lines[i]);
+			if (stats) fprintf(stderr, "irop: %s: left alone, uses DWords or Doubles: %s\n", f->name, lines[i]);
 			return NULL;
 		}
 		if (t.n < 3 || strcmp(t.v[0], "Define")) continue;

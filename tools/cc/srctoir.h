@@ -11,6 +11,7 @@ typedef enum {
 	T_EOF, 
 	T_IDENT, 
 	T_NUM, 
+	T_FLOAT,			/* a floating-point constant: num holds the bits of the double */
 	T_STR, 	
 	T_PUNCT, 
 	T_INCLUDE 
@@ -31,6 +32,7 @@ typedef enum {
 	B_BYTE, 
 	B_WORD, 
 	B_DWORD,			/* 64 bits: two words */
+	B_DOUBLE,			/* an IEEE 754 binary64 floating-point number: two words */
 	B_INT, 
 	B_NULL,
 	B_AGG			/* a struct or a union; Type.agg says which */
@@ -131,6 +133,8 @@ typedef struct {
 	Sym *sym;
 	long long lit;
 	int wide;			/* a constant that does not fit in a word */
+	int big;			/* an integer constant from 2^63 up: lit holds it less 2^64 */
+	int fcmp;			/* V_CMP: the operands are doubles, so its opposite is not the other tests */
 	long long acount;		/* an array member: its element count (the value is the decayed pointer) */
 } Val;
 
@@ -150,7 +154,7 @@ const char *puncts2[] = {
 };
 
 const char *reserved[] = {
-	"word", "dword", "byte", "bool", "void", "const", "if", "else", "while", "for", "do",
+	"word", "dword", "double", "byte", "bool", "void", "const", "if", "else", "while", "for", "do",
 	"break", "continue", "return", "true", "false", "null", "sizeof", "typedef",
 	"struct", "union", "enum", "switch", "case", "default", NULL
 };

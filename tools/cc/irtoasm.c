@@ -148,6 +148,7 @@ int classify (Toks *t, int from, int to) {
 		if (!strcmp(a, "Byte")) return T_BYTE;
 		if (!strcmp(a, "Boolean")) return T_BOOL;
 		if (!strcmp(a, "DWord")) return T_DWORD;
+		if (!strcmp(a, "Double")) return T_DOUBLE;
 	} else if (to - from == 2 && !strcmp(b, "Pointer")) {
 		if (!strcmp(a, "Byte")) return T_BPTR;
 		if (!strcmp(a, "Word")) return T_WPTR;
@@ -157,8 +158,12 @@ int classify (Toks *t, int from, int to) {
 }
 
 /* how many words a value of this type takes on the stack and in memory */
+int is64 (int type) {
+	return type == T_DWORD || type == T_DOUBLE;
+}
+
 int words_of (int type) {
-	return type == T_DWORD ? 2 : 1;
+	return is64(type) ? 2 : 1;
 }
 
 /* a pointer to words (not bytes) */
@@ -166,8 +171,6 @@ int waddr (int type) {
 	return type == T_WPTR || type == T_DPTR;
 }
 
-/* the comma separated types in t[from, to) as T_* codes. "None" alone is an empty
-   list; with variadic given, a trailing "..." ends the list and sets it */
 int type_list (Toks *t, int from, int to, int *out, int *variadic) {
 	int n = 0, s = from, i;
 
@@ -202,7 +205,7 @@ int fn_local (Fn *f, const char *name) {
 	return -1;
 }
 
-/* a new variable: a register (a d register for a DWord), or zeroed memory: a word, or two for a DWord */
+/* a new variable: a register (a d register for a DWord or a Double), or zeroed memory: a word, or two for those */
 Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type) {
 	Sym *s;
 
@@ -227,7 +230,7 @@ Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type) {
 	}
 	tab->v[tab->n++] = s;
 	if (s->reg < 0) {
-		if (type == T_DWORD) {		/* high word first */
+		if (is64(type)) {		/* high word first */
 			bprintf(&data, "%s: .word x2 0\n", s->label);
 			ndata += 2;
 		} else {
@@ -275,23 +278,53 @@ int parse_d (const char *s, unsigned long long *out, int *neg) {
 	return 1;
 }
 
-/* what an operand may be: a word (the default), a DWord, or anything */
-enum { M_WORD, M_DWORD, M_ANY };
+int fbits (const char *s, unsigned long long *out) {
+	unsigned long long v = 0;
+	int n = 0;
+
+	if (s[0] != '0' || (s[1] != 'x' && s[1] != 'X')) return 0;
+	for (s += 2; *s; s++, n++) {
+		int dg = hexval(*s);
+
+		if (dg < 0 || n == 16) return 0;
+		v = v << 4 | (unsigned long long)dg;
+	}
+	if (!n) return 0;
+	*out = v;
+	return 1;
+}
+
+const char *tname (int type) {
+	return type == T_DOUBLE ? "a Double" : "a DWord";
+}
 
 Opnd mkopnd (const char *tok, int mode) {
 	Opnd o = {0};
 	Sym *s = lookup(tok);
 
 	if (s) {
-		if (mode == M_WORD && s->type == T_DWORD)
-			fail("'%s' is a DWord and does not fit in a word (use Convert)", tok);
+		if (mode == M_WORD && is64(s->type))
+			fail("'%s' is %s and does not fit in a word (use Convert)", tok, tname(s->type));
 		if (mode == M_DWORD && s->type != T_DWORD)
 			fail("'%s' is not a DWord (use Convert)", tok);
+		if (mode == M_DOUBLE && s->type != T_DOUBLE)
+			fail("'%s' is not a Double (use Convert)", tok);
+		if (mode == M_64 && !is64(s->type))
+			fail("'%s' is not a DWord or a Double (use Convert)", tok);
 		o.sym = s;
-		o.isd = s->type == T_DWORD;
+		o.isd = is64(s->type);
+		o.isf = s->type == T_DOUBLE;
 		return o;
 	}
 	o.lit = 1;
+	if (fbits(tok, &o.dv)) {
+		if (mode == M_WORD || mode == M_DWORD)
+			fail("the Double constant %s where %s is needed (use Convert)", tok, mode == M_WORD ? "a word" : "a DWord");
+		o.isd = o.isf = 1;
+		o.text = tok;
+		return o;
+	}
+	if (mode == M_DOUBLE) fail("'%s' is not a Double variable or a Double constant (0x and its 64 bits)", tok);
 	if (is_number(tok)) {
 		if (mode == M_WORD) {
 			long long v = strtoll(tok, NULL, 10);
@@ -302,11 +335,11 @@ Opnd mkopnd (const char *tok, int mode) {
 
 			if (!parse_d(tok, &o.dv, &neg)) fail("constant %s does not fit in 64 bits", tok);
 			o.wide = neg ? o.dv < 0xFFFFFFFF80000000ULL : o.dv > 0xFFFFFFFFULL;
-			o.isd = mode == M_DWORD;
+			o.isd = mode == M_DWORD || mode == M_64;
 		}
 		o.text = tok;
 	}
-	else if (mode == M_DWORD) fail("'%s' is not a DWord variable or a 64-bit constant", tok);
+	else if (mode == M_DWORD || mode == M_64) fail("'%s' is not a DWord or Double variable or a constant", tok);
 	else if (!strcmp(tok, "True")) o.text = "1";
 	else if (!strcmp(tok, "False") || !strcmp(tok, "Null")) o.text = "0";
 	else fail("unknown name '%s'", tok);
@@ -315,12 +348,28 @@ Opnd mkopnd (const char *tok, int mode) {
 
 Opnd opnd (const char *tok) { return mkopnd(tok, M_WORD); }
 Opnd dopnd (const char *tok) { return mkopnd(tok, M_DWORD); }
+Opnd fopnd (const char *tok) { return mkopnd(tok, M_DOUBLE); }
 Opnd aopnd (const char *tok) { return mkopnd(tok, M_ANY); }
+Opnd wopnd (const char *tok) { return mkopnd(tok, M_64); }
+
+/* an operand of a 64-bit type: a DWord or a Double, whichever the type says */
+Opnd topnd (const char *tok, int type) {
+	return type == T_DOUBLE ? fopnd(tok) : dopnd(tok);
+}
 
 int is_dsym (const char *tok) {
 	Sym *s = lookup(tok);
 
 	return s && s->type == T_DWORD;
+}
+
+/* a Double variable or a Double constant: a comparison of those is a floating one */
+int is_fsym (const char *tok) {
+	Sym *s = lookup(tok);
+	unsigned long long dv;
+
+	if (s) return s->type == T_DOUBLE;
+	return fbits(tok, &dv);
 }
 
 /* functions and the call graph */
@@ -507,7 +556,6 @@ void prescan (void) {
 }
 
 
-#define RA_WEIGHT 3		/* the return address: popped once, jumped to once */
 
 void fn_add_local (Fn *f, const char *name, int isd) {
 	if (fn_local(f, name) >= 0) return;
@@ -536,7 +584,6 @@ long use_weight (int depth) {
 	return w[depth > 3 ? 3 : depth];
 }
 
-#define MAXCONSTS 12
 
 int const_reg (const char *text) {
 	int i;
@@ -580,10 +627,10 @@ void plan_uses (Fn *f) {
 		len = strlen(t.v[0]);
 		if (i == f->first && !strcmp(t.v[0], "Function")) {
 			parse_hdr(&t, &h);
-			for (j = 0; j < h.nparams; j++) fn_add_local(f, h.pname[j], h.ptype[j] == T_DWORD);
+			for (j = 0; j < h.nparams; j++) fn_add_local(f, h.pname[j], is64(h.ptype[j]));
 		} else if (!strcmp(t.v[0], "Define")) {
 			fn_add_local(f, t.v[t.n - 1],
-				classify(&t, !strcmp(tk(&t, 1), "Constant") ? 2 : 1, t.n - 1) == T_DWORD);
+				is64(classify(&t, !strcmp(tk(&t, 1), "Constant") ? 2 : 1, t.n - 1)));
 		} else if (t.n == 1 && len > 1 && t.v[0][len - 1] == ':') {
 			labname[nlab] = xstrdup(t.v[0]);
 			labname[nlab][len - 1] = 0;
@@ -627,9 +674,6 @@ void plan_uses (Fn *f) {
 	for (i = 0; i < nlab; i++) free(labname[i]);
 	free(labname);
 }
-
-#define BIT(set, k) ((set)[(k) >> 3] >> ((k) & 7) & 1)
-#define SETBIT(set, k) ((set)[(k) >> 3] |= (unsigned char)(1 << ((k) & 7)))
 
 void plan_live (Fn *f) {
 	Toks t = {0};
@@ -936,7 +980,7 @@ void push (Opnd o) {
 }
 
 void push_sym (Sym *s) {
-	if (s->type == T_DWORD) {		/* low word first, so the high word comes off first */
+	if (is64(s->type)) {		/* low word first, so the high word comes off first */
 		if (s->reg >= 0) {
 			ins("dwloaddrr d%d, r1, r2", s->reg);
 		} else {
@@ -951,7 +995,7 @@ void push_sym (Sym *s) {
 }
 
 void pop_sym (Sym *s) {
-	if (s->type == T_DWORD) {		/* uses r1 and r2 */
+	if (is64(s->type)) {		/* uses r1 and r2 */
 		ins("popr r1");
 		ins("popr r2");
 		ins("dwloadrrd r1, r2, d%d", s->reg >= 0 ? s->reg : 0);
@@ -1045,8 +1089,10 @@ int dcnt (Opnd b) {
 
 /* d = a op b */
 void binop_d (int op, Opnd a, Opnd b, Sym *d) {
-	const char *n = dwname[op];
+	const char *n = d->type == T_DOUBLE ? fpname[op] : dwname[op];
 	int rr = dwr(d, 2);
+
+	if (!n) fail("this operation does not apply to a Double");
 
 	if (!a.lit && b.lit && alu[op].comm) {		/* only a literal may come first */
 		Opnd x = a;
@@ -1074,15 +1120,17 @@ void binop_d (int op, Opnd a, Opnd b, Sym *d) {
 
 /* d = -a, or ~a */
 void unop_d (int neg, Opnd a, Sym *d) {
-	int rr;
+	int rr, f = d->type == T_DOUBLE;
 
+	if (f && !neg) fail("Not does not apply to a Double");
 	if (a.lit) {
-		a.dv = neg ? 0 - a.dv : ~a.dv;
+		a.dv = f ? a.dv ^ FPSIGN : neg ? 0 - a.dv : ~a.dv;
 		dmov(a, d);
 		return;
 	}
 	rr = dwr(d, 1);
-	if (neg) ins("dwsubldd 0, 0, d%d, d%d", drd(a, 0), rr);
+	if (f) ins("dwxorldd 0x80000000, 0, d%d, d%d", drd(a, 0), rr);	/* 0 - x would turn -0.0 into +0.0 */
+	else if (neg) ins("dwsubldd 0, 0, d%d, d%d", drd(a, 0), rr);
 	else ins("dwnotdd d%d, d%d", drd(a, 0), rr);
 	dstr(rr, d);
 }
@@ -1096,6 +1144,19 @@ void dcmp (Opnd a, Opnd b) {
 		int ra = drd(a, 0), rb = drd(b, 1);
 
 		ins("dwcmpddr d%d, d%d, r3", ra, rb);
+	}
+}
+
+/* the packed comparison of two Doubles into r3 */
+void fcmp (Opnd a, Opnd b) {
+	if (a.lit && !b.lit) {
+		ins("fpcmpldr %s, %s, d%d, r3", dhi(a), dlo(a), drd(b, 1));
+	} else if (b.lit) {
+		ins("fpcmpdlr d%d, %s, %s, r3", drd(a, 0), dhi(b), dlo(b));
+	} else {
+		int ra = drd(a, 0), rb = drd(b, 1);
+
+		ins("fpcmpddr d%d, d%d, r3", ra, rb);
 	}
 }
 
@@ -1173,6 +1234,10 @@ int cmpbit (const char *op) {
 	if (!strcmp(op, "<")) return 4;
 	if (!strcmp(op, ">=")) return 6;
 	if (!strcmp(op, "<=")) return 8;
+	if (!strcmp(op, "!>")) return 3;
+	if (!strcmp(op, "!<")) return 5;
+	if (!strcmp(op, "!>=")) return 7;
+	if (!strcmp(op, "!<=")) return 9;
 	fail("unknown comparison '%s'", op);
 }
 
@@ -1198,12 +1263,24 @@ void compare (Opnd a, const char *op, Opnd b, Sym *d) {
 void compare_d (Opnd a, const char *op, Opnd b, Sym *d) {
 	int bit = cmpbit(op);
 
+	if (bit == 3 || bit == 5 || bit == 7 || bit == 9) fail("'%s' only compares Doubles", op);
 	dcmp(a, b);
+	cmp_result(bit, d);
+}
+
+/* Doubles compare through fpcmp, whose result has a bit for every test and for its
+   complement; with a NaN every test is false and every complement true */
+void compare_f (Opnd a, const char *op, Opnd b, Sym *d) {
+	int bit = cmpbit(op);
+
+	fcmp(a, b);
 	cmp_result(bit, d);
 }
 
 void branch (const char *lab, Opnd a, const char *op, Opnd b) {
 	int bit = cmpbit(op), ra, rb;
+
+	if (bit == 3 || bit == 5 || bit == 7 || bit == 9) fail("'%s' only compares Doubles", op);
 
 	if (bit < 2) {
 		const char *eq = bit == 0 ? "fjmpe" : "fjmpne";
@@ -1237,6 +1314,8 @@ void branch (const char *lab, Opnd a, const char *op, Opnd b) {
 void branch_d (const char *lab, Opnd a, const char *op, Opnd b) {
 	int bit = cmpbit(op);
 
+	if (bit == 3 || bit == 5 || bit == 7 || bit == 9) fail("'%s' only compares Doubles", op);
+
 	/* a < b is b > a, and a <= b is b >= a */
 	if (bit == 4 || bit == 8) {
 		Opnd x = a;
@@ -1247,6 +1326,32 @@ void branch_d (const char *lab, Opnd a, const char *op, Opnd b) {
 	}
 	dcmp(a, b);
 	ins("%s r3, %s", bit == 0 ? "jmperl" : bit == 1 ? "jmpnerl" : bit == 2 ? "jmpgrl" : "jmpgerl", lab);
+}
+
+void branch_f (const char *lab, Opnd a, const char *op, Opnd b) {
+	int bit = cmpbit(op), neg = bit == 3 || bit == 5 || bit == 7 || bit == 9;
+	const char *jump;
+	static unsigned nskip;
+
+	if (neg) bit--;
+	if (bit == 4 || bit == 8) {
+		Opnd x = a;
+
+		a = b;
+		b = x;
+		bit = bit == 4 ? 2 : 6;
+	}
+	fcmp(a, b);
+	jump = bit == 0 ? "jmperl" : bit == 1 ? "jmpnerl" : bit == 2 ? "jmpgrl" : "jmpgerl";
+	if (neg) {
+		char *skip = mklabel(cur->name, xsprintf("fskip%u", nskip++));
+
+		ins("%s r3, %s", jump, skip);
+		ins("jmpl %s", lab);
+		label(skip);
+	} else {
+		ins("%s r3, %s", jump, lab);
+	}
 }
 
 char *jlab (const char *name) {
@@ -1264,24 +1369,87 @@ char *jlab (const char *name) {
 	return jlabel[njl++];
 }
 
+void convert_f (Opnd a, int to, int sgn, Sym *d) {
+	if (to == T_DOUBLE) {
+		int rr = dwr(d, 2);
+
+		if (a.isf) {
+			dmov(a, d);
+			return;
+		}
+		if (!a.isd && !a.lit && (a.sym->type == T_BPTR || waddr(a.sym->type)))
+			fail("a pointer cannot be converted into a Double");
+		if (a.isd) {				/* a DWord */
+			ins("%s d%d, d%d", sgn ? "fpitofdd" : "fpuitofdd", drd(a, 0), rr);
+		} else {
+			/* a byte or a Boolean is small enough for the signed conversion to be right; an
+			   unsigned word is zero extended to 64 bits first */
+			int ra = rd(a, 1), small = !a.lit && (a.sym->type == T_BYTE || a.sym->type == T_BOOL);
+
+			if (sgn || small) {
+				ins("fpitofrd r%d, d%d", ra, rr);
+			} else {
+				ins("dwloadrd r%d, d%d", ra, rr);
+				ins("fpitofdd d%d, d%d", rr, rr);
+			}
+		}
+		dstr(rr, d);
+		return;
+	}
+	/* a Double into an integer */
+	if (to == T_BOOL) fail("a Double cannot be converted into a Boolean (compare it with 0)");
+	if (to == T_BPTR || to == T_WPTR || to == T_DPTR) fail("a Double cannot be converted into a pointer");
+	if (to == T_DWORD) {
+		int rr = dwr(d, 2);
+
+		ins("%s d%d, d%d", sgn ? "fpftoidd" : "fpftouidd", drd(a, 0), rr);
+		dstr(rr, d);
+		return;
+	}
+	{
+		int rr = wr(d, 1);
+
+		if (sgn && to == T_WORD) {
+			ins("fpftoidr d%d, r%d", drd(a, 0), rr);
+		} else {				/* through 64 bits, keeping the low part */
+			int ra = drd(a, 0);
+
+			ins("fpftouidd d%d, d1", ra);
+			ins("dwloaddr d1, r%d", rr);
+			if (to == T_BYTE) ins("andlrr 255, r%d, r%d", rr, rr);
+		}
+		st(rr, d);
+	}
+}
+
 void do_convert (Toks *t) {
-	int arrow = t->n - 2, end = arrow, to, shift, sgn = 0;
+	int arrow = t->n - 2, end = arrow, to, shift, sgn = 0, bits = 0;
 	Opnd a;
 	Sym *d;
 
 	want(t, 2, "Into");
 	want(t, arrow, "->");
-	for (;;) {		/* Aligned, and Signed (sign extend a word into a DWord) */
+	for (;;) {		/* Aligned, Signed (sign extend a word into a DWord), and Bits (see below) */
 		if (end - 1 > 3 && !strcmp(tk(t, end - 1), "Aligned")) end--;
 		else if (end - 1 > 3 && !strcmp(tk(t, end - 1), "Signed")) { end--; sgn = 1; }
+		else if (end - 1 > 3 && !strcmp(tk(t, end - 1), "Bits")) { end--; bits = 1; }
 		else break;
 	}
 	to = classify(t, 3, end);
 	a = aopnd(t->v[1]);
 	d = dst(t->v[t->n - 1]);
-	if ((to == T_DWORD) != (d->type == T_DWORD))
-		fail("Convert into %s must write %s", to == T_DWORD ? "a DWord" : "a word type",
-		     to == T_DWORD ? "a DWord" : "something that is not a DWord");
+	if (is64(to) != is64(d->type) || (is64(to) && to != d->type))
+		fail("Convert into %s must write %s", is64(to) ? tname(to) : "a word type",
+		     is64(to) ? tname(to) : "something that is not a DWord or a Double");
+	if (bits) {		/* the same 64 bits, as the other of DWord and Double: no conversion of the number */
+		if (!is64(to) || !a.isd) fail("Convert Bits needs a DWord or a Double on both sides");
+		dmov(a, d);
+		return;
+	}
+	if (to == T_DOUBLE || a.isf) {
+		convert_f(a, to, sgn, d);
+		return;
+	}
 	if (to == T_DWORD) {
 		if (a.isd) {
 			dmov(a, d);
@@ -1342,8 +1510,8 @@ void do_load (Toks *t) {
 	if (p.lit || (p.sym->type != T_BPTR && p.sym->type != T_WPTR && p.sym->type != T_DPTR))
 		fail("Load needs a pointer, not '%s'", t->v[1]);
 	d = dst(t->v[3]);
-	if ((p.sym->type == T_DPTR) != (d->type == T_DWORD))
-		fail("Load through '%s' must write %s", t->v[1], p.sym->type == T_DPTR ? "a DWord" : "a word type");
+	if ((p.sym->type == T_DPTR) != is64(d->type))
+		fail("Load through '%s' must write %s", t->v[1], p.sym->type == T_DPTR ? "a DWord or a Double" : "a word type");
 	if (p.sym->type == T_DPTR) {
 		int rr = dwr(d, 0);
 
@@ -1374,7 +1542,7 @@ void do_store (Toks *t) {
 	if (p.lit || (p.sym->type != T_BPTR && p.sym->type != T_WPTR && p.sym->type != T_DPTR))
 		fail("Store needs a pointer, not '%s'", t->v[3]);
 	if (p.sym->type == T_DPTR) {
-		int rv = drd(dopnd(t->v[1]), 0);
+		int rv = drd(wopnd(t->v[1]), 0);	/* any 64 bits: a DWord or a Double */
 
 		ins("dwloaddfhir d%d, r%d", rv, rd(p, 1));
 		return;
@@ -1515,8 +1683,8 @@ void do_return (Toks *t) {
 			int rt = n < cur->nrtypes ? cur->rtype[n] : -1;
 
 			if (n == MAXARGS) fail("too many return values");
-			if (rt == T_DWORD) {
-				v[n] = dopnd(t->v[i]);
+			if (is64(rt)) {
+				v[n] = topnd(t->v[i], rt);
 			} else if (rt >= 0) {
 				v[n] = opnd(t->v[i]);
 			} else {
@@ -1528,7 +1696,7 @@ void do_return (Toks *t) {
 			if (i + 1 < t->n - 1) want(t, i + 1, ",");
 		}
 	}
-	for (i = 0; i < cur->nrtypes; i++) anyd |= cur->rtype[i] == T_DWORD;
+	for (i = 0; i < cur->nrtypes; i++) anyd |= is64(cur->rtype[i]);
 	if (anyd && n != cur->nrtypes) fail("'%s' returns %d value(s), not %d", cur->name, cur->nrtypes, n);
 	emit_return(n, v);
 }
@@ -1552,8 +1720,8 @@ void do_call (Toks *t) {
 			int pt = c->have_sig && na < c->nptypes ? c->ptype[na] : -1;
 
 			if (na == MAXARGS) fail("too many arguments");
-			if (pt == T_DWORD) {
-				args[na] = dopnd(tk(t, i));
+			if (is64(pt)) {
+				args[na] = topnd(tk(t, i), pt);
 			} else if (pt >= 0) {
 				args[na] = opnd(tk(t, i));
 			} else {
@@ -1574,10 +1742,10 @@ void do_call (Toks *t) {
 			Sym *s = strcmp(tk(t, i), "_") ? dst(tk(t, i)) : NULL;
 
 			if (nd == MAXARGS) fail("too many return values");
-			if (s && rt >= 0 && (rt == T_DWORD) != (s->type == T_DWORD))
+			if (s && rt >= 0 && (is64(rt) != is64(s->type) || (is64(rt) && rt != s->type)))
 				fail("result %d of '%s' does not match the type of '%s'", nd + 1, c->name, s->name);
 			dsts[nd] = s;
-			dw[nd] = s ? s->type == T_DWORD : rt == T_DWORD;
+			dw[nd] = s ? is64(s->type) : is64(rt);
 			anyd |= dw[nd];
 			nd++;
 			i++;
@@ -1592,7 +1760,7 @@ void do_call (Toks *t) {
 	if (save) {
 		live = live_after(cur, (int)cur_line - 1);
 		for (i = 0; i < ltab.n; i++)
-			if (ltab.v[i]->type == T_DWORD && must_save(ltab.v[i], live)) anyd = 1;
+			if (is64(ltab.v[i]->type) && must_save(ltab.v[i], live)) anyd = 1;
 		for (i = 0; i < ltab.n; i++)
 			if (must_save(ltab.v[i], live)) push_sym(ltab.v[i]);
 		if (cur_ra_reg >= 0) ins("pushr r%d", cur_ra_reg);
@@ -1657,6 +1825,10 @@ void do_call (Toks *t) {
 	}
 }
 
+int cmp_is_f (const char *a, const char *b) {
+	return is_fsym(a) || is_fsym(b);
+}
+
 int cmp_is_d (const char *a, const char *b) {
 	return is_dsym(a) || is_dsym(b) || (is_number(a) && !lit_fits(a)) || (is_number(b) && !lit_fits(b));
 }
@@ -1683,7 +1855,7 @@ void stmt (Toks *t) {
 		want(t, 2, ",");
 		want(t, 4, "->");
 		d = dst(t->v[5]);
-		if (d->type == T_DWORD) binop_d(k, dopnd(t->v[1]), dopnd(t->v[3]), d);
+		if (is64(d->type)) binop_d(k, topnd(t->v[1], d->type), topnd(t->v[3], d->type), d);
 		else binop(k, opnd(t->v[1]), opnd(t->v[3]), d);
 	} else if (!strcmp(op, "Subtract")) {
 		Sym *d;
@@ -1692,7 +1864,7 @@ void stmt (Toks *t) {
 		want(t, 2, "From");
 		want(t, 4, "->");
 		d = dst(t->v[5]);
-		if (d->type == T_DWORD) binop_d(SUB, dopnd(t->v[3]), dopnd(t->v[1]), d);
+		if (is64(d->type)) binop_d(SUB, topnd(t->v[3], d->type), topnd(t->v[1], d->type), d);
 		else binop(SUB, opnd(t->v[3]), opnd(t->v[1]), d);
 	} else if (!strcmp(op, "Divide") || !strcmp(op, "Modulo")) {
 		int k = op[0] == 'D' ? DIV : MOD;
@@ -1702,7 +1874,7 @@ void stmt (Toks *t) {
 		want(t, 2, "By");
 		want(t, 4, "->");
 		d = dst(t->v[5]);
-		if (d->type == T_DWORD) binop_d(k, dopnd(t->v[1]), dopnd(t->v[3]), d);
+		if (is64(d->type)) binop_d(k, topnd(t->v[1], d->type), topnd(t->v[3], d->type), d);
 		else binop(k, opnd(t->v[1]), opnd(t->v[3]), d);
 	} else if (!strcmp(op, "Offset")) {
 		need_n(t, 6);			/* Offset p By i -> d */
@@ -1720,6 +1892,7 @@ void stmt (Toks *t) {
 		    !strcmp(t->v[1], "ArithmeticRight") ? SAR : -1;
 		if (k < 0) fail("Shift needs Left, Right or ArithmeticRight");
 		d = dst(t->v[6]);
+		if (d->type == T_DOUBLE) fail("Shift does not apply to a Double");
 		if (d->type == T_DWORD) {
 			Opnd b = aopnd(t->v[4]);		/* the count may be a word */
 
@@ -1739,8 +1912,8 @@ void stmt (Toks *t) {
 		need_n(t, 4);
 		want(t, 2, "->");
 		d = dst(t->v[3]);
-		if (d->type == T_DWORD) {
-			unop_d(neg, dopnd(t->v[1]), d);
+		if (is64(d->type)) {
+			unop_d(neg, topnd(t->v[1], d->type), d);
 		} else {
 			a = opnd(t->v[1]);
 			if (neg) binop(SUB, litopnd("0"), a, d);
@@ -1753,8 +1926,8 @@ void stmt (Toks *t) {
 		need_n(t, 4);
 		want(t, 2, "->");
 		d = dst(t->v[3]);
-		if (d->type == T_DWORD) {
-			a = dopnd(t->v[1]);
+		if (is64(d->type)) {
+			a = topnd(t->v[1], d->type);
 			dmov(a, d);
 		} else {
 			a = opnd(t->v[1]);
@@ -1773,7 +1946,9 @@ void stmt (Toks *t) {
 	} else if (!strcmp(op, "Compare")) {
 		need_n(t, 6);			/* Compare a OP b -> d */
 		want(t, 4, "->");
-		if (cmp_is_d(t->v[1], t->v[3]))
+		if (cmp_is_f(t->v[1], t->v[3]))
+			compare_f(fopnd(t->v[1]), t->v[2], fopnd(t->v[3]), dst(t->v[5]));
+		else if (cmp_is_d(t->v[1], t->v[3]))
 			compare_d(dopnd(t->v[1]), t->v[2], dopnd(t->v[3]), dst(t->v[5]));
 		else
 			compare(opnd(t->v[1]), t->v[2], opnd(t->v[3]), dst(t->v[5]));
@@ -1783,7 +1958,9 @@ void stmt (Toks *t) {
 		} else {
 			need_n(t, 6);		/* Goto L If a OP b */
 			want(t, 2, "If");
-			if (cmp_is_d(t->v[3], t->v[5]))
+			if (cmp_is_f(t->v[3], t->v[5]))
+				branch_f(jlab(t->v[1]), fopnd(t->v[3]), t->v[4], fopnd(t->v[5]));
+			else if (cmp_is_d(t->v[3], t->v[5]))
 				branch_d(jlab(t->v[1]), dopnd(t->v[3]), t->v[4], dopnd(t->v[5]));
 			else
 				branch(jlab(t->v[1]), opnd(t->v[3]), t->v[4], opnd(t->v[5]));

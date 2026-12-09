@@ -16,6 +16,12 @@ typedef struct {
 	int n, cap;
 } Tab;
 
+typedef struct {
+	char **v;
+	int n;
+	int cap;
+} Toks;
+
 /* instruction kinds */
 enum {
 	K_LABEL,		/* .L0: */
@@ -36,20 +42,54 @@ enum {
 };
 
 /* binary operations (K_BIN's op) */
-enum { BO_ADD, BO_SUB, BO_MUL, BO_DIV, BO_MOD, BO_AND, BO_OR, BO_XOR,
-	BO_SHL, BO_SHR, BO_SAR, BO_OFFSET, BO_COUNT };
+enum { 
+	BO_ADD, 
+	BO_SUB, 
+	BO_MUL, 
+	BO_DIV, 
+	BO_MOD, 
+	BO_AND, 
+	BO_OR, 
+	BO_XOR,
+	BO_SHL, 
+	BO_SHR, 
+	BO_SAR, 
+	BO_OFFSET, 
+	BO_COUNT 
+};
 
 /* unary operations (K_UN's op) */
-enum { UO_NEG, UO_NOT };
+enum { 
+	UO_NEG, 
+	UO_NOT 
+};
 
 /* comparisons (K_COMPARE's and K_BRANCH's op) */
-enum { CO_EQ, CO_NE, CO_GT, CO_LT, CO_GE, CO_LE };
+enum { 
+	CO_EQ, 
+	CO_NE, 
+	CO_GT, 
+	CO_LT, 
+	CO_GE, 
+	CO_LE 
+};
 
 /* the value types irop can tell apart (it only needs to know these) */
-enum { T_UNK, T_WORD, T_BYTE, T_BOOL, T_BPTR, T_WPTR };
+enum { 
+	T_UNK, 
+	T_WORD, 
+	T_BYTE, 
+	T_BOOL, 
+	T_BPTR, 
+	T_WPTR 
+};
 
 /* what is known about a local at this point in a block */
-enum { F_NONE, F_LIT, F_COPY };
+enum { 
+	F_NONE, 
+	F_LIT, 
+	F_COPY 
+};
 
 /* what an operand slot allows to replace its variable */
 enum {
@@ -58,6 +98,8 @@ enum {
 	R_VAR			/* only a variable, of any type */
 };
 
+enum { SH_PLAIN, SH_FROM, SH_SHIFT };
+
 /* an operand */
 typedef struct {
 	char *text;		/* as written in the IR */
@@ -65,6 +107,21 @@ typedef struct {
 	int lit;		/* a literal: a number, True, False or Null */
 	uword val;		/* the literal's value */
 } Opd;
+
+const struct { const char *name, *kw; int shape; } bo[BO_COUNT] = {
+	[BO_ADD]	= { "Add",		",",	SH_PLAIN },
+	[BO_SUB]	= { "Subtract",		"From",	SH_FROM },
+	[BO_MUL]	= { "Multiply",		",",	SH_PLAIN },
+	[BO_DIV]	= { "Divide",		"By",	SH_PLAIN },
+	[BO_MOD]	= { "Modulo",		"By",	SH_PLAIN },
+	[BO_AND]	= { "And",		",",	SH_PLAIN },
+	[BO_OR]		= { "Or",		",",	SH_PLAIN },
+	[BO_XOR]	= { "Xor",		",",	SH_PLAIN },
+	[BO_SHL]	= { "Shift Left",	"By",	SH_SHIFT },
+	[BO_SHR]	= { "Shift Right",	"By",	SH_SHIFT },
+	[BO_SAR]	= { "Shift ArithmeticRight", "By", SH_SHIFT },
+	[BO_OFFSET]	= { "Offset",		"By",	SH_PLAIN },
+};
 
 /* a variable local to the function (including its parameters) */
 typedef struct {
@@ -107,6 +164,16 @@ typedef struct {
 	Tab ltab;		/* local name -> index in loc */
 	int *act, nact, cact;	/* locals with a fact, to reset them quickly */
 } Fn;
+
+int stats;			/* -s: say what was done */
+
+Tab gtab;			/* global name -> index in gtype */
+char **gtype;
+int ngtype, cgtype;
+
+/* which comparison is this, or -1 */
+const char *const cmpname[] = { "==", "!=", ">", "<", ">=", "<=" };
+const int cmpinv[] = { CO_NE, CO_EQ, CO_LE, CO_GE, CO_LT, CO_GT };
 
 /* tables */
 void tab_put (Tab *t, const char *key, int val);

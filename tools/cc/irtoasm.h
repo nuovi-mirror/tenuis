@@ -7,10 +7,19 @@
 
 #define AS_MAX_LABELS 16386	/* MAX_LABELS in tools/as/as.h */
 #define MAXARGS 32		/* more than the front end allows */
+#define RA_WEIGHT 3		/* the return address: popped once, jumped to once */
+#define MAXCONSTS 12
 
-enum { T_WORD, T_BYTE, T_BOOL, T_BPTR, T_WPTR, T_DWORD, T_DPTR };
+#define BIT(set, k) ((set)[(k) >> 3] >> ((k) & 7) & 1)
+#define SETBIT(set, k) ((set)[(k) >> 3] |= (unsigned char)(1 << ((k) & 7)))
+
+enum { T_WORD, T_BYTE, T_BOOL, T_BPTR, T_WPTR, T_DWORD, T_DPTR, T_DOUBLE };
+
+/* a type that lives in a d register, or in two words of memory */
+int is64 (int type);
 
 enum { ADD, SUB, MUL, DIV, MOD, AND, OR, XOR, SHL, SHR, SAR };
+enum { M_WORD, M_DWORD, M_ANY, M_DOUBLE, M_64 };
 
 static const struct { const char *base; int comm; } alu[] = {
 	{ "add", 1 }, { "sub", 0 }, { "mul", 1 }, { "div", 0 }, { "mod", 0 },
@@ -23,6 +32,14 @@ static const char *const dwname[] = {
 	"dwadd", "dwsub", "dwmul", "dwdiv", "dwmod", "dwand", "dwor", "dwxor",
 	"dwlshift", "dwrshift", "dwarshift",
 };
+
+/* the operations a Double has, in the same order; NULL: there is none (it is not
+   an integer, so no bit operations or shifts) */
+static const char *const fpname[] = {
+	"fpadd", "fpsub", "fpmul", "fpdiv", "fpmod", NULL, NULL, NULL, NULL, NULL, NULL,
+};
+
+#define FPSIGN 0x8000000000000000ULL
 
 #define REG_FIRST 5
 #define REG_LAST 62
@@ -86,7 +103,8 @@ typedef struct Opnd {
 	Sym *sym;
 	unsigned long long dv;	/* a numeric literal as 64 bits */
 	int wide;		/* ... that does not fit in a word */
-	int isd;		/* a DWord: a variable, or a literal in a DWord place */
+	int isd;		/* 64 bits: a DWord or a Double, a variable or a literal in such a place */
+	int isf;		/* ... and it is a Double (isd is set too) */
 	int isw;		/* a word used as a DWord shift count */
 } Opnd;
 
