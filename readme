@@ -49,6 +49,9 @@ should work. Compilers GCC, Clang and TCC have been tested.
 Documentation can be found in the readme files spread across this repo
 and in the docs/ directory within this root.
 
+If this is present on a site such as github or codeberg, it is a mirror.
+The master site for this is https://thenuoviorizzonticompany.org/git/tenuis
+
 Please note, this is not close to a release. This is very early.
 
 
