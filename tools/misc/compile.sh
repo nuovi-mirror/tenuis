@@ -61,6 +61,8 @@ shift $((OPTIND - 1))
 
 		cat "$dir/tools/cc/lib/libsors/fortuitus/fortuitus_buff.asm"
 		cat "$dir/tools/cc/lib/libsors/nullam/sha256.asm"
+
+		cat "$dir/tools/cc/lib/libc/setjmp/setjmp.asm"
 	} | "$dir/bin/asappnd" $fasappnd \
 	| "$dir/bin/asop" $fasop \
 	| "$dir/bin/as" $fas > "$2"
