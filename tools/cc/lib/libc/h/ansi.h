@@ -48,7 +48,7 @@ typedef dword long long;
 typedef word int;
 typedef byte char;
 typedef word short;
-typedef float double;
+typedef double float;
 
 /* fixed sizes */
 typedef byte uint8_t;
