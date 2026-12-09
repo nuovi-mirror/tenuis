@@ -3,3 +3,5 @@ compiles down to the Tenuis Intermediate Representation with a small
 runtime handling object management and garbage collection, as well as
 providing several useful routines for everyday applications and mappings
 for standard libt, libc and libsors functions onto the language.
+
+As of now, only the runtime has any work on it.

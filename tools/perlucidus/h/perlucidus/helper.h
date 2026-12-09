@@ -3,11 +3,11 @@
 
 #include <perlucidus/include.h>
 
-word perludidus_stdio_print (const byte *msg);
+word perlucidus_stdio_print (struct system *system, const byte *msg);
 
-word perlucidus_string_len (const byte *str);
+word perlucidus_string_len (struct system *system, const byte *str);
 
-#include "runtime/helper/stdio.h"
-#include "runtime/helper/string.h"
+word perlucidus_convert_string_to_integer (struct system *system, const byte *str);
+word perlucidus_convert_integer_to_string (struct system *system, word integer, byte *out, word outsize);
 
 #endif

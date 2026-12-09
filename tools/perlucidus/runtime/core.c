@@ -58,8 +58,8 @@ struct object *perlucidus_alloc (struct system *system, enum objtype type, word 
 	return(object);
 }
 
-struct object *perlucidus_objconv (struct system *system, struct object *src, enum objtype to) {
-	if (object == null) return(false);
+struct object *perlucidus_objconv (struct system *system, struct object *src, enum objtype type) {
+	if (src == null) return(null);
 	struct object *target = src;
 	byte buff[128];
 
@@ -68,33 +68,41 @@ struct object *perlucidus_objconv (struct system *system, struct object *src, en
 		if (target->type != reference) break;
 	}
 
-
 	struct object *new = perlucidus_alloc(system, type, 1);
 	if (new == null) return(null);
 
-	if (target->type = type)
+	if (target->type == type)
 		if (!perlucidus_objcpy(system, target, new))
 			return(null);
 
 	if (target->type == integer && type == string) {
-		word sz = perlucidus_convert_wordtostr(system, target->data.integer, buff, 128);
+		word sz = perlucidus_convert_integer_to_string(system, target->data.integer, buff, 128);
 		if (sz == 0) return(null);
 
-		byte *data = thalloc_alloc(align(sz));
+		byte *data = (byte *)thalloc_alloc(align(sz));
 		copymemb(buff, data, sz);
 		bool b = perlucidus_objwrite(new, string, data);
 		if (!b) return(null);
 		return(new);
 	}
 
-	/* XXX do string -> word */
+	if (target->type == string && type == integer) {
+		word data = perlucidus_convert_string_to_integer(system, target->data.string);
+		perlucidus_objwrite(new, integer, &data);
+		return(new);
+	}
 
 	return(null);
 }
 
 bool perlucidus_objcpy (struct system *system, struct object *src, struct object *dst) {
 	if (src == null || dst == null) return(false);
+
+	word id = dst->id;
+	if (src->type == string) copymemb((const byte *)src->data.string, (byte *)dst->data.string, src->size);
+
 	copymemb((const byte *)src, (byte *)dst, sizeof(struct object));
+	dst->id = id;
 	return(true);
 }
 

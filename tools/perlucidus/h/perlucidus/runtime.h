@@ -33,12 +33,11 @@ struct object *perlucidus_lookupobj (struct system *system, word id);
 struct object *perlucidus_alloc (struct system *system, enum objtype type, word size);
 bool perlucidus_objread (struct object *object, enum objtype type, void *result);
 bool perlucidus_objwrite (struct object *object, enum objtype type, void *value);
+bool perlucidus_objcpy (struct system *system, struct object *src, struct object *dst);
 bool perlucidus_free (struct object *object);
 bool perlucidus_refinc (struct object *object);
 bool perlucidus_refdec (struct object *object);
 bool perlucidus_sweep (struct system *system);
 bool perlucidus_freefancy (struct system *system, word id);
-
-#include "runtime/core.c"
 
 #endif
