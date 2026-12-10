@@ -43,6 +43,7 @@ __fault_handler_1_ret_0:
 	printl "heap"
 	printl " ove"
 	printl "rrun"
+	printl "\n\0\0\0"
 
 	jmpl __fault_halt
 
@@ -68,7 +69,7 @@ __fault_handler_3_ret_0:
 	printl "modu"
 	printl "lo b"
 	printl "y ze"
-	printl "ro\0\0"
+	printl "ro\n\0"
 
 	jmpl __fault_halt
 
@@ -82,7 +83,7 @@ __fault_handler_4_ret_0:
 	printl "lid "
 	printl "inte"
 	printl "rrup"
-	printl "t\0\0\0"
+	printl "t\n\0\0"
 
 	jmpl __fault_halt
 
@@ -96,6 +97,7 @@ __fault_handler_5_ret_0:
 	printl "lid "
 	printl "regi"
 	printl "ster"
+	printl "\n\0\0\0"
 
 	jmpl __fault_halt
 
