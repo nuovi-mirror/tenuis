@@ -337,3 +337,10 @@ Extras
 			a stub, but is very much nice to have. The compiler generates
 			calls to _start_2 without providing it, however, so it must
 			be provided in at least the most basic form.
+
+		start/mon.asm - Embedded monitor
+
+			This is the Forth-like language interpreter which is given
+			control of the processor on faults using libt start2 handling.
+			This can be used to modify and inspect processor state
+			and diagnose the issue.
