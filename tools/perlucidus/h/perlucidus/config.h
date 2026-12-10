@@ -7,6 +7,10 @@
 #define perlucidus_errcode_generic 1
 #define perlucidus_errcode_ioerr 2
 #define perlucidus_errcode_allocerr 3
+#define perlucidus_errcode_rfail 4
+#define perlucidus_errcode_wfail 5
+#define perlucidus_errcode_invaluse 6
+#define perlucidus_errcode_followfail 7
 
 #define __perlucidus_config_maxobjs 128
 

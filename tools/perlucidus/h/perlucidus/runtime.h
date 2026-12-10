@@ -31,6 +31,7 @@ struct system {
 
 struct object *perlucidus_lookupobj (struct system *system, word id);
 struct object *perlucidus_alloc (struct system *system, enum objtype type, word size);
+struct object *perlucidus_follow (struct system *system, struct object *object);
 bool perlucidus_objread (struct object *object, enum objtype type, void *result);
 bool perlucidus_objwrite (struct object *object, enum objtype type, void *value);
 bool perlucidus_objcpy (struct system *system, struct object *src, struct object *dst);

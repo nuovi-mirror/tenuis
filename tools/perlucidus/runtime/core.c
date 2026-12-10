@@ -58,6 +58,18 @@ struct object *perlucidus_alloc (struct system *system, enum objtype type, word 
 	return(object);
 }
 
+struct object *perlucidus_follow (struct system *system, struct object *object) {
+	if (system == null || object == null) perlucidus_fault(system, "perlucidus_follow", "Invalid usage!", perlucidus_errcode_invaluse, perlucidus_errclass_fatal);
+	struct object *target = object;
+
+	while (true) {
+		if (target->type == reference) target = target->data.reference;
+		if (target->type != reference) break;
+	}
+
+	return(target);
+}
+
 struct object *perlucidus_objconv (struct system *system, struct object *src, enum objtype type) {
 	if (src == null) return(null);
 	struct object *target = src;
