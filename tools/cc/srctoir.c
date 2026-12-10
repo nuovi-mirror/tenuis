@@ -376,15 +376,15 @@ char *irtype (Type t) {
 }
 
 const char *agg_name (Agg *a) {
-	char buf[128];
+	static char buf[128];
 
 	snprintf(buf, sizeof buf, "%s %s", a->isunion ? "union" : "struct", a->tag[0] ? a->tag : "<anonymous>");
 	return buf;
 }
 
 const char *tstr (Type t) {
-	char buf[8][128];
-	int k;
+	static char buf[8][128];
+	static int k;
 	char *b = buf[k++ & 7];
 	const char *bn = "?";
 	int i, n = 0;
@@ -2093,7 +2093,14 @@ void parse_base (Type *t) {
 		advance();
 		if (is_kw("double") || is_kw("bool") || is_kw("void"))
 			fail("'%s' cannot be %s", cur()->text, uns ? "unsigned" : "signed");
-		if (is_kw("dword")) { *t = mkt(B_DWORD); advance(); }
+		if ((td = typename_at(tp, &nw)) != NULL) {	/* a typedef: "unsigned int", "unsigned long long" */
+			*t = td->type;
+			if (t->ptr || t->agg || !(t->base == B_BYTE || t->base == B_WORD || t->base == B_DWORD))
+				fail("'%s' cannot be %s", tstr(td->type), uns ? "unsigned" : "signed");
+			while (nw-- > 0) advance();
+			cnst |= t->bconst;
+		}
+		else if (is_kw("dword")) { *t = mkt(B_DWORD); advance(); }
 		else if (is_kw("byte")) { *t = mkt(B_BYTE); advance(); }
 		else { *t = mkt(B_WORD); if (is_kw("word")) advance(); }
 		if (!uns && t->base == B_BYTE) fail("signed byte is not supported (a byte is zero extended)");
