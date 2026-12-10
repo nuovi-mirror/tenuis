@@ -109,48 +109,6 @@ __fault_pban:			; print a lil banner
 
 	jmpr r54		; return
 
-__fault_paddr:			; print an address
-	popr r54		; return addres
-	popr r55		; load the address
-	loadfhirr r55, r56	; the instruction
-
-				; print the address
-	pushr r0
-	pushr r1
-	pushr r2
-
-	loadrr r55, r0
-	loadlr __strbuff, r1
-	loadlr 3, r2
-	intl 2
-	loadlr __strbuff, r0
-	intl 0
-
-	popr r2
-	popr r1
-	popr r0
-
-	printl ": \0\0"
-				; print the data
-	pushr r0
-	pushr r1
-	pushr r2
-
-	loadrr r56, r0
-	loadlr __strbuff, r1
-	loadlr 3, r2
-	intl 2
-	loadlr __strbuff, r0
-	intl 0
-
-	popr r2
-	popr r1
-	popr r0
-
-
-	printl "\n\0\0\0"
-	jmpr r54		; return
-
 __fault_halt:			; halt the vm
 	printl "halt"
 	printl "ing "
