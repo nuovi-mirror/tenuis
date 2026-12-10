@@ -259,3 +259,81 @@ routines that are generally useful to everyday applications.
 							entries on stack allocator.
 							Returns boolean true on
 							success and false on fail.
+
+		vfs.h - File operations through the VM VFS
+			Defines
+				VFSERRGENERIC    - Generic VFS error code
+				VFSERRINVALPATH  - VFS error code for invalid paths
+				VFSERRRESTRICTED - VFS error code for restriced paths
+				VFSERRINTERNAL   - VFS internal error
+				VFSERRUSAGE      - VFS error for bad usage
+				VFSERRFLAGS      - VFS error for invalid flags map
+				VFSERRCLOSE      - VFS error on closing a VFD
+
+				VFSFLAGS_R       - VFS flags for read-only
+				VFSFLAGS_W	 - VFS flags for write-only
+				VFSFLAGS_RW	 - VFS flags for read-write
+
+			Functions
+				word, word rvfsopen (const byte *path, word pathlen,
+					word flags) - Open a file, raw interrupt;
+						Requests a raw interrupt to open
+						a file. Takes the path, the length
+						of the path, and the flags to
+						open it with, returns an error code
+						and garbage or zero and a VFD.
+				word, rvfsclose (word vfd) - Close a VFD via
+					a raw interrupt, returns 0 or an
+					error. The VFD is no longer valid,
+					even if there was an error.
+				word, word rvfsread (word vfd, byte *buff, 
+					word lenhi, word lenlo, word offsethi,
+					word offsetlo) - Raw read of a VFD,
+						takes the VFD, the buffer to read it
+						into, the high and low of the size of
+						data to read, and the high and low of
+						the offset to read it at. Returns an
+						error code and garbage or zero and
+						the number of bytes read. Attempts to
+						read hi/lo bytes into the buffer at
+						hi/lo offset.
+				word, word rvfswrite (word vfd, const byte *buff, 
+					word lenhi, word lenlo, word offsethi, 
+					word offsetlo) - Raw write through a VFD.
+						Attempts to write hi/lo bytes onto hi/lo
+						offset into the vfd from buff. Returns
+						the error code and garbage or zero and
+						the number of bytes written.
+				bool, word vfsopen (const byte *path, word flags) -
+					Open a file, returns either false and an error
+					code or true and a valid VFD.
+				bool, word vfsclose (word vfd) - Close a VFD. Returns
+					either false and an error code or true and
+					garbage.
+				bool, word vfsread (word vfd, byte *buff,
+					dword bytes, dword offset) - Read through
+						a VFD into buff for bytes bytes at
+						offset offset. Returns either
+						false and an error code or true
+						and the number of bytes read.
+				bool, word vfswrite (word vfd, const byte *buff, 
+					dword bytes, dword offset) - Write through
+						a VFD of bytes bytes at offset offset
+						from byte buff. Returns either false
+						and an error code or true and the
+						number of bytes written.
+
+
+Extras
+
+		start/start2.asm - Libt startup code
+
+			This provides the _start_2 routine, a routine called in-between
+			_start (the program entry point, which initializes a basic
+			runtime), which is set up by the compiler, and main(), the
+			program entry point. This handles noncritical tasks, such as
+			setting up a fault handler table so errors do not cause a
+			double fault. This routine is not required and can simply be
+			a stub, but is very much nice to have. The compiler generates
+			calls to _start_2 without providing it, however, so it must
+			be provided in at least the most basic form.
