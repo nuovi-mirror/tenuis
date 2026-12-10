@@ -207,6 +207,16 @@ __fault_pban:			; print a lil banner
 
 	jmpr r54		; return
 
+__fault_restart:		; restart the program
+	printl "Rest"
+	printl "arti"
+	printl "ng t"
+	printl "he p"
+	printl "rogr"
+	printl "am\n\0"
+
+	jmpl _start
+
 __fault_halt:			; enter the monitor
 	printl "Star"
 	printl "ting"
@@ -215,7 +225,7 @@ __fault_halt:			; enter the monitor
 	printl "itor"
 	printl "\n\0\0\0"
 
-	pushl _start		; attempt to restart the program
+	pushl __fault_restart	; attempt to restart the program
 	pushl _m_entry		; the monitor entry
 	iret			; return to the monitor entry
 

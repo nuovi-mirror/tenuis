@@ -140,7 +140,18 @@ char *mklabel (const char *a, const char *b) {
 
 /* symbols */
 
-int classify (Toks *t, int from, int to) {
+/* a type may start with Signed or Unsigned: 0 for neither, 1 for Signed, 2 for Unsigned */
+int sign_of (Toks *t, int from) {
+	const char *a = tk(t, from);
+
+	return !strcmp(a, "Signed") ? 1 : !strcmp(a, "Unsigned") ? 2 : 0;
+}
+
+int is_unsigned (Toks *t, int from) {
+	return sign_of(t, from) == 2;
+}
+
+int base_type (Toks *t, int from, int to) {
 	const char *a = tk(t, from), *b = tk(t, from + 1);
 
 	if (to - from == 1) {
@@ -155,6 +166,21 @@ int classify (Toks *t, int from, int to) {
 		if (!strcmp(a, "DWord")) return T_DPTR;
 	}
 	fail("unknown type '%s'", a);
+}
+
+int classify (Toks *t, int from, int to) {
+	int sign = sign_of(t, from), type;
+
+	if (sign) {
+		if (to - from < 2) fail("'%s' needs a type after it", tk(t, from));
+		from++;
+	}
+	type = base_type(t, from, to);
+	if (sign && (type == T_BOOL || type == T_DOUBLE))
+		fail("%s does not apply to a %s", tk(t, from - 1), tk(t, from));
+	if (sign == 1 && type == T_BYTE)
+		fail("Signed Byte is not supported (a Byte is zero extended)");
+	return type;
 }
 
 /* how many words a value of this type takes on the stack and in memory */
@@ -206,7 +232,7 @@ int fn_local (Fn *f, const char *name) {
 }
 
 /* a new variable: a register (a d register for a DWord or a Double), or zeroed memory: a word, or two for those */
-Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type) {
+Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type, int uns) {
 	Sym *s;
 
 	if (sym_find(tab, name)) fail("'%s' is defined twice", name);
@@ -214,6 +240,7 @@ Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type) {
 	s->name = xstrdup(name);
 	s->label = mklabel(prefix, name);
 	s->type = type;
+	s->uns = uns;
 	s->reg = -1;
 	s->used = 1;
 	if (tab == &ltab && cur && cur->planned) {
@@ -444,6 +471,7 @@ void parse_hdr (Toks *t, Hdr *h) {
 	h->npw = 0;
 	h->variadic = 0;
 	h->ptype = xmalloc((unsigned long)t->n * sizeof *h->ptype);
+	h->puns = xmalloc((unsigned long)t->n * sizeof *h->puns);
 	h->pname = xmalloc((unsigned long)t->n * sizeof *h->pname);
 	i = j + 3;
 	if (i == t->n - 1 || (i + 1 == t->n - 1 && !strcmp(t->v[i], "None"))) return;
@@ -456,6 +484,7 @@ void parse_hdr (Toks *t, Hdr *h) {
 			}
 			if (i - s < 2) fail("malformed parameter");
 			h->ptype[h->nparams] = classify(t, s, i - 1);
+			h->puns[h->nparams] = is_unsigned(t, s);
 			h->npw += words_of(h->ptype[h->nparams]);
 			h->pname[h->nparams] = t->v[i - 1];
 			h->nparams++;
@@ -1015,6 +1044,10 @@ void emit_consts (void) {
 
 /* instructions */
 
+int is_uns (Opnd a, Opnd b) {
+	return (!a.lit && a.sym->uns) || (!b.lit && b.sym->uns);
+}
+
 /* is the operand the literal n? */
 int lit_is (Opnd o, long long n) {
 	return o.lit && is_number(o.text) && strtoll(o.text, NULL, 10) == n;
@@ -1093,6 +1126,7 @@ void binop_d (int op, Opnd a, Opnd b, Sym *d) {
 	int rr = dwr(d, 2);
 
 	if (!n) fail("this operation does not apply to a Double");
+	if (d->type == T_DWORD && (op == DIV || op == MOD) && is_uns(a, b)) n = op == DIV ? "dwudiv" : "dwumod";
 
 	if (!a.lit && b.lit && alu[op].comm) {		/* only a literal may come first */
 		Opnd x = a;
@@ -1135,15 +1169,17 @@ void unop_d (int neg, Opnd a, Sym *d) {
 	dstr(rr, d);
 }
 
-void dcmp (Opnd a, Opnd b) {
+void dcmp (Opnd a, Opnd b, int uns) {
+	const char *n = uns ? "dwucmp" : "dwcmp";
+
 	if (a.lit && !b.lit) {
-		ins("dwcmpldr %s, %s, d%d, r3", dhi(a), dlo(a), drd(b, 1));
+		ins("%sldr %s, %s, d%d, r3", n, dhi(a), dlo(a), drd(b, 1));
 	} else if (b.lit) {
-		ins("dwcmpdlr d%d, %s, %s, r3", drd(a, 0), dhi(b), dlo(b));
+		ins("%sdlr d%d, %s, %s, r3", n, drd(a, 0), dhi(b), dlo(b));
 	} else {
 		int ra = drd(a, 0), rb = drd(b, 1);
 
-		ins("dwcmpddr d%d, d%d, r3", ra, rb);
+		ins("%sddr d%d, d%d, r3", n, ra, rb);
 	}
 }
 
@@ -1182,6 +1218,8 @@ int count_words (Opnd *v, int n) {
 }
 
 void binop (int op, Opnd a, Opnd b, Sym *d) {
+	int uns = (op == DIV || op == MOD) && is_uns(a, b);	/* before the operands are rewritten */
+
 	/* x + 1 and x - 1 back into x: bump it in place */
 	if ((op == ADD || op == SUB) && !a.lit && a.sym == d && lit_is(b, 1)) {
 		ins("%s%c %s", op == ADD ? "inc" : "dec", skind(d), stext(d));
@@ -1223,7 +1261,8 @@ void binop (int op, Opnd a, Opnd b, Sym *d) {
 			b = scratch(2);
 		}
 	}
-	ins("%s%c%c%c %s, %s, %s", alu[op].base, kind(a), kind(b), skind(d), otext(a), otext(b), stext(d));
+	ins("%s%c%c%c %s, %s, %s", uns ? (op == DIV ? "udiv" : "umod") : alu[op].base,
+	    kind(a), kind(b), skind(d), otext(a), otext(b), stext(d));
 }
 
 /* the bit of cmprrr's result that says whether a OP b */
@@ -1256,7 +1295,7 @@ void cmp_result (int bit, Sym *d) {
 void compare (Opnd a, const char *op, Opnd b, Sym *d) {
 	int bit = cmpbit(op), ra = rd(a, 1), rb = rd(b, 2);
 
-	ins("cmprrr r%d, r%d, r3", ra, rb);
+	ins("%s r%d, r%d, r3", is_uns(a, b) ? "ucmprrr" : "cmprrr", ra, rb);
 	cmp_result(bit, d);
 }
 
@@ -1264,12 +1303,10 @@ void compare_d (Opnd a, const char *op, Opnd b, Sym *d) {
 	int bit = cmpbit(op);
 
 	if (bit == 3 || bit == 5 || bit == 7 || bit == 9) fail("'%s' only compares Doubles", op);
-	dcmp(a, b);
+	dcmp(a, b, is_uns(a, b));
 	cmp_result(bit, d);
 }
 
-/* Doubles compare through fpcmp, whose result has a bit for every test and for its
-   complement; with a NaN every test is false and every complement true */
 void compare_f (Opnd a, const char *op, Opnd b, Sym *d) {
 	int bit = cmpbit(op);
 
@@ -1278,7 +1315,7 @@ void compare_f (Opnd a, const char *op, Opnd b, Sym *d) {
 }
 
 void branch (const char *lab, Opnd a, const char *op, Opnd b) {
-	int bit = cmpbit(op), ra, rb;
+	int bit = cmpbit(op), ra, rb, uns = is_uns(a, b);
 
 	if (bit == 3 || bit == 5 || bit == 7 || bit == 9) fail("'%s' only compares Doubles", op);
 
@@ -1307,12 +1344,12 @@ void branch (const char *lab, Opnd a, const char *op, Opnd b) {
 	}
 	ra = rd(a, 1);
 	rb = rd(b, 2);
-	ins("cmprrr r%d, r%d, r3", ra, rb);
+	ins("%s r%d, r%d, r3", uns ? "ucmprrr" : "cmprrr", ra, rb);
 	ins("%s r3, %s", bit == 2 ? "jmpgrl" : "jmpgerl", lab);
 }
 
 void branch_d (const char *lab, Opnd a, const char *op, Opnd b) {
-	int bit = cmpbit(op);
+	int bit = cmpbit(op), uns = is_uns(a, b);
 
 	if (bit == 3 || bit == 5 || bit == 7 || bit == 9) fail("'%s' only compares Doubles", op);
 
@@ -1324,7 +1361,7 @@ void branch_d (const char *lab, Opnd a, const char *op, Opnd b) {
 		b = x;
 		bit = bit == 4 ? 2 : 6;
 	}
-	dcmp(a, b);
+	dcmp(a, b, uns);
 	ins("%s r3, %s", bit == 0 ? "jmperl" : bit == 1 ? "jmpnerl" : bit == 2 ? "jmpgrl" : "jmpgerl", lab);
 }
 
@@ -1382,8 +1419,6 @@ void convert_f (Opnd a, int to, int sgn, Sym *d) {
 		if (a.isd) {				/* a DWord */
 			ins("%s d%d, d%d", sgn ? "fpitofdd" : "fpuitofdd", drd(a, 0), rr);
 		} else {
-			/* a byte or a Boolean is small enough for the signed conversion to be right; an
-			   unsigned word is zero extended to 64 bits first */
 			int ra = rd(a, 1), small = !a.lit && (a.sym->type == T_BYTE || a.sym->type == T_BOOL);
 
 			if (sgn || small) {
@@ -2008,7 +2043,7 @@ void fn_begin (Toks *t) {
 	parse_hdr(t, &h);
 	begin_body(fn_get(h.name));
 	for (i = 0; i < h.nparams; i++) {
-		Sym *p = sym_add(&ltab, cur->name, h.pname[i], h.ptype[i]);
+		Sym *p = sym_add(&ltab, cur->name, h.pname[i], h.ptype[i], h.puns[i]);
 
 		if (p->type == T_DWORD) {	/* high word first. r1 still holds the argument count */
 			int rr = dwr(p, 0);
@@ -2023,8 +2058,8 @@ void fn_begin (Toks *t) {
 	}
 	if (h.variadic) {
 		/* extra args sit on the stack */
-		cur_vb = sym_add(&ltab, cur->name, ".vb", T_WORD);
-		cur_vn = sym_add(&ltab, cur->name, ".vn", T_WORD);
+		cur_vb = sym_add(&ltab, cur->name, ".vb", T_WORD, 0);
+		cur_vn = sym_add(&ltab, cur->name, ".vn", T_WORD, 0);
 		ins("loadrh r63, %s", cur_vb->label);
 		ins("addlrr %s, r1, r2", negate_lit(xsprintf("%d", h.npw)));
 		ins("loadrh r2, %s", cur_vn->label);
@@ -2099,7 +2134,7 @@ void gen (void) {
 			from = !strcmp(tk(&t, 1), "Constant") ? 2 : 1;
 			if (!strcmp(op, "External") && sym_find(&gtab, tk(&t, t.n - 1))) continue;
 			sym_add(infn ? &ltab : &gtab, infn ? cur->name : "g", t.v[t.n - 1],
-				classify(&t, from, t.n - 1));
+				classify(&t, from, t.n - 1), is_unsigned(&t, from));
 		} else if (!strcmp(op, "Initialize")) {
 			begin_body(fn_find(".init"));
 			emit_consts();

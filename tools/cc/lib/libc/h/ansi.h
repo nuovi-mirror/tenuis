@@ -1,11 +1,6 @@
 #ifndef __ansi__
 #define __ansi__
 
-/* removed signed/unsigned distinction
- * since it cannot be assumed here */
-#define unsigned
-#define signed
-
 /* remove things this cannot represent
  * cleanly or easily */
 #define register
@@ -50,14 +45,15 @@ typedef byte char;
 typedef word short;
 typedef double float;
 
-/* fixed sizes */
-typedef byte uint8_t;
-typedef word uint32_t;
-typedef dword uint64_t;
-
-typedef byte int8_t;
-typedef word int32_t;
+/* fixed sizes
+ * XXX no signed byte or 16bit type
+ * can be provided */
 typedef dword int64_t;
+typedef word int32_t;
+
+typedef unsigned dword uint64_t;
+typedef unsigned word uint32_t;
+typedef unsigned byte uint8_t;
 
 /* extras */
 typedef word size_t;

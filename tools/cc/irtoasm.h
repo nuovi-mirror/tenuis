@@ -53,6 +53,7 @@ typedef struct Sym {
 	int type;
 	int reg;		/* the register it lives in, or -1 for a word of memory */
 	int used;		/* anything in the function ever mentions it */
+	int uns;		/* declared Unsigned: it is divided and compared with the unsigned opcodes */
 } Sym;
 
 typedef struct SymTab {
@@ -119,6 +120,7 @@ typedef struct Hdr {
 	int nrets, nparams;
 	int variadic;		/* the parameter list ends in "..." */
 	int *ptype;
+	int *puns;		/* the parameters that were declared Unsigned */
 	char **pname;
 	int *rtype;		/* return types, nrets of them */
 	int nrw, npw;		/* words returned, words of named parameters */

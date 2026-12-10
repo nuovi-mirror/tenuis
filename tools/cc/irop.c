@@ -535,6 +535,8 @@ const char *opd_type (Fn *f, Opd *o) {
 
 int classify (const char *s) {
 	if (!s) return T_UNK;
+	if (!strncmp(s, "Unsigned ", 9)) s += 9;	/* only how it is divided and compared */
+	else if (!strncmp(s, "Signed ", 7)) s += 7;
 	if (!strcmp(s, "Word")) return T_WORD;
 	if (!strcmp(s, "Byte")) return T_BYTE;
 	if (!strcmp(s, "Boolean")) return T_BOOL;
@@ -616,6 +618,16 @@ int rclass (Instr *in, int i) {
 	return R_ANY;
 }
 
+/* a variable declared Unsigned */
+int uns_type (const char *type) {
+	return type && !strncmp(type, "Unsigned ", 9);
+}
+
+int sign_matters (Instr *in) {
+	return (in->kind == K_BIN && (in->op == BO_DIV || in->op == BO_MOD)) ||
+	       in->kind == K_COMPARE || in->kind == K_BRANCH;
+}
+
 int subst (Fn *f, Instr *in, int i) {
 	Opd *o = rslot(in, i);
 	int cls = rclass(in, i);
@@ -625,12 +637,14 @@ int subst (Fn *f, Instr *in, int i) {
 	l = &f->loc[o->loc];
 	if (l->fkind == F_LIT) {
 		if (cls != R_ANY) return 0;
+		if (sign_matters(in) && uns_type(l->type)) return 0;
 		*o = l->fval;
 		return 1;
 	}
 	if (l->fkind == F_COPY) {
 		s = &f->loc[l->fval.loc];
 		if (cls == R_SAME && strcmp(s->type, l->type)) return 0;
+		if (sign_matters(in) && uns_type(s->type) != uns_type(l->type)) return 0;
 		*o = l->fval;
 		return 1;
 	}

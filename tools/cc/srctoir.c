@@ -244,6 +244,7 @@ int tok_is_typename (Tok *t) {
 int tok_starts_type (Tok *t) {
 	return t->kind == T_IDENT && (strcmp(t->text, "word") == 0 || strcmp(t->text, "dword") == 0 || strcmp(t->text, "double") == 0 || strcmp(t->text, "byte") == 0 ||
 		strcmp(t->text, "bool") == 0 || strcmp(t->text, "void") == 0 || strcmp(t->text, "const") == 0 ||
+		strcmp(t->text, "signed") == 0 || strcmp(t->text, "unsigned") == 0 ||
 		strcmp(t->text, "struct") == 0 || strcmp(t->text, "union") == 0 || strcmp(t->text, "enum") == 0 ||
 		tok_is_typename(t));
 }
@@ -294,7 +295,19 @@ int addr_taken (const char *name, int lo, int hi) {
 Type mkt (Base b) {
 	Type t;
 
-	t.base = b; t.ptr = 0; t.bconst = 0; t.tconst = 0; t.agg = NULL;
+	t.base = b; t.ptr = 0; t.bconst = 0; t.tconst = 0; t.uns = 0; t.agg = NULL;
+	return t;
+}
+
+int type_uns (Type t) {
+	return t.uns && t.ptr == 0 && (t.base == B_WORD || t.base == B_DWORD);
+}
+
+/* an integer type of this base, unsigned as like is */
+Type mkt_s (Base b, Type like) {
+	Type t = mkt(b);
+
+	t.uns = type_uns(like) && (b == B_WORD || b == B_DWORD);
 	return t;
 }
 
@@ -352,8 +365,9 @@ char *irtype (Type t) {
 		case B_VOID: return "None";
 		case B_BOOL: return "Boolean";
 		case B_BYTE: return "Byte";
-		case B_WORD: case B_INT: return "Word";
-		case B_DWORD: return "DWord";
+		case B_WORD: return t.uns ? "Unsigned Word" : "Word";
+		case B_INT: return "Word";
+		case B_DWORD: return t.uns ? "Unsigned DWord" : "DWord";
 		case B_DOUBLE: return "Double";
 		case B_NULL: return "Word Pointer";
 		case B_AGG: return "Word Pointer";	/* the IR only ever sees the address of a struct */
@@ -386,7 +400,7 @@ const char *tstr (Type t) {
 		case B_NULL: bn = "null"; break;
 		case B_AGG: bn = t.agg ? agg_name(t.agg) : "struct"; break;
 	}
-	n += snprintf(b + n, 128 - (unsigned long)n, "%s%s", t.bconst ? "const " : "", bn);
+	n += snprintf(b + n, 128 - (unsigned long)n, "%s%s%s", t.bconst ? "const " : "", t.uns && (t.base == B_BYTE || t.base == B_WORD || t.base == B_DWORD) ? "unsigned " : "", bn);
 	if (t.ptr) n += snprintf(b + n, 128 - (unsigned long)n, " ");
 	for (i = 0; i < t.ptr && n < 124; i++) b[n++] = '*';
 	b[n] = 0;
@@ -559,8 +573,6 @@ const char *inv_cmp (const char *op) {
 	return ">";
 }
 
-/* the opposite of a comparison of doubles. Not the other test: with a NaN every test is false, so
-   the opposite of "<" is not ">=" but "not <", which the IR spells "!<" */
 const char *inv_cmp_f (const char *op) {
 	if (strcmp(op, "==") == 0) return "!=";
 	if (strcmp(op, "!=") == 0) return "==";
@@ -644,6 +656,44 @@ Val to_dword (Val v) {
 		return v;
 	}
 	return emit_convert(v, mkt(B_DWORD), 0);
+}
+
+/* a byte, word or integer as the dword type to, which is unsigned or not */
+Val to_dword_as (Val v, Type to) {
+	Type t = mkt_s(B_DWORD, to);
+
+	if (v.kind == V_LIT) {
+		v.type = t;
+		return v;
+	}
+	return emit_convert(v, t, 0);
+}
+
+/* v as the integer type to, which is its own type but for the signedness. The IR takes the
+   signedness from the variable, so a value that changes it needs a variable of its own */
+Val resign (Val v, Type to) {
+	Type t = mkt_s(to.base, to);
+	char *n;
+
+	if (type_uns(v.type) == type_uns(t)) return v;
+	if (v.kind == V_LIT) {
+		v.type = t;
+		return v;
+	}
+	n = new_temp(t);
+	emit("Move %s -> %s", v.op, n);
+	return reg_val(t, n);
+}
+
+/* a constant has no signedness in the IR. When it is the only unsigned operand, it goes in an
+   unsigned variable, for the IR to take the operation's signedness from */
+Val uns_lit (Val v, Val other) {
+	char *t;
+
+	if (v.kind != V_LIT || !type_uns(v.type) || (other.kind != V_LIT && type_uns(other.type))) return v;
+	t = new_temp(v.type);
+	emit("Move %s -> %s", v.op, t);
+	return reg_val(v.type, t);
 }
 
 /* a byte, word, dword, bool or integer as a double. An integer constant is worked out here, rounded
@@ -815,19 +865,19 @@ Val do_cast (Val v, Type to) {
 			return reg_val(mkt(B_BOOL), t);
 		}
 		if (to.base == B_DWORD) {
-			if (is_dwt(from)) return v;
-			if (is_intlike(from)) return to_dword(v);
-			if (is_boolt(from) || is_ptrt(from) || is_nullt(from)) return emit_convert(v, mkt(B_DWORD), 0);
+			if (is_dwt(from)) return resign(v, to);
+			if (is_intlike(from)) return to_dword_as(v, to);
+			if (is_boolt(from) || is_ptrt(from) || is_nullt(from)) return emit_convert(v, mkt_s(B_DWORD, to), 0);
 		}
 		if (is_dwt(from)) {			/* to a byte or a word: the low part */
 			if (v.kind == V_LIT) {
 				long long n = to.base == B_BYTE ? (v.lit & 0xFF) : (long long)((unsigned long long)v.lit & 0xFFFFFFFFULL);
 				Val r = lit_int(n);
 
-				r.type = mkt(to.base);
+				r.type = mkt_s(to.base, to);
 				return r;
 			}
-			return emit_convert(v, mkt(to.base), 0);
+			return emit_convert(v, mkt_s(to.base, to), 0);
 		}
 		if (is_intlike(from)) {
 			if (v.kind == V_LIT) {
@@ -835,14 +885,14 @@ Val do_cast (Val v, Type to) {
 					v.wide ? (long long)((unsigned long long)v.lit & 0xFFFFFFFFULL) : v.lit;
 				Val r = lit_int(n);
 
-				r.type = mkt(to.base);
+				r.type = mkt_s(to.base, to);
 				return r;
 			}
-			if (from.base == to.base) return v;
-			return emit_convert(v, mkt(to.base), 0);
+			if (from.base == to.base) return resign(v, to);
+			return emit_convert(v, mkt_s(to.base, to), 0);
 		}
-		if (is_boolt(from)) return emit_convert(v, mkt(to.base), 0);
-		if ((is_ptrt(from) || is_nullt(from)) && to.base == B_WORD) return emit_convert(v, mkt(B_WORD), 0);
+		if (is_boolt(from)) return emit_convert(v, mkt_s(to.base, to), 0);
+		if ((is_ptrt(from) || is_nullt(from)) && to.base == B_WORD) return emit_convert(v, mkt_s(B_WORD, to), 0);
 	} else {
 		if (is_nullt(from)) { v.type = to; return v; }
 		if (is_dwt(from)) return do_cast(do_cast(v, mkt(B_WORD)), to);	/* by way of its low word */
@@ -919,19 +969,25 @@ Val do_arith (const char *op, Val l, Val r, const char *dest) {
 	if (shift && val_is_d(l)) {		/* the result is as wide as the left side; the count may be a word */
 		l = to_dword(l);
 		if (!is_dwt(r.type)) r = to_word(r);
-		rt = mkt(B_DWORD);
+		rt = mkt_s(B_DWORD, l.type);		/* as the left side is */
 	} else if (shift) {			/* a word, shifted by a count that is at most 63 anyway */
 		l = to_word(l);
 		r = to_word(r);
-		rt = wt;
+		rt = mkt_s(B_WORD, l.type);
 	} else if (val_is_d(l) || val_is_d(r)) {	/* a dword beside anything: both are dwords */
 		l = to_dword(l);
 		r = to_dword(r);
 		rt = mkt(B_DWORD);
+		rt.uns = type_uns(l.type) || type_uns(r.type);	/* a word beside it is a dword, not unsigned */
 	} else {
 		l = to_word(l);
 		r = to_word(r);
 		rt = wt;
+		rt.uns = type_uns(l.type) || type_uns(r.type);
+	}
+	if (!strcmp(kind, "/") || !strcmp(kind, "%")) {
+		l = uns_lit(l, r);
+		r = uns_lit(r, l);
 	}
 	d = dest ? (char *)dest : new_temp(rt);
 	if (strcmp(kind, "+") == 0) emit("Add %s, %s -> %s", l.op, r.op, d);
@@ -992,6 +1048,8 @@ Val do_compare (const char *op, Val l, Val r) {
 	} else if (is_arith(l.type) && is_arith(r.type) && (val_is_d(l) || val_is_d(r))) {
 		l = to_dword(l);
 		r = to_dword(r);
+		l = uns_lit(l, r);
+		r = uns_lit(r, l);
 		if (l.kind == V_LIT && r.kind == V_LIT) {
 			char *t = new_temp(mkt(B_DWORD));
 
@@ -1001,6 +1059,8 @@ Val do_compare (const char *op, Val l, Val r) {
 	} else if (is_intlike(l.type) && is_intlike(r.type)) {
 		l = to_word(l);
 		r = to_word(r);
+		l = uns_lit(l, r);
+		r = uns_lit(r, l);
 	} else if ((is_ptrt(l.type) || is_nullt(l.type)) && (is_ptrt(r.type) || is_nullt(r.type))) {
 		if (!is_nullt(l.type) && !is_nullt(r.type) && strcmp(irtype(l.type), irtype(r.type)) != 0)
 			fail("cannot compare %s with %s (cast one side)", tstr(l.type), tstr(r.type));
@@ -1554,17 +1614,19 @@ Val parse_unary_ex (int top) {
 			return r;
 		}
 		if (is_dwt(v.type)) {
-			char *t = new_temp(mkt(B_DWORD));
+			Type rt = mkt_s(B_DWORD, v.type);
+			char *t = new_temp(rt);
 
 			emit("Negate %s -> %s", v.op, t);
-			return reg_val(mkt(B_DWORD), t);
+			return reg_val(rt, t);
 		}
 		{
-			char *t = new_temp(mkt(B_WORD));
+			Type rt = mkt_s(B_WORD, v.type);
+			char *t = new_temp(rt);
 
 			v = to_word(v);
 			emit("Negate %s -> %s", v.op, t);
-			return reg_val(mkt(B_WORD), t);
+			return reg_val(rt, t);
 		}
 	}
 	if (is_p("~")) {
@@ -1579,15 +1641,15 @@ Val parse_unary_ex (int top) {
 				r.type = mkt(B_DWORD);
 				return r;
 			}
-			t = new_temp(mkt(B_DWORD));
+			t = new_temp(mkt_s(B_DWORD, v.type));
 			emit("Not %s -> %s", v.op, t);
-			return reg_val(mkt(B_DWORD), t);
+			return reg_val(mkt_s(B_DWORD, v.type), t);
 		}
 		v = to_word(v);
 		if (!is_intlike(v.type)) fail("cannot apply '~' to %s", tstr(v.type));
-		t = new_temp(mkt(B_WORD));
+		t = new_temp(mkt_s(B_WORD, v.type));
 		emit("Not %s -> %s", v.op, t);
-		return reg_val(mkt(B_WORD), t);
+		return reg_val(mkt_s(B_WORD, v.type), t);
 	}
 	if (is_p("!")) {
 		advance();
@@ -2023,6 +2085,21 @@ void parse_base (Type *t) {
 			t->tconst = 1;
 			if (t->ptr == 0) t->bconst = 1;
 		}
+		return;
+	}
+	if (is_kw("signed") || is_kw("unsigned")) {
+		int uns = is_kw("unsigned");
+
+		advance();
+		if (is_kw("double") || is_kw("bool") || is_kw("void"))
+			fail("'%s' cannot be %s", cur()->text, uns ? "unsigned" : "signed");
+		if (is_kw("dword")) { *t = mkt(B_DWORD); advance(); }
+		else if (is_kw("byte")) { *t = mkt(B_BYTE); advance(); }
+		else { *t = mkt(B_WORD); if (is_kw("word")) advance(); }
+		if (!uns && t->base == B_BYTE) fail("signed byte is not supported (a byte is zero extended)");
+		t->uns = uns;
+		t->bconst = cnst;
+		t->tconst = cnst;
 		return;
 	}
 	if (is_kw("word")) *t = mkt(B_WORD);

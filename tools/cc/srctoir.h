@@ -45,6 +45,7 @@ typedef struct {
 	int ptr;		/* levels of indirection */
 	int bconst;		/* the base object is const */
 	int tconst;		/* the value itself is const */
+	int uns;		/* unsigned: of the base type, so for a pointer it is what is pointed to */
 	struct Agg *agg;	/* B_AGG: the struct or union (NULL otherwise) */
 } Type;
 
@@ -166,7 +167,7 @@ const char *puncts2[] = {
 };
 
 const char *reserved[] = {
-	"word", "dword", "double", "byte", "bool", "void", "const", "if", "else", "while", "for", "do",
+	"word", "dword", "double", "byte", "bool", "void", "const", "signed", "unsigned", "if", "else", "while", "for", "do",
 	"break", "continue", "return", "true", "false", "null", "sizeof", "typedef",
 	"struct", "union", "enum", "switch", "case", "default", "goto", "__func__", NULL
 };
