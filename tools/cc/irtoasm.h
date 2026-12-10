@@ -5,10 +5,18 @@
 #include <string.h>
 #include "helper.h"
 
+#define FPSIGN 0x8000000000000000ULL
+
 #define AS_MAX_LABELS 16386	/* MAX_LABELS in tools/as/as.h */
 #define MAXARGS 32		/* more than the front end allows */
 #define RA_WEIGHT 3		/* the return address: popped once, jumped to once */
 #define MAXCONSTS 12
+
+#define REG_FIRST 5
+#define REG_LAST 53		/* 54 - 63 reserved */
+#define DREG_FIRST 4		/* d0 - d3 are scratch, like r1 - r4 */
+#define DREG_LAST 15
+
 
 #define BIT(set, k) ((set)[(k) >> 3] >> ((k) & 7) & 1)
 #define SETBIT(set, k) ((set)[(k) >> 3] |= (unsigned char)(1 << ((k) & 7)))
@@ -38,13 +46,6 @@ static const char *const dwname[] = {
 static const char *const fpname[] = {
 	"fpadd", "fpsub", "fpmul", "fpdiv", "fpmod", NULL, NULL, NULL, NULL, NULL, NULL,
 };
-
-#define FPSIGN 0x8000000000000000ULL
-
-#define REG_FIRST 5
-#define REG_LAST 62
-#define DREG_FIRST 4		/* d0 - d3 are scratch, like r1 - r4 */
-#define DREG_LAST 15
 
 typedef struct Sym {
 	char *name;

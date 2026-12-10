@@ -140,7 +140,7 @@ Tok *lex (const char *src, int *count) {
 			for (i = 0; puncts2[i] && !done; i++)
 				if (strncmp(p, puncts2[i], 2) == 0) { memcpy(t.text, p, 2); p += 2; done = 1; }
 			if (!done) {
-				if (!strchr("(){}[];,.:=<>+-*/%&|^~!", *p)) fail("unexpected character '%c'", *p);
+				if (!strchr("(){}[];,.:?=<>+-*/%&|^~!", *p)) fail("unexpected character '%c'", *p);
 				t.text[0] = *p++;
 			}
 			t.kind = T_PUNCT;
@@ -1383,6 +1383,23 @@ Val parse_primary (void) {
 		advance();
 		return string_literal(t->str, t->slen);
 	}
+	if (t->kind == T_IDENT && strcmp(t->text, "__func__") == 0) {
+		if (!F || !F->name) fail("'__func__' can only be used inside a function");
+		advance();
+		if (!F->funcstr) {
+			F->funcstr = xstrdup(string_literal(F->name, strlen(F->name)).op);
+		}
+		{
+			Type st = mkt(B_BYTE);
+
+			st.bconst = 1;
+			st = pointer_to(st);
+			st.tconst = 1;
+			v = reg_val(st, F->funcstr);
+			v.aligned = 1;
+			return v;
+		}
+	}
 	if (is_p("(")) {
 		advance();
 		if (tok_starts_type(cur())) {
@@ -1648,8 +1665,82 @@ Val parse_binary (int minprec) {
 	return lhs;
 }
 
+/* Remove the IR emitted since "from" and return it, so that it can be put back later */
+static char *cut_code (unsigned long from) {
+	char *s = xmalloc(F->body.len - from + 1);
+
+	memcpy(s, F->body.s + from, F->body.len - from);
+	s[F->body.len - from] = 0;
+	F->body.len = from;
+	F->body.s[from] = 0;
+	return s;
+}
+
+/* The type of "c ? a : b" */
+static Type cond_type (Val a, Val b) {
+	Type ta = a.type, tb = b.type;
+
+	if (is_aggt(ta) || is_aggt(tb)) fail("'?:' cannot yield a struct or a union (use pointers to them)");
+	if (is_num(ta) && is_num(tb)) {
+		if (is_dbl(ta) || is_dbl(tb)) return mkt(B_DOUBLE);
+		if (is_dwt(ta) || is_dwt(tb)) return mkt(B_DWORD);
+		return mkt(B_WORD);
+	}
+	if (is_boolt(ta) && is_boolt(tb)) return ta;
+	if (is_ptrt(ta) && is_ptrt(tb)) {
+		if (same_type(ta, tb)) return ta.bconst ? ta : tb;
+		if (is_voidp(ta)) return ta;
+		if (is_voidp(tb)) return tb;
+	}
+	if (is_ptrt(ta) && (is_nullt(tb) || is_zero_lit(b))) return ta;
+	if (is_ptrt(tb) && (is_nullt(ta) || is_zero_lit(a))) return tb;
+	if (is_nullt(ta) && is_nullt(tb)) fail("'?:' with two null operands");
+	fail("'?:' operands have different types (%s and %s)", tstr(ta), tstr(tb));
+}
+
+Val parse_ternary (void) {
+	Val c = parse_binary(1), a, b, ra, rb;
+	char *res, *els, *end, *acode, *bcode;
+	unsigned long from;
+	Type rt;
+
+	if (!accept_p("?")) return c;
+	els = new_label();
+	end = new_label();
+	branch(c, 0, els);
+	from = F->body.len;
+	a = parse_expr();
+	if (!is_voidt(a.type)) a = mat(a);
+	acode = cut_code(from);
+	expect_p(":");
+	b = parse_ternary();
+	if (!is_voidt(b.type)) b = mat(b);
+	bcode = cut_code(from);
+	if (is_voidt(a.type) || is_voidt(b.type)) {
+		if (!is_voidt(a.type) || !is_voidt(b.type)) fail("'?:' operands must both have a value or both have none");
+		bputs(&F->body, acode);
+		emit("Goto %s", end);
+		place_label(els);
+		bputs(&F->body, bcode);
+		place_label(end);
+		return a;
+	}
+	rt = cond_type(a, b);
+	res = new_temp(rt);
+	bputs(&F->body, acode);
+	ra = implicit(a, rt, "'?:' operand");
+	emit("Move %s -> %s", ra.op, res);
+	emit("Goto %s", end);
+	place_label(els);
+	bputs(&F->body, bcode);
+	rb = implicit(b, rt, "'?:' operand");
+	emit("Move %s -> %s", rb.op, res);
+	place_label(end);
+	return reg_val(rt, res);
+}
+
 Val parse_expr (void) { 
-	return parse_binary(1); 
+	return parse_ternary();
 }
 
 long long const_primary (void) {
@@ -1664,7 +1755,7 @@ long long const_primary (void) {
 		long long v;
 
 		advance();
-		v = const_binary(1);
+		v = const_expr();
 		expect_p(")");
 		return v;
 	}
@@ -1734,7 +1825,15 @@ long long const_binary (int minprec) {
 	return lhs;
 }
 
-long long const_expr (void) { return const_binary(1); }
+long long const_expr (void) {
+	long long c = const_binary(1), a, b;
+
+	if (!accept_p("?")) return c;
+	a = const_expr();
+	expect_p(":");
+	b = const_expr();
+	return c ? a : b;
+}
 
 Member *find_member (Agg *a, const char *name) {
 	int i;
@@ -2933,6 +3032,33 @@ void parse_case_label (void) {
 	}
 }
 
+/* The label with this name in the current function, made when it is first seen */
+Lab *find_label (const char *name) {
+	int i;
+
+	for (i = 0; i < F->nlab; i++) if (strcmp(F->lab[i].name, name) == 0) return &F->lab[i];
+	if (F->nlab == F->caplab) {
+		F->caplab = F->caplab ? F->caplab * 2 : 8;
+		F->lab = xrealloc(F->lab, (unsigned long)F->caplab * sizeof *F->lab);
+	}
+	memset(&F->lab[F->nlab], 0, sizeof F->lab[0]);
+	F->lab[F->nlab].name = xstrdup(name);
+	F->lab[F->nlab].ir = new_label();
+	F->lab[F->nlab].line = cur_line;
+	return &F->lab[F->nlab++];
+}
+
+/* Every label that was jumped to must have been written somewhere in the function */
+void check_labels (void) {
+	int i;
+
+	for (i = 0; i < F->nlab; i++)
+		if (!F->lab[i].defined) {
+			cur_line = F->lab[i].line;
+			fail("label '%s' is used but never defined in '%s'", F->lab[i].name, F->name);
+		}
+}
+
 void parse_stmt (void) {
 	if (is_kw("global")) { parse_global_decl(); return; }
 	if (is_p("{")) {
@@ -2947,6 +3073,27 @@ void parse_stmt (void) {
 		return;
 	}
 	if (accept_p(";")) return;
+	if (cur()->kind == T_IDENT && !is_reserved(cur()->text) && tok_is_p(peekn(1), ":")) {
+		Lab *l = find_label(cur()->text);
+
+		if (l->defined) fail("label '%s' is defined twice", l->name);
+		l->defined = 1;
+		advance();
+		advance();
+		place_label(l->ir);
+		/* the statement the label belongs to; a label may also end a block */
+		if (!is_p("}")) parse_stmt();
+		return;
+	}
+	if (is_kw("goto")) {
+		Lab *l;
+
+		advance();
+		l = find_label(expect_ident());
+		expect_p(";");
+		emit("Goto %s", l->ir);
+		return;
+	}
 	if (is_kw("if")) {
 		char *lelse = new_label();
 
@@ -3132,6 +3279,7 @@ void parse_function (Type *rets, int nrets, char *name) {
 
 		memset(&fn, 0, sizeof fn);
 		F = &fn;
+		fn.name = name;
 		fn.nrets = nrets;
 		fn.variadic = variadic;
 		for (i = 0; i < nrets; i++) fn.rets[i] = rets[i];
@@ -3161,6 +3309,7 @@ void parse_function (Type *rets, int nrets, char *name) {
 			parse_stmt();
 		}
 		advance();
+		check_labels();
 		if (nrets == 0) emit("Return (None)");
 		scope_pop();
 

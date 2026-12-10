@@ -49,6 +49,7 @@ cat "$1" | "$vmdir/bin/cpp" $fcpp \
 		cat "$vmdir/tools/cc/lib/libt/vm/readpc.asm"
 		cat "$vmdir/tools/cc/lib/libt/vm/vmpush.asm"
 		cat "$vmdir/tools/cc/lib/libt/vm/vmpop.asm"
+		cat "$vmdir/tools/cc/lib/libt/start/start2.asm"
 		cat "$vmdir/tools/cc/lib/libsors/fortuitus/fortuitus_buff.asm"
 		cat "$vmdir/tools/cc/lib/libsors/nullam/sha256.asm"
 	} | "$vmdir/bin/asappnd" $fasappnd \

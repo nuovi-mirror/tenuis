@@ -39,6 +39,8 @@ shift $((OPTIND - 1))
 	| "$dir/bin/irtoasm" $firtoasm \
 	| {
 		cat
+		cat "$dir/tools/cc/lib/libt/start/start2.asm"
+
 		cat "$dir/tools/cc/lib/libt/memory/copymem.asm"
 		cat "$dir/tools/cc/lib/libt/memory/cmpmem.asm"
 

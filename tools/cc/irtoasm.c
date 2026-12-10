@@ -2033,7 +2033,9 @@ void fn_begin (Toks *t) {
 	emit_consts();
 }
 
-/* the code that runs first: Initialize, then main */
+#define START2 "_start_2"	/* defined by libt (libt/start/start2.asm), not by irtoasm */
+
+/* the code that runs first: Initialize, then _start_2 (from libt), which runs main */
 char *emit_start (void) {
 	Fn *init = fn_find(".init"), *m = fn_find(entry);
 	char *l0 = mklabel("", "start"), *li = mklabel("", "start_i"), *lm = mklabel("", "start_m");
@@ -2054,9 +2056,12 @@ char *emit_start (void) {
 		label(li);
 		ins("popr r1");
 	}
-	ins("pushl 0");
+	/* main is not called from here. _start_2, which libt provides, is entered with the address
+	   of the entry function as its one argument, and calls it so that it returns to lm */
+	ins("pushl %s", m->label);
+	ins("pushl 1");
 	ins("pushl %s", lm);
-	ins("jmpl %s", m->label);
+	ins("jmpl %s", START2);
 	label(lm);
 	ins("popr r1");
 	if (report) {

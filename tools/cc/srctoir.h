@@ -101,9 +101,21 @@ typedef struct Sym {
 } Sym;
 
 
+/* a label written in the source, for goto */
+typedef struct {
+	char *name;
+	char *ir;			/* the IR label it stands for */
+	int defined;
+	int line;			/* where it was first used or defined */
+} Lab;
+
 typedef struct {
 	Buf defs, body;
 	int ntemp, nlabel;
+	char *name;			/* the function being compiled */
+	char *funcstr;			/* the string that __func__ stands for, once it has been used */
+	Lab *lab;			/* the labels of the function */
+	int nlab, caplab;
 	int nrets;
 	int variadic;			/* the function being compiled takes "..." */
 	Type rets[MAXRET];
@@ -156,7 +168,7 @@ const char *puncts2[] = {
 const char *reserved[] = {
 	"word", "dword", "double", "byte", "bool", "void", "const", "if", "else", "while", "for", "do",
 	"break", "continue", "return", "true", "false", "null", "sizeof", "typedef",
-	"struct", "union", "enum", "switch", "case", "default", NULL
+	"struct", "union", "enum", "switch", "case", "default", "goto", "__func__", NULL
 };
 
 Sym **syms;
@@ -189,6 +201,7 @@ Tok *toks;
 void parse_top (void);
 Sym *lookup (const char *name);
 Val parse_expr (void);
+Val parse_ternary (void);
 Val parse_unary (void);
 Val parse_binary (int minprec);
 Type parse_type_full (void);
@@ -203,6 +216,7 @@ void parse_stmt (void);
 Val do_cast (Val v, Type to);
 void parse_cond (void (*)(Val));
 long long const_binary (int n);
+long long const_expr (void);
 void parse_global_var (Type base, Type first, char *name);
 
 #endif
