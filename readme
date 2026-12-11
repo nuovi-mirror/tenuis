@@ -60,7 +60,7 @@ or on non-BSD systems
 
 	bmake all
 
-The macro UNSAFE_REGS will disable runtime register validation,
+The macro REGS_UNSAFE will disable runtime register validation,
 which is known to speed up most programs significantly, but can
 allow a segmentation fault to occur on the host system if the
 register being passed is invalid.
