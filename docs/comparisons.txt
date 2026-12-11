@@ -13,4 +13,4 @@ with bits set if the operation performed was true. The format is:
         7	:	set if left !>= right
 	8	:	set if left <= right
 	9	:	set if left !<= right
-	11 - 31 :	[RESERVED]
+	10 - 31 :	[RESERVED]

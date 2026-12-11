@@ -47,7 +47,9 @@ This tool can also mix assembler and C code, eg.
 
 with the -ffreestanding flag being useful here, which disables
 optimization on assembler source code and removes all library
-code, including the init code provided by libt.
+code, including the init code provided by libt. The -fno-ansi
+flag should also be used for freestanding programs to remove
+the ANSI compatability libraries pulled in by default as well.
 
 To compile the virtual machine and toolset, use the Makefiles included
 at the root of the repo, which use BSD Make syntax.
