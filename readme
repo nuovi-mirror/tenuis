@@ -34,6 +34,14 @@ the -a option linking in extra ANSI compat libraries and headers. The
 libraries for ANSI compat are very much not close to being complete and
 are more of a best-effort.
 
+Or, the faber tool could be used, which is a best-effort attempt at
+command-line compatability with standard C compilers, such as GCC/Clang,
+intended to be mostly drop-in
+
+	./bin/faber -o file.bin filea.c fileb.c filec.c
+
+This tool enables flags required for ANSI/ISO C by default.
+
 To compile the virtual machine and toolset, use the Makefiles included
 at the root of the repo, which use BSD Make syntax.
 
@@ -42,6 +50,11 @@ at the root of the repo, which use BSD Make syntax.
 or on non-BSD systems
 
 	bmake all
+
+The macro UNSAFE_REGS will disable runtime register validation,
+which is known to speed up most programs significantly, but can
+allow a segmentation fault to occur on the host system if the
+register being passed is invalid.
 
 Any compiler which supports the common GNU extensions and C11 Atomics
 should work. Compilers GCC, Clang and TCC have been tested.

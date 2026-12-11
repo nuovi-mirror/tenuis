@@ -23,12 +23,14 @@
 #endif
 
 static inline void checkreg (struct vm *vm, word num) {
+#ifndef REGS_UNSAFE
 	if (num > 63) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEINVALREG;
 		vm->errmsg = "Invalid Register!";
 		error(vm);
 	}
+#endif
 }
 
 static inline word rload (struct vm *vm, word reg) {
