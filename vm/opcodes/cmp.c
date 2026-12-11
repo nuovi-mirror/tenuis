@@ -2,7 +2,7 @@
 #include "../locks.c"
 
 /* cmp(reg, reg) -> reg */
-static inline void opcode_cmprrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_cmprrr (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);
@@ -14,7 +14,7 @@ static inline void opcode_cmprrr (struct vm *vm) {
 }
 
 /* unsigned cmp(reg, reg) -> reg */
-static inline void opcode_ucmprrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_ucmprrr (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);

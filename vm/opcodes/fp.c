@@ -4,11 +4,11 @@
 #include "../fparith.c"
 
 /* operand fetch; the memory lock must be held */
-static inline word fpfetchr (struct vm *vm) {
+static inline __attribute__((always_inline)) word fpfetchr (struct vm *vm) {
 	return hload(vm, ++vm->pc);
 }
 
-static inline dword fpfetchl (struct vm *vm) {
+static inline __attribute__((always_inline)) dword fpfetchl (struct vm *vm) {
 	word hi = hload(vm, ++vm->pc);
 	word lo = hload(vm, ++vm->pc);
 	return ((dword)hi << 32) | lo;
@@ -16,7 +16,7 @@ static inline dword fpfetchl (struct vm *vm) {
 
 /* the four operand forms of a binary operation */
 #define FP_DDD(NAME, OP) \
-static inline void opcode_fp##NAME##ddd (struct vm *vm) { \
+static inline __attribute__((always_inline)) void opcode_fp##NAME##ddd (struct vm *vm) { \
 	rlockmem(vm); \
 	word r0 = fpfetchr(vm); \
 	word r1 = fpfetchr(vm); \
@@ -28,7 +28,7 @@ static inline void opcode_fp##NAME##ddd (struct vm *vm) { \
 }
 
 #define FP_LDD(NAME, OP) \
-static inline void opcode_fp##NAME##ldd (struct vm *vm) { \
+static inline __attribute__((always_inline)) void opcode_fp##NAME##ldd (struct vm *vm) { \
 	rlockmem(vm); \
 	dword a = fpfetchl(vm); \
 	word r1 = fpfetchr(vm); \
@@ -39,7 +39,7 @@ static inline void opcode_fp##NAME##ldd (struct vm *vm) { \
 }
 
 #define FP_DLD(NAME, OP) \
-static inline void opcode_fp##NAME##dld (struct vm *vm) { \
+static inline __attribute__((always_inline)) void opcode_fp##NAME##dld (struct vm *vm) { \
 	rlockmem(vm); \
 	word r0 = fpfetchr(vm); \
 	dword b = fpfetchl(vm); \
@@ -50,7 +50,7 @@ static inline void opcode_fp##NAME##dld (struct vm *vm) { \
 }
 
 #define FP_LLD(NAME, OP) \
-static inline void opcode_fp##NAME##lld (struct vm *vm) { \
+static inline __attribute__((always_inline)) void opcode_fp##NAME##lld (struct vm *vm) { \
 	rlockmem(vm); \
 	dword a = fpfetchl(vm); \
 	dword b = fpfetchl(vm); \
@@ -74,7 +74,7 @@ FP_ORDERED(div, fpop_div)
 FP_ORDERED(mod, fpop_mod)
 
 /* sqrt(double reg) -> double reg */
-static inline void opcode_fpsqrtdd (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fpsqrtdd (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = fpfetchr(vm);
 	word dst = fpfetchr(vm);
@@ -83,7 +83,7 @@ static inline void opcode_fpsqrtdd (struct vm *vm) {
 }
 
 /* sqrt(inline) -> double reg */
-static inline void opcode_fpsqrtld (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fpsqrtld (struct vm *vm) {
 	rlockmem(vm);
 	dword a = fpfetchl(vm);
 	word dst = fpfetchr(vm);
@@ -92,7 +92,7 @@ static inline void opcode_fpsqrtld (struct vm *vm) {
 }
 
 /* cmp(double reg, double reg) -> reg */
-static inline void opcode_fpcmpddr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fpcmpddr (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = fpfetchr(vm);
 	word r1 = fpfetchr(vm);
@@ -104,7 +104,7 @@ static inline void opcode_fpcmpddr (struct vm *vm) {
 }
 
 /* cmp(inline, double reg) -> reg */
-static inline void opcode_fpcmpldr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fpcmpldr (struct vm *vm) {
 	rlockmem(vm);
 	dword a = fpfetchl(vm);
 	word r1 = fpfetchr(vm);
@@ -116,7 +116,7 @@ static inline void opcode_fpcmpldr (struct vm *vm) {
 }
 
 /* cmp(double reg, inline) -> reg */
-static inline void opcode_fpcmpdlr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fpcmpdlr (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = fpfetchr(vm);
 	dword b = fpfetchl(vm);
@@ -129,7 +129,7 @@ static inline void opcode_fpcmpdlr (struct vm *vm) {
 
 /* double reg -> double reg, converting between integer and double */
 #define FP_CVT_DD(NAME, FN) \
-static inline void opcode_fp##NAME##dd (struct vm *vm) { \
+static inline __attribute__((always_inline)) void opcode_fp##NAME##dd (struct vm *vm) { \
 	rlockmem(vm); \
 	word r0 = fpfetchr(vm); \
 	word dst = fpfetchr(vm); \
@@ -143,7 +143,7 @@ FP_CVT_DD(ftoi, fpcv_ftoi)	/* double -> signed 64-bit integer */
 FP_CVT_DD(ftoui, fpcv_ftoui)	/* double -> unsigned 64-bit integer */
 
 /* signed word register -> double register */
-static inline void opcode_fpitofrd (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fpitofrd (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = fpfetchr(vm);
 	word dst = fpfetchr(vm);
@@ -152,7 +152,7 @@ static inline void opcode_fpitofrd (struct vm *vm) {
 }
 
 /* double register -> signed word register */
-static inline void opcode_fpftoidr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fpftoidr (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = fpfetchr(vm);
 	word dst = fpfetchr(vm);

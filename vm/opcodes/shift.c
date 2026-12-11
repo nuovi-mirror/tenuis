@@ -2,7 +2,7 @@
 #include "../locks.c"
 #include "../arith.c"
 
-static inline void opcode_lshiftrrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_lshiftrrr (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);
@@ -14,7 +14,7 @@ static inline void opcode_lshiftrrr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_lshiftlrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_lshiftlrr (struct vm *vm) {
 	rlockmem(vm);
 	word a0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);
@@ -25,7 +25,7 @@ static inline void opcode_lshiftlrr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_lshiftllr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_lshiftllr (struct vm *vm) {
 	rlockmem(vm);
 	word a0 = hload(vm, ++vm->pc);
 	word a1 = hload(vm, ++vm->pc);
@@ -35,7 +35,7 @@ static inline void opcode_lshiftllr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_lshifthhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_lshifthhr (struct vm *vm) {
 	rlockmem(vm);
 	word h0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -47,7 +47,7 @@ static inline void opcode_lshifthhr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_lshifthhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_lshifthhh (struct vm *vm) {
 	wlockmem(vm);
 	word h0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -59,7 +59,7 @@ static inline void opcode_lshifthhh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_lshiftlhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_lshiftlhh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -70,7 +70,7 @@ static inline void opcode_lshiftlhh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_lshiftllh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_lshiftllh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word num1 = hload(vm, ++vm->pc);
@@ -80,7 +80,7 @@ static inline void opcode_lshiftllh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_lshiftrrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_lshiftrrh (struct vm *vm) {
 	wlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
 	word reg1 = hload(vm, ++vm->pc);
@@ -92,7 +92,7 @@ static inline void opcode_lshiftrrh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_lshiftlrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_lshiftlrh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word reg0 = hload(vm, ++vm->pc);
@@ -103,7 +103,7 @@ static inline void opcode_lshiftlrh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_lshiftlhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_lshiftlhr (struct vm *vm) {
 	rlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
@@ -114,7 +114,7 @@ static inline void opcode_lshiftlhr (struct vm *vm) {
 	rstore(vm, reg0, result);
 }	
 
-static inline void opcode_rshiftrrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_rshiftrrr (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);
@@ -126,7 +126,7 @@ static inline void opcode_rshiftrrr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_rshiftlrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_rshiftlrr (struct vm *vm) {
 	rlockmem(vm);
 	word a0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);
@@ -137,7 +137,7 @@ static inline void opcode_rshiftlrr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_rshiftllr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_rshiftllr (struct vm *vm) {
 	rlockmem(vm);
 	word a0 = hload(vm, ++vm->pc);
 	word a1 = hload(vm, ++vm->pc);
@@ -147,7 +147,7 @@ static inline void opcode_rshiftllr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_rshifthhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_rshifthhr (struct vm *vm) {
 	rlockmem(vm);
 	word h0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -159,7 +159,7 @@ static inline void opcode_rshifthhr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_rshifthhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_rshifthhh (struct vm *vm) {
 	wlockmem(vm);
 	word h0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -171,7 +171,7 @@ static inline void opcode_rshifthhh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_rshiftlhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_rshiftlhh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -182,7 +182,7 @@ static inline void opcode_rshiftlhh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_rshiftllh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_rshiftllh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word num1 = hload(vm, ++vm->pc);
@@ -192,7 +192,7 @@ static inline void opcode_rshiftllh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_rshiftrrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_rshiftrrh (struct vm *vm) {
 	wlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
 	word reg1 = hload(vm, ++vm->pc);
@@ -204,7 +204,7 @@ static inline void opcode_rshiftrrh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_rshiftlrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_rshiftlrh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word reg0 = hload(vm, ++vm->pc);
@@ -215,7 +215,7 @@ static inline void opcode_rshiftlrh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_rshiftlhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_rshiftlhr (struct vm *vm) {
 	rlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
@@ -226,7 +226,7 @@ static inline void opcode_rshiftlhr (struct vm *vm) {
 	rstore(vm, reg0, result);
 }
 
-static inline void opcode_arshiftrrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_arshiftrrr (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);
@@ -238,7 +238,7 @@ static inline void opcode_arshiftrrr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_arshiftlrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_arshiftlrr (struct vm *vm) {
 	rlockmem(vm);
 	word a0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);
@@ -249,7 +249,7 @@ static inline void opcode_arshiftlrr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_arshiftllr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_arshiftllr (struct vm *vm) {
 	rlockmem(vm);
 	word a0 = hload(vm, ++vm->pc);
 	word a1 = hload(vm, ++vm->pc);
@@ -259,7 +259,7 @@ static inline void opcode_arshiftllr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_arshifthhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_arshifthhr (struct vm *vm) {
 	rlockmem(vm);
 	word h0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -271,7 +271,7 @@ static inline void opcode_arshifthhr (struct vm *vm) {
 	rstore(vm, dst, result);
 }
 
-static inline void opcode_arshifthhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_arshifthhh (struct vm *vm) {
 	wlockmem(vm);
 	word h0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -283,7 +283,7 @@ static inline void opcode_arshifthhh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_arshiftlhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_arshiftlhh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -294,7 +294,7 @@ static inline void opcode_arshiftlhh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_arshiftllh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_arshiftllh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word num1 = hload(vm, ++vm->pc);
@@ -304,7 +304,7 @@ static inline void opcode_arshiftllh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_arshiftrrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_arshiftrrh (struct vm *vm) {
 	wlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
 	word reg1 = hload(vm, ++vm->pc);
@@ -316,7 +316,7 @@ static inline void opcode_arshiftrrh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_arshiftlrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_arshiftlrh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word reg0 = hload(vm, ++vm->pc);
@@ -327,7 +327,7 @@ static inline void opcode_arshiftlrh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_arshiftlhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_arshiftlhr (struct vm *vm) {
 	rlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);

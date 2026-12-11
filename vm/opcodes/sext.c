@@ -3,7 +3,7 @@
 #include "../arith.c"
 
 /* low byte of a register -> register: sign extended */
-static inline void opcode_sextbrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_sextbrr (struct vm *vm) {
 	rlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
 	word reg1 = hload(vm, ++vm->pc);
@@ -12,7 +12,7 @@ static inline void opcode_sextbrr (struct vm *vm) {
 }
 
 /* word register -> double register: sign extended */
-static inline void opcode_sextrd (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_sextrd (struct vm *vm) {
 	rlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
 	word reg1 = hload(vm, ++vm->pc);

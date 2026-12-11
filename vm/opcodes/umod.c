@@ -4,7 +4,7 @@
 
 /* modzero() is in mod.c */
 
-static inline void opcode_umodrrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_umodrrr (struct vm *vm) {
 	rlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
 	word reg1 = hload(vm, ++vm->pc);
@@ -15,7 +15,7 @@ static inline void opcode_umodrrr (struct vm *vm) {
 	rstore(vm, dst, res);
 }
 
-static inline void opcode_umodllr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_umodllr (struct vm *vm) {
 	rlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word num1 = hload(vm, ++vm->pc);
@@ -26,7 +26,7 @@ static inline void opcode_umodllr (struct vm *vm) {
 	rstore(vm, reg, res);
 }
 
-static inline void opcode_umodlrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_umodlrr (struct vm *vm) {
 	rlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word reg0 = hload(vm, ++vm->pc);
@@ -38,7 +38,7 @@ static inline void opcode_umodlrr (struct vm *vm) {
 	rstore(vm, reg, res);
 }
 
-static inline void opcode_umodllh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_umodllh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word num1 = hload(vm, ++vm->pc);
@@ -49,7 +49,7 @@ static inline void opcode_umodllh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_umodlhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_umodlhh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word addr0 = hload(vm, ++vm->pc);
@@ -61,7 +61,7 @@ static inline void opcode_umodlhh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_umodhhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_umodhhh (struct vm *vm) {
 	wlockmem(vm);
 	word addr0 = hload(vm, ++vm->pc);
 	word addr1 = hload(vm, ++vm->pc);
@@ -74,7 +74,7 @@ static inline void opcode_umodhhh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_umodhhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_umodhhr (struct vm *vm) {
 	rlockmem(vm);
 	word addr0 = hload(vm, ++vm->pc);
 	word addr1 = hload(vm, ++vm->pc);
@@ -87,7 +87,7 @@ static inline void opcode_umodhhr (struct vm *vm) {
 	rstore(vm, dst, res);
 }
 
-static inline void opcode_umodrrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_umodrrh (struct vm *vm) {
 	wlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
 	word reg1 = hload(vm, ++vm->pc);
@@ -100,7 +100,7 @@ static inline void opcode_umodrrh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_umodlhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_umodlhr (struct vm *vm) {
 	rlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word addr0 = hload(vm, ++vm->pc);
@@ -112,7 +112,7 @@ static inline void opcode_umodlhr (struct vm *vm) {
 	rstore(vm, dest, result);
 }
 
-static inline void opcode_umodlrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_umodlrh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word reg0 = hload(vm, ++vm->pc);

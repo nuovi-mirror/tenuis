@@ -4,18 +4,18 @@
 #include "../locks.c"
 
 /* NOP */
-static inline void opcode_nop (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_nop (struct vm *vm) {
 	(void)vm;
 }
 
 /* HALT */
-static inline void opcode_halt (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_halt (struct vm *vm) {
 	vm->halted = 1;
 	exit(0);
 }
 
 /* return from fault handler */
-static inline void opcode_iret (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_iret (struct vm *vm) {
 	word sp = rload(vm, 63);
 
 	if (!vm->infault || sp >= vm->heapsize) {
@@ -32,14 +32,14 @@ static inline void opcode_iret (struct vm *vm) {
 }
 
 /* special; used to mark the end of a table */
-static inline void opcode___end (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode___end (struct vm *vm) {
 	(void)vm;
 }
 
 /* print family */
 
 /* register -> stdout */
-static inline void opcode_printr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_printr (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	frlockmem(vm);
@@ -53,7 +53,7 @@ static inline void opcode_printr (struct vm *vm) {
 }
 
 /* heap -> stdout */
-static inline void opcode_printh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_printh (struct vm *vm) {
 	rlockmem(vm);
 	word addr = hload(vm, ++vm->pc);
 	word value = hload(vm, addr);
@@ -67,7 +67,7 @@ static inline void opcode_printh (struct vm *vm) {
 }
 
 /* inline -> stdout */
-static inline void opcode_printl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_printl (struct vm *vm) {
 	rlockmem(vm);
 	word value = hload(vm, ++vm->pc);
 	frlockmem(vm);
@@ -83,7 +83,7 @@ static inline void opcode_printl (struct vm *vm) {
 /* interrupt family */
 
 /* interrupt inline */
-static inline void opcode_intl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_intl (struct vm *vm) {
 	rlockmem(vm);
 	word value = hload(vm, ++vm->pc);
 	frlockmem(vm);

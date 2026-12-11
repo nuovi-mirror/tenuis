@@ -1,6 +1,6 @@
 CC = cc
-CFLAGS = -O2 -pipe -Wall -Wextra -Ih
 LDFLAGS = -flto
+CFLAGS = -O2 -pipe -Wall -Wextra -Ih ${LDFLAGS}
 OBJDIR = ${.CURDIR}/objs
 OUT = ${.CURDIR}/bin
 

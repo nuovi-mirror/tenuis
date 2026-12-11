@@ -3,7 +3,7 @@
 #include "../locks.c"
 
 /* goto inline */
-static inline void opcode_jmpl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpl (struct vm *vm) {
 	rlockmem(vm);
 	word addr = hload(vm, ++vm->pc);
 	frlockmem(vm);
@@ -11,7 +11,7 @@ static inline void opcode_jmpl (struct vm *vm) {
 }
 
 /* goto addr in register */
-static inline void opcode_jmpr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpr (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	frlockmem(vm);
@@ -19,7 +19,7 @@ static inline void opcode_jmpr (struct vm *vm) {
 }
 
 /* goto addr in register if packed status code in register marks equality */
-static inline void opcode_jmperr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmperr (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -29,7 +29,7 @@ static inline void opcode_jmperr (struct vm *vm) {
 }
 
 /* goto addr literal if packed status code in register marks equality */
-static inline void opcode_jmperl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmperl (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -39,7 +39,7 @@ static inline void opcode_jmperl (struct vm *vm) {
 }
 
 /* goto addr in memory if packed status code in register marks equality */
-static inline void opcode_jmperh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmperh (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -49,7 +49,7 @@ static inline void opcode_jmperh (struct vm *vm) {
 }
 
 /* goto addr in register if packed status code in register marks !equality */
-static inline void opcode_jmpnerr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpnerr (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -59,7 +59,7 @@ static inline void opcode_jmpnerr (struct vm *vm) {
 }
 
 /* goto addr literal if packed status code in register marks !equality */
-static inline void opcode_jmpnerl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpnerl (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -69,7 +69,7 @@ static inline void opcode_jmpnerl (struct vm *vm) {
 }
 
 /* goto addr in memory if packed status code in register marks !equality */
-static inline void opcode_jmpnerh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpnerh (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -79,7 +79,7 @@ static inline void opcode_jmpnerh (struct vm *vm) {
 }
 
 /* goto addr in register if packed status code in register marks l > r */
-static inline void opcode_jmpgrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpgrr (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -89,7 +89,7 @@ static inline void opcode_jmpgrr (struct vm *vm) {
 }
 
 /* goto addr literal if packed status code in register marks l > r */
-static inline void opcode_jmpgrl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpgrl (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -99,7 +99,7 @@ static inline void opcode_jmpgrl (struct vm *vm) {
 }
 
 /* goto addr in memory if packed status code in register marks l > r */
-static inline void opcode_jmpgrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpgrh (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -109,7 +109,7 @@ static inline void opcode_jmpgrh (struct vm *vm) {
 }
 
 /* goto addr in register if packed status code in register marks l >= r */
-static inline void opcode_jmpgerr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpgerr (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -119,7 +119,7 @@ static inline void opcode_jmpgerr (struct vm *vm) {
 }
 
 /* goto addr literal if packed status code in register marks l >= r */
-static inline void opcode_jmpgerl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpgerl (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -129,7 +129,7 @@ static inline void opcode_jmpgerl (struct vm *vm) {
 }
 
 /* goto addr in memory if packed status code in register marks l >= r */
-static inline void opcode_jmpgerh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_jmpgerh (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -139,7 +139,7 @@ static inline void opcode_jmpgerh (struct vm *vm) {
 }
 
 /* fused compare and jump if reg is zero to literal address */
-static inline void opcode_fjmpzrl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fjmpzrl (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word jmp = hload(vm, ++vm->pc);
@@ -149,7 +149,7 @@ static inline void opcode_fjmpzrl (struct vm *vm) {
 }
 
 /* fused compare and jump if reg does not equal reg to literal address */
-static inline void opcode_fjmpnerrl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fjmpnerrl (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word reg2 = hload(vm, ++vm->pc);
@@ -161,7 +161,7 @@ static inline void opcode_fjmpnerrl (struct vm *vm) {
 }
 
 /* fused compare and jump if reg equals reg to literal address */
-static inline void opcode_fjmperrl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fjmperrl (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word reg2 = hload(vm, ++vm->pc);
@@ -173,7 +173,7 @@ static inline void opcode_fjmperrl (struct vm *vm) {
 }
 
 /* fused compare and jump if reg equals literal to literal address */
-static inline void opcode_fjmperll (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fjmperll (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word num1 = hload(vm, ++vm->pc);
@@ -184,7 +184,7 @@ static inline void opcode_fjmperll (struct vm *vm) {
 }
 
 /* fused compare and jump if reg !equal literal to literal address */
-static inline void opcode_fjmpnerll (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_fjmpnerll (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word num1 = hload(vm, ++vm->pc);
@@ -195,7 +195,7 @@ static inline void opcode_fjmpnerll (struct vm *vm) {
 }
 
 /* fused decrement and jump if not zero */
-static inline void opcode_loopnzrl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_loopnzrl (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
@@ -208,7 +208,7 @@ static inline void opcode_loopnzrl (struct vm *vm) {
 }
 
 /* while (i < max) dst[i] = src[i++]; (kind-of) */
-static inline void opcode_floopcopyfhirfhirr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_floopcopyfhirfhirr (struct vm *vm) {
 	wlockmem(vm);
 	word srcdptr = hload(vm, ++vm->pc);
 	word dstdptr = hload(vm, ++vm->pc);
@@ -235,7 +235,7 @@ static inline void opcode_floopcopyfhirfhirr (struct vm *vm) {
 }
 
 /* looped memory compare */
-static inline void opcode_floopeqlfhirfhirrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_floopeqlfhirfhirrr (struct vm *vm) {
 	rlockmem(vm);
 	word srcdptr = hload(vm, ++vm->pc);
 	word dstdptr = hload(vm, ++vm->pc);

@@ -2,7 +2,7 @@
 #include "../locks.c"
 
 /* push(reg) */
-static inline void opcode_pushr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_pushr (struct vm *vm) {
 	wlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word value = rload(vm, reg);
@@ -13,7 +13,7 @@ static inline void opcode_pushr (struct vm *vm) {
 }
 
 /* push(inline) */
-static inline void opcode_pushl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_pushl (struct vm *vm) {
 	wlockmem(vm);
 	word value = hload(vm, ++vm->pc);
 	word addr = rload(vm, 63) + 1;
@@ -23,7 +23,7 @@ static inline void opcode_pushl (struct vm *vm) {
 }
 
 /* push(mem) */
-static inline void opcode_pushh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_pushh (struct vm *vm) {
 	wlockmem(vm);
 	word saddr = hload(vm, ++vm->pc);
 	word addr = rload(vm, 63) + 1;
@@ -34,7 +34,7 @@ static inline void opcode_pushh (struct vm *vm) {
 }
 
 /* pop() -> reg */
-static inline void opcode_popr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_popr (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word addr = rload(vm, 63);
@@ -44,7 +44,7 @@ static inline void opcode_popr (struct vm *vm) {
 }
 
 /* pop() -> mem */
-static inline void opcode_poph (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_poph (struct vm *vm) {
 	wlockmem(vm);
 	word saddr = hload(vm, ++vm->pc);
 	word addr = rload(vm, 63);

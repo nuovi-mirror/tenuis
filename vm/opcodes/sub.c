@@ -2,7 +2,7 @@
 #include "../locks.c"
 
 /* reg - reg -> reg */
-static inline void opcode_subrrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_subrrr (struct vm *vm) {
 	rlockmem(vm);
 	word r0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);
@@ -15,7 +15,7 @@ static inline void opcode_subrrr (struct vm *vm) {
 }
 
 /* inline - reg -> reg */
-static inline void opcode_sublrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_sublrr (struct vm *vm) {
 	rlockmem(vm);
 	word a0 = hload(vm, ++vm->pc);
 	word r1 = hload(vm, ++vm->pc);
@@ -27,7 +27,7 @@ static inline void opcode_sublrr (struct vm *vm) {
 }
 
 /* inline - inline -> reg */
-static inline void opcode_subllr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_subllr (struct vm *vm) {
 	rlockmem(vm);
 	word a0 = hload(vm, ++vm->pc);
 	word a1 = hload(vm, ++vm->pc);
@@ -38,7 +38,7 @@ static inline void opcode_subllr (struct vm *vm) {
 }
 
 /* mem - mem -> reg */
-static inline void opcode_subhhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_subhhr (struct vm *vm) {
 	rlockmem(vm);
 	word h0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -51,7 +51,7 @@ static inline void opcode_subhhr (struct vm *vm) {
 }
 
 /* mem - mem -> mem */
-static inline void opcode_subhhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_subhhh (struct vm *vm) {
 	wlockmem(vm);
 	word h0 = hload(vm, ++vm->pc);
 	word h1 = hload(vm, ++vm->pc);
@@ -64,7 +64,7 @@ static inline void opcode_subhhh (struct vm *vm) {
 }
 
 /* inline - inline -> heap */
-static inline void opcode_subllh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_subllh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word num1 = hload(vm, ++vm->pc);
@@ -74,7 +74,7 @@ static inline void opcode_subllh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_subrrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_subrrh (struct vm *vm) {
 	wlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
 	word reg1 = hload(vm, ++vm->pc);
@@ -86,7 +86,7 @@ static inline void opcode_subrrh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_sublhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_sublhh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word addr0 = hload(vm, ++vm->pc);
@@ -97,7 +97,7 @@ static inline void opcode_sublhh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_sublhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_sublhr (struct vm *vm) {
 	rlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word addr0 = hload(vm, ++vm->pc);
@@ -108,7 +108,7 @@ static inline void opcode_sublhr (struct vm *vm) {
 	rstore(vm, reg0, result);
 }
 
-static inline void opcode_sublrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_sublrh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word reg0 = hload(vm, ++vm->pc);

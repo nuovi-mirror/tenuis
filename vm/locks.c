@@ -22,8 +22,8 @@
 #define VM_MULTI(vm) ((vm)->multi)
 #endif
 
-static inline void checkreg (struct vm *vm, word num) {
-#ifndef REGS_UNSAFE
+static inline __attribute__((always_inline)) void checkreg (struct vm *vm, word num) {
+#ifndef UNSAFE_REGS
 	if (num > 63) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEINVALREG;
@@ -33,17 +33,17 @@ static inline void checkreg (struct vm *vm, word num) {
 #endif
 }
 
-static inline word rload (struct vm *vm, word reg) {
+static inline __attribute__((always_inline)) word rload (struct vm *vm, word reg) {
 	checkreg(vm, reg);
 	return vm->registers[reg];
 }
 
-static inline void rstore (struct vm *vm, word reg, word value) {
+static inline __attribute__((always_inline)) void rstore (struct vm *vm, word reg, word value) {
 	checkreg(vm, reg);
 	vm->registers[reg] = value;
 }
 
-static inline void checkdreg (struct vm *vm, word num) {
+static inline __attribute__((always_inline)) void checkdreg (struct vm *vm, word num) {
 	if (num >= VMNDREGS) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEINVALDREG;
@@ -52,17 +52,17 @@ static inline void checkdreg (struct vm *vm, word num) {
 	}
 }
 
-static inline dword dload (struct vm *vm, word reg) {
+static inline __attribute__((always_inline)) dword dload (struct vm *vm, word reg) {
 	checkdreg(vm, reg);
 	return vm->dregisters[reg];
 }
 
-static inline void dstore (struct vm *vm, word reg, dword value) {
+static inline __attribute__((always_inline)) void dstore (struct vm *vm, word reg, dword value) {
 	checkdreg(vm, reg);
 	vm->dregisters[reg] = value;
 }
 
-static inline void checkaddr (struct vm *vm, word address) {
+static inline __attribute__((always_inline)) void checkaddr (struct vm *vm, word address) {
 	if (address >= vm->heapsize) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEHEAPOVERRUN;
@@ -71,7 +71,7 @@ static inline void checkaddr (struct vm *vm, word address) {
 	}
 }
 
-static inline void checkrange (struct vm *vm, word address, word count) {
+static inline __attribute__((always_inline)) void checkrange (struct vm *vm, word address, word count) {
 	if ((dword)address + count > vm->heapsize) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEHEAPOVERRUN;
@@ -80,7 +80,7 @@ static inline void checkrange (struct vm *vm, word address, word count) {
 	}
 }
 
-static inline void checkbrange (struct vm *vm, word baddr, dword count) {
+static inline __attribute__((always_inline)) void checkbrange (struct vm *vm, word baddr, dword count) {
 	if (count == 0) return;
 	if (count > 0xFFFFFFFFu ||
 	    (dword)baddr + count > (dword)vm->heapsize * 4) {
@@ -91,43 +91,43 @@ static inline void checkbrange (struct vm *vm, word baddr, dword count) {
 	}
 }
 
-static inline word hload (struct vm *vm, word address) {
+static inline __attribute__((always_inline)) word hload (struct vm *vm, word address) {
 	checkaddr(vm, address);
 	return vm->heap[address];
 }
 
-static inline void hstore (struct vm *vm, word address, word data) {
+static inline __attribute__((always_inline)) void hstore (struct vm *vm, word address, word data) {
 	checkaddr(vm, address);
 	vm->heap[address] = data;
 }
 
 /* double word stuff */
-static inline dword hdload (struct vm *vm, word address) {
+static inline __attribute__((always_inline)) dword hdload (struct vm *vm, word address) {
 	checkrange(vm, address, 2);
 	return ((dword)vm->heap[address] << 32) | vm->heap[address + 1];
 }
 
-static inline void hdstore (struct vm *vm, word address, dword data) {
+static inline __attribute__((always_inline)) void hdstore (struct vm *vm, word address, dword data) {
 	checkrange(vm, address, 2);
 	vm->heap[address] = (word)(data >> 32);
 	vm->heap[address + 1] = (word)data;
 }
 
 /* lockings */
-static inline void rlockmem (struct vm *vm) {
+static inline __attribute__((always_inline)) void rlockmem (struct vm *vm) {
 	if (VM_MULTI(vm) == 0) return;
 	while (atomic_load(&writelock) == 1) ;	/* wait for no writers */
 	atomic_fetch_add(&readers, 1);		/* add a reader */
 	vm->lk = 1;
 }
 
-static inline void frlockmem (struct vm *vm) {
+static inline __attribute__((always_inline)) void frlockmem (struct vm *vm) {
 	if (VM_MULTI(vm) == 0) return;
 	atomic_fetch_sub(&readers, 1);		/* remove a reader */
 	vm->lk = 0;
 }
 
-static inline void wlockmem (struct vm *vm) {
+static inline __attribute__((always_inline)) void wlockmem (struct vm *vm) {
 	if (VM_MULTI(vm) == 0) return;
 	while (atomic_load(&writelock) == 1) ;  /* wait for write lock */
 	atomic_store(&writelock, 1);		/* lock the write lock */
@@ -135,7 +135,7 @@ static inline void wlockmem (struct vm *vm) {
 	vm->lk = 2;
 }
 
-static inline void fwlockmem (struct vm *vm) {
+static inline __attribute__((always_inline)) void fwlockmem (struct vm *vm) {
 	if (VM_MULTI(vm) == 0) return;
 	atomic_store(&writelock, 0);		/* unlock write lock */
 	vm->lk = 0;

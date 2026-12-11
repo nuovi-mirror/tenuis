@@ -41,6 +41,13 @@ intended to be mostly drop-in
 	./bin/faber -o file.bin filea.c fileb.c filec.c
 
 This tool enables flags required for ANSI/ISO C by default.
+This tool can also mix assembler and C code, eg.
+
+	./bin/faber -o file.bin filea.c fileb.asm filec.c
+
+with the -ffreestanding flag being useful here, which disables
+optimization on assembler source code and removes all library
+code, including the init code provided by libt.
 
 To compile the virtual machine and toolset, use the Makefiles included
 at the root of the repo, which use BSD Make syntax.

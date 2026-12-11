@@ -5,7 +5,7 @@
 #include <stdio.h>
 
 /* spawn thread; sp in reg, pc inline */
-static inline void opcode_spawnrl (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_spawnrl (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
@@ -15,7 +15,7 @@ static inline void opcode_spawnrl (struct vm *vm) {
 }
 
 /* spawn thread; sp inline, pc inline */
-static inline void opcode_spawnll (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_spawnll (struct vm *vm) {
 	rlockmem(vm);
 	word sp = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
@@ -24,7 +24,7 @@ static inline void opcode_spawnll (struct vm *vm) {
 }
 
 /* stop the thread */
-static inline void opcode_stop (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_stop (struct vm *vm) {
 	vm->kill = 1;
 	/* the interpreter loop returns once pc is past the end of the code */
 	vm->pc = vm->codesize;

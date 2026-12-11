@@ -1,7 +1,7 @@
 #include "vm.h"
 #include "../locks.c"
 
-static inline void opcode_notrr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_notrr (struct vm *vm) {
 	rlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
 	word dst = hload(vm, ++vm->pc);
@@ -10,7 +10,7 @@ static inline void opcode_notrr (struct vm *vm) {
 	rstore(vm, dst, res);
 }
 
-static inline void opcode_notlr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_notlr (struct vm *vm) {
 	rlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word reg = hload(vm, ++vm->pc);
@@ -19,7 +19,7 @@ static inline void opcode_notlr (struct vm *vm) {
 	rstore(vm, reg, res);
 }
 
-static inline void opcode_notlh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_notlh (struct vm *vm) {
 	wlockmem(vm);
 	word num0 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
@@ -28,7 +28,7 @@ static inline void opcode_notlh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_nothh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_nothh (struct vm *vm) {
 	wlockmem(vm);
 	word addr0 = hload(vm, ++vm->pc);
 	word dst = hload(vm, ++vm->pc);
@@ -38,7 +38,7 @@ static inline void opcode_nothh (struct vm *vm) {
 	fwlockmem(vm);
 }
 
-static inline void opcode_nothr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_nothr (struct vm *vm) {
 	rlockmem(vm);
 	word addr0 = hload(vm, ++vm->pc);
 	word dst = hload(vm, ++vm->pc);
@@ -48,7 +48,7 @@ static inline void opcode_nothr (struct vm *vm) {
 	rstore(vm, dst, res);
 }
 
-static inline void opcode_notrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_notrh (struct vm *vm) {
 	wlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);

@@ -2,7 +2,7 @@
 #include "../locks.c"
 
 /* byte memory -> byte memory */
-static inline void opcode_bloadhh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_bloadhh (struct vm *vm) {
 	wlockmem(vm);
 	word addr0 = hload(vm, ++vm->pc);
 	word addr1 = hload(vm, ++vm->pc);
@@ -16,7 +16,7 @@ static inline void opcode_bloadhh (struct vm *vm) {
 }
 
 /* lsb of word inline -> byte memory */
-static inline void opcode_bloadlh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_bloadlh (struct vm *vm) {
 	wlockmem(vm);
 	word value = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
@@ -28,7 +28,7 @@ static inline void opcode_bloadlh (struct vm *vm) {
 }
 
 /* lsb of register -> byte memory */
-static inline void opcode_bloadrh (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_bloadrh (struct vm *vm) {
 	wlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word addr = hload(vm, ++vm->pc);
@@ -40,7 +40,7 @@ static inline void opcode_bloadrh (struct vm *vm) {
 }
 
 /* byte memory -> lsb of register */
-static inline void opcode_bloadhr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_bloadhr (struct vm *vm) {
 	rlockmem(vm);
 	word addr = hload(vm, ++vm->pc);
 	word reg = hload(vm, ++vm->pc);
@@ -52,7 +52,7 @@ static inline void opcode_bloadhr (struct vm *vm) {
 }
 
 /* byte memory (address in register) -> lsb of register */
-static inline void opcode_bloadfhirr (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_bloadfhirr (struct vm *vm) {
 	rlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word addr = rload(vm, reg);
@@ -68,7 +68,7 @@ static inline void opcode_bloadfhirr (struct vm *vm) {
 }
 
 /* lsb of register -> byte memory (address in register) */
-static inline void opcode_bloadrfhir (struct vm *vm) {
+static inline __attribute__((always_inline)) void opcode_bloadrfhir (struct vm *vm) {
 	wlockmem(vm);
 	word reg = hload(vm, ++vm->pc);
 	word hreg = hload(vm, ++vm->pc);
