@@ -1,7 +1,6 @@
-_start_2:			; between _start and main()
+_start_2:			; first routine run by _start, before f__init
 	popr r0			; return address into _start
 	popr r1			; argument count not needed
-	popr r1			; main()
 
 				; set up the fault handlers
 	loadlr __idt_0, r62
@@ -12,9 +11,17 @@ _start_2:			; between _start and main()
 	loadlh __fault_handler_4, __idt_4
 	loadlh __fault_handler_5, __idt_5
 
-	pushl 0			; 0 arguents passed
-	pushr r0		; return address into _start
-	jmpr r1			; return
+	pushl 0			; 0 values returned
+	jmpr r0			; return into _start
+
+_start_3:			; between f__init and main()
+	popr r0			; return address, the shutdown code in _start
+	popr r1			; argument count not needed
+	popr r1			; main()
+
+	pushl 0			; 0 arguments passed
+	pushr r0		; main() returns to the shutdown code
+	jmpr r1			; go to main()
 				; save data so the monitor can restore it
 __fault_save:
 	loadrh r57, _m_tmp2	; free r57 to check the flag

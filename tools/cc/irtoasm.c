@@ -2069,11 +2069,14 @@ void fn_begin (Toks *t) {
 }
 
 #define START2 "_start_2"	/* defined by libt (libt/start/start2.asm), not by irtoasm */
+#define START3 "_start_3"	/* likewise */
 
-/* the code that runs first: Initialize, then _start_2 (from libt), which runs main */
+/* the code that runs first: _start_2 (from libt) sets up the runtime, then Initialize runs the
+   global initializers (which may call into the runtime), then _start_3 (from libt), which runs main */
 char *emit_start (void) {
 	Fn *init = fn_find(".init"), *m = fn_find(entry);
-	char *l0 = mklabel("", "start"), *li = mklabel("", "start_i"), *lm = mklabel("", "start_m");
+	char *l0 = mklabel("", "start"), *lr = mklabel("", "start_r"), *li = mklabel("", "start_i"),
+		*lm = mklabel("", "start_m");
 	char *rb[3] = {0};
 	int i, k;
 
@@ -2084,6 +2087,12 @@ char *emit_start (void) {
 			ndata++;
 		}
 	label(l0);
+	/* the runtime comes first so that global initializers can use it */
+	ins("pushl 0");
+	ins("pushl %s", lr);
+	ins("jmpl %s", START2);
+	label(lr);
+	ins("popr r1");
 	if (init && init->defined) {
 		ins("pushl 0");
 		ins("pushl %s", li);
@@ -2091,12 +2100,12 @@ char *emit_start (void) {
 		label(li);
 		ins("popr r1");
 	}
-	/* main is not called from here. _start_2, which libt provides, is entered with the address
+	/* main is not called from here. _start_3, which libt provides, is entered with the address
 	   of the entry function as its one argument, and calls it so that it returns to lm */
 	ins("pushl %s", m->label);
 	ins("pushl 1");
 	ins("pushl %s", lm);
-	ins("jmpl %s", START2);
+	ins("jmpl %s", START3);
 	label(lm);
 	ins("popr r1");
 	if (report) {
