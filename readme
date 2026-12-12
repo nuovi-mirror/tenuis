@@ -65,6 +65,13 @@ which is known to speed up most programs significantly, but can
 allow a segmentation fault to occur on the host system if the
 register being passed is invalid.
 
+The macro NO_MEMGUARD will disable memory page protections, so
+if the program sets up a page of vm memory to say, not be
+readable, the protection will be ignored. This will speed
+up most programs by a lot, but has some pretty big security
+implecations. 99% of programs will never need it, however
+so disabling it is reasonable.
+
 Any compiler which supports the common GNU extensions and C11 Atomics
 should work. GCC and Clang are known to work now, with TCC known
 to work on previous snapshots.
