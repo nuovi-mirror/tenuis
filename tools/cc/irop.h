@@ -6,6 +6,15 @@
 
 #define MAXPASSES 128		/* most times the pass loop runs per function */
 
+#define UNROLL_SIM 1048576	/* iterations tried when working out a trip count */
+#define UNROLL_ROUNDS 3		/* a loop whose inner loop went away is tried again */
+
+#define UNROLL_MAXLEVEL 4
+#define UNROLL_DEFAULT 2	/* what a bare -u means */
+
+#define IS(o, x) ((o).lit && (o).val == (uword)(x))
+#define ONES 0xFFFFFFFFu
+
 typedef uint32_t uword;		/* word */
 typedef int32_t sword;		/* ... and as the signed number it can be */
 
@@ -123,6 +132,16 @@ const struct { const char *name, *kw; int shape; } bo[BO_COUNT] = {
 	[BO_OFFSET]	= { "Offset",		"By",	SH_PLAIN },
 };
 
+/* the comparison that means the same with its operands the other way round */
+const int cmpswap[] = { 
+	CO_EQ, 
+	CO_NE, 
+	CO_LT, 
+	CO_GT, 
+	CO_LE, 
+	CO_GE 
+};
+
 /* a variable local to the function (including its parameters) */
 typedef struct {
 	char *name;
@@ -155,6 +174,45 @@ typedef struct {
 } Instr;
 
 typedef struct {
+	int body;		/* biggest loop body (instructions) that is touched */
+	int full;		/* most instructions a fully unrolled loop may come to */
+	int factor;		/* most copies of a loop that is not run to the end */
+	int check;		/* also unroll loops whose trip count is not known */
+} UnrollCfg;
+
+const UnrollCfg ucfg[UNROLL_MAXLEVEL + 1] = {
+	{ 0,  0, 0, 0 },
+	{ 16, 32, 2, 0 },
+	{ 24, 64, 4, 0 },
+	{ 24, 64, 4, 1 },
+	{ 48, 128, 8, 1 }
+};
+
+/* how a loop is tested */
+enum {
+	LP_PLAIN,		/* .H: ... Goto .H			no test of its own */
+	LP_TOP,			/* .H: Goto .X If exit ... Goto .H	tested before the body */
+	LP_BOTTOM		/* .H: ... Goto .H If again		tested after the body */
+};
+
+/* how a loop is unrolled */
+enum {
+	UM_FULL,		/* the trip count is small and known: no loop is left */
+	UM_DIV,			/* known and a multiple of the copies: one test per round */
+	UM_CHECK		/* not known: every copy keeps its exit test */
+};
+
+/* a loop found in the instruction list, as indexes into Fn.v */
+typedef struct {
+	int head;		/* the label the loop starts at */
+	int back;		/* the jump back to it: the last instruction of the loop */
+	int shape;		/* LP_* */
+	int cost;		/* instructions in the body, not counting labels */
+	int entries;		/* jumps from outside into the middle of the loop or its head */
+	long trips;		/* how many times the body runs, or -1 if not known */
+} Loop;
+
+typedef struct {
 	char *head, *tail;	/* the "Function ..." and "Finish ..." lines */
 	char *name;
 	Instr **v;
@@ -163,9 +221,13 @@ typedef struct {
 	int nloc, cloc;
 	Tab ltab;		/* local name -> index in loc */
 	int *act, nact, cact;	/* locals with a fact, to reset them quickly */
+	Tab udone;		/* heads of loops already unrolled, which are left alone */
 } Fn;
 
 int stats;			/* -s: say what was done */
+int unroll;			/* -u: how far to unroll loops, 0 for not at all */
+int unroll_max = -1;		/* -m: most loops to unroll in all, -1 for no limit */
+int unrolled;			/* loops unrolled so far */
 
 Tab gtab;			/* global name -> index in gtype */
 char **gtype;
@@ -187,6 +249,7 @@ int pass_fwd (Fn *f);
 int pass_coalesce (Fn *f);
 int pass_dce (Fn *f);
 int pass_cfg (Fn *f);
+int pass_unroll (Fn *f);	/* not part of the pass loop: see fn_optimize */
 
 /* the whole thing for one function, and writing it back out */
 void fn_optimize (Fn *f);

@@ -26,6 +26,13 @@ Flags:
 					  variable lives in memory (bin/compile
 					  passes this on as -R).
 
+	irop:
+		-m 			- Max loops to unroll across the
+					  program
+
+		-u			- How aggressive loop unrolling is,
+					  scaled 0 to 4
+
 	asop:
 		-finline <n>		- Allow inlining of functions of
 					  up to N opcodes total.

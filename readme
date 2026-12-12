@@ -34,9 +34,9 @@ the -a option linking in extra ANSI compat libraries and headers. The
 libraries for ANSI compat are very much not close to being complete and
 are more of a best-effort.
 
-Or, the faber tool could be used, which is a best-effort attempt at
-command-line compatability with standard C compilers, such as GCC/Clang,
-intended to be mostly drop-in
+However, this tool is mostly depreciated, intended to be replaced by
+the faber tool, an interface to the pipeline that looks much like
+standard C compilers, eg. 
 
 	./bin/faber -o file.bin filea.c fileb.c filec.c
 

@@ -715,9 +715,6 @@ int decide (Instr *in) {
 	return -1;
 }
 
-#define IS(o, x) ((o).lit && (o).val == (uword)(x))
-#define ONES 0xFFFFFFFFu
-
 int simplify_bin (Instr *in) {
 	Opd l = in->src[0], r = in->src[1];
 	int same = l.loc >= 0 && l.loc == r.loc;
@@ -1144,7 +1141,264 @@ int pass_cfg (Fn *f) {
 	return changed;
 }
 
-void fn_optimize (Fn *f) {
+/* is the jump at j the way back of a loop that can be unrolled? */
+int find_loop (Fn *f, Tab *lt, int j, Loop *lp) {
+	Instr *b = f->v[j];
+	int i, k, t, cost = 0;
+
+	if (!is_jump(b)) return 0;
+	i = tab_get(lt, b->label);
+	if (i < 0 || i >= j) return 0;				/* not a jump back */
+	if (tab_get(&f->udone, b->label) >= 0) return 0;	/* done already */
+
+	for (k = i + 1; k <= j; k++) {
+		Instr *in = f->v[k];
+
+		if (in->kind == K_DEFINE || in->kind == K_STRING) return 0;	/* not to be copied */
+		if (in->kind != K_LABEL) cost++;
+		if (k < j && is_jump(in)) {
+			t = tab_get(lt, in->label);
+			if (t >= i && t <= k) return 0;		/* an inner loop, or a second way back */
+		}
+	}
+	if (cost > ucfg[unroll].body) return 0;
+
+	lp->head = i;
+	lp->back = j;
+	lp->cost = cost;
+	lp->trips = -1;
+	lp->entries = 0;
+	for (k = 0; k < f->n; k++) {
+		if (!is_jump(f->v[k]) || (k >= i && k <= j)) continue;
+		t = tab_get(lt, f->v[k]->label);
+		if (t >= i && t <= j) lp->entries++;
+	}
+
+	lp->shape = LP_PLAIN;
+	if (b->kind == K_BRANCH) {
+		lp->shape = LP_BOTTOM;
+	} else if (f->v[i + 1]->kind == K_BRANCH) {
+		t = tab_get(lt, f->v[i + 1]->label);
+		if (t < i || t > j) lp->shape = LP_TOP;		/* the first thing it does is leave */
+	}
+	return 1;
+}
+
+int entry_value (Fn *f, int head, int v, uword *val) {
+	int i, k;
+
+	for (i = head - 1; i >= 0; i--) {
+		Instr *in = f->v[i];
+
+		if (in->kind == K_LABEL || in->kind == K_GOTO || in->kind == K_RETURN) return 0;
+		for (k = 0; k < nwrites(in); k++) {
+			if (wslot(in, k)->loc != v) continue;
+			if (in->kind != K_MOVE || !in->src[0].lit) return 0;
+			*val = in->src[0].val;
+			return 1;
+		}
+	}
+	return 0;
+}
+
+long trip_count (Fn *f, Loop *lp) {
+	Instr *t = f->v[lp->shape == LP_TOP ? lp->head + 1 : lp->back], *st;
+	Opd *a = &t->src[0], *b = &t->src[1];
+	int op = t->op, v, k, w, s = -1, nw = 0;
+	uword cur, step, lim;
+	const char *type;
+	long n = 0;
+
+	if (a->lit && !b->lit) {				/* 8 > i is i < 8 */
+		Opd *x = a;
+
+		a = b;
+		b = x;
+		op = cmpswap[op];
+	}
+	if (a->loc < 0 || !b->lit) return -1;
+	v = a->loc;
+	type = f->loc[v].type;
+	if (classify(type) != T_WORD || uns_type(type)) return -1;	/* cmp_eval compares as signed */
+
+	for (k = lp->head + 1; k < lp->back; k++)
+		for (w = 0; w < nwrites(f->v[k]); w++)
+			if (wslot(f->v[k], w)->loc == v) {
+				nw++;
+				s = k;
+			}
+	if (nw != 1) return -1;
+	st = f->v[s];
+	if (st->kind != K_BIN) return -1;
+	if (st->op == BO_ADD && st->src[0].loc == v && st->src[1].lit) step = st->src[1].val;
+	else if (st->op == BO_ADD && st->src[1].loc == v && st->src[0].lit) step = st->src[0].val;
+	else if (st->op == BO_SUB && st->src[0].loc == v && st->src[1].lit) step = 0u - st->src[1].val;
+	else return -1;
+	if (!step) return -1;
+	for (k = s + 1; k < lp->back; k++)			/* a way round the step */
+		if (f->v[k]->kind == K_LABEL) return -1;
+	if (!entry_value(f, lp->head, v, &cur)) return -1;
+
+	lim = b->val;
+	if (lp->shape == LP_TOP) {				/* tested before each pass */
+		while (!cmp_eval(op, cur, lim)) {
+			if (++n > UNROLL_SIM) return -1;
+			cur += step;
+		}
+		return n;
+	}
+	do {							/* tested after the step */
+		if (++n > UNROLL_SIM) return -1;
+		cur += step;
+	} while (cmp_eval(op, cur, lim));
+	return n;
+}
+
+/* how to unroll, or -1 for not at all */
+int unroll_mode (Loop *lp, int *copies) {
+	const UnrollCfg *u = &ucfg[unroll];
+	int k;
+
+	if (lp->trips > 0 && lp->trips * lp->cost <= u->full) {
+		*copies = (int)lp->trips;
+		return UM_FULL;
+	}
+	if (lp->trips > 0)
+		for (k = u->factor; k > 1; k--)
+			if (lp->trips % k == 0) {
+				*copies = k;
+				return UM_DIV;
+			}
+	if (!u->check || lp->shape == LP_BOTTOM) return -1;
+	*copies = u->factor;
+	return UM_CHECK;
+}
+
+Instr *clone (Instr *x) {
+	Instr *c = xmalloc(sizeof *c);
+
+	*c = *x;
+	if (x->args) {
+		c->args = xmalloc((unsigned long)(x->nargs + 1) * sizeof *c->args);
+		memcpy(c->args, x->args, (unsigned long)x->nargs * sizeof *c->args);
+	}
+	if (x->cdst) {
+		c->cdst = xmalloc((unsigned long)(x->ncdst + 1) * sizeof *c->cdst);
+		memcpy(c->cdst, x->cdst, (unsigned long)x->ncdst * sizeof *c->cdst);
+	}
+	return c;
+}
+
+char *fresh_label (Tab *lt) {
+	static unsigned n;
+	char *s;
+
+	do s = xsprintf(".U%u", n++); while (tab_get(lt, s) >= 0);
+	tab_put(lt, s, 0);
+	return s;
+}
+
+void unroll_loop (Fn *f, Tab *lt, Loop *lp, int mode, int copies) {
+	int i = lp->head, j = lp->back, k, m, q, n = 0, nl, cap;
+	char *exitl = lp->shape == LP_TOP ? f->v[i + 1]->label : NULL;
+	char **old, **nw;
+	Instr **nv;
+
+	cap = f->n + copies * (j - i) + 1;
+	nv = xmalloc((unsigned long)cap * sizeof *nv);
+	old = xmalloc((unsigned long)(j - i) * sizeof *old);
+	nw = xmalloc((unsigned long)(j - i) * sizeof *nw);
+
+	for (k = 0; k <= i; k++) nv[n++] = f->v[k];
+	for (m = 0; m < copies; m++) {
+		int notest = lp->shape == LP_TOP && (mode == UM_FULL || (mode == UM_DIV && m > 0));
+		int noback = mode == UM_FULL || m < copies - 1;
+
+		nl = 0;
+		if (m)
+			for (k = i + 1; k < j; k++)
+				if (f->v[k]->kind == K_LABEL) {
+					old[nl] = f->v[k]->name;
+					nw[nl++] = fresh_label(lt);
+				}
+		for (k = i + 1; k <= j; k++) {
+			Instr *c;
+
+			if (k == j && noback) continue;		/* falls into the next copy */
+			if (k == i + 1 && notest) continue;	/* cannot fire here */
+			c = clone(f->v[k]);
+			for (q = 0; q < nl; q++) {
+				if (c->kind == K_LABEL && !strcmp(c->name, old[q])) {
+					c->name = nw[q];
+					c->dirty = 1;
+				}
+				if (is_jump(c) && !strcmp(c->label, old[q])) {
+					c->label = nw[q];
+					c->dirty = 1;
+				}
+			}
+			nv[n++] = c;
+		}
+	}
+	if (mode == UM_FULL) {
+		f->v[i]->dead = 1;				/* nothing jumps to the head any more */
+		if (exitl) {					/* the test that left now is a plain jump */
+			Instr *g = newinstr(K_GOTO, "");
+
+			g->label = exitl;
+			g->dirty = 1;
+			nv[n++] = g;
+		}
+	}
+	for (k = j + 1; k < f->n; k++) nv[n++] = f->v[k];
+
+	free(f->v);
+	f->v = nv;
+	f->n = n;
+	f->cap = cap;
+	free(old);
+	free(nw);
+}
+
+int pass_unroll (Fn *f) {
+	static const char *const how[] = { "fully", "by a divisor of the trips", "with exit tests" };
+	Tab lt;
+	int j, changed = 0;
+
+	compact(f);
+	if (!build_labels(f, &lt)) return 0;
+	/* from the end, so that what is done never moves what is yet to be looked at */
+	for (j = f->n - 1; j > 0; j--) {
+		Loop lp;
+		int mode, copies;
+
+		if (!find_loop(f, &lt, j, &lp)) continue;
+		if (lp.shape != LP_PLAIN && !lp.entries) lp.trips = trip_count(f, &lp);
+		if (lp.trips == 0) continue;			/* never runs */
+		if ((mode = unroll_mode(&lp, &copies)) < 0) continue;
+		if (unroll_max >= 0 && unrolled >= unroll_max) {
+			static int said;
+
+			if (stats && !said++)
+				fprintf(stderr, "irop: %s: limit of %d unrolled loops reached, no more\n", f->name, unroll_max);
+			return changed;
+		}
+		unrolled++;
+		if (stats)
+			fprintf(stderr, "irop: %s: unrolled loop %s %s, %d copies, %ld trips\n",
+				f->name, f->v[lp.head]->name, how[mode], copies, lp.trips);
+		tab_put(&f->udone, f->v[lp.head]->name, 1);
+		unroll_loop(f, &lt, &lp, mode, copies);
+		compact(f);
+		changed++;
+		if (!build_labels(f, &lt)) return changed;
+		j = lp.head;
+	}
+	return changed;
+}
+
+/* the passes, until none of them has anything left to do */
+void fn_passes (Fn *f) {
 	int pass, c;
 
 	for (pass = 0; pass < MAXPASSES; pass++) {
@@ -1153,6 +1407,16 @@ void fn_optimize (Fn *f) {
 		c += pass_dce(f);
 		c += pass_cfg(f);
 		if (!c) break;
+	}
+}
+
+void fn_optimize (Fn *f) {
+	int round;
+
+	fn_passes(f);
+	for (round = 0; unroll && round < UNROLL_ROUNDS; round++) {
+		if (!pass_unroll(f)) break;
+		fn_passes(f);
 	}
 	compact(f);
 }
@@ -1287,8 +1551,18 @@ int main (int argc, char **argv) {
 	for (i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "-s")) {
 			stats = 1;
+		} else if (!strcmp(argv[i], "-u")) {
+			unroll = UNROLL_DEFAULT;			/* a level may follow */
+			if (i + 1 < argc && isdigit((unsigned char)argv[i + 1][0])) {
+				unroll = atoi(argv[++i]);
+				if (unroll > UNROLL_MAXLEVEL) fail("-u: level is 0 to %d", UNROLL_MAXLEVEL);
+			}
+		} else if (!strcmp(argv[i], "-m") && i + 1 < argc && isdigit((unsigned char)argv[i + 1][0])) {
+			unroll_max = atoi(argv[++i]);
 		} else {
-			fprintf(stderr, "usage: %s [-s] < file.ir > file.ir\n", argv[0]);
+			fprintf(stderr, "usage: %s [-s] [-u [level]] [-m loops] < file.ir > file.ir\n"
+				"\t-u\tunroll loops; level 0 (off) to %d, %d if left out\n"
+				"\t-m\tmost loops to unroll in all\n", argv[0], UNROLL_MAXLEVEL, UNROLL_DEFAULT);
 			return 1;
 		}
 	}
