@@ -40,7 +40,7 @@ shift $((OPTIND - 1))
 	| {
 		cat
 		cat "$dir/tools/cc/lib/libt/start/start2.asm"
-		cat "$dir/tools/cc/lib/libt/start/mon.asm"
+#		cat "$dir/tools/cc/lib/libt/start/mon.asm"
 
 		cat "$dir/tools/cc/lib/libt/memory/copymem.asm"
 		cat "$dir/tools/cc/lib/libt/memory/cmpmem.asm"

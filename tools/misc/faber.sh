@@ -140,12 +140,12 @@ elif [ "$stop" = -E ]; then
 	die "-E requires at least one C source file"
 fi
 
-# runtime routines (same list as bin/compile), unless freestanding
+# runtime routines, unless freestanding
 if [ -z "$free" ] && [ -s "$t/srcs" ]; then
-	sed -n 's/.*cat "\$dir\/\(tools\/[^"]*\.asm\)".*/\1/p' "$root/tools/misc/compile.sh" |
-		while read -r f; do
-			cat "$root/$f"
-		done > "$t/rt.asm"
+	while read -r f; do
+		case $f in ''|'#'*) continue ;; esac
+		cat "$root/$f"
+	done < "$root/tools/cc/lib/runtime.list" > "$t/rt.asm"
 fi
 
 # the compiled code, the runtime, then any user .asm
