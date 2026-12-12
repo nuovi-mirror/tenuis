@@ -11,6 +11,25 @@ void fatal (struct vm *vm) {
 	exit(vm->errcode);
 }
 
+void regfail (struct vm *vm, word num) {
+	vm->error = VMERRFATAL;
+	vm->errcode = VMERRCODEINVALREG;
+	vm->errmsg = num > 63 ? "Invalid Register!" : "Register locked in user mode!";
+	error(vm);
+	__builtin_unreachable();	/* a fatal error never returns */
+}
+
+/* staff words fail every user mode check, since the user view has no
+ * permissions on them; only this path tells that case apart */
+void permfail (struct vm *vm, word address, dword count) {
+	vm->error = VMERRFATAL;
+	vm->errcode = VMERRCODEMEMPERM;
+	vm->errmsg = (VM_USER(vm) && permany(vm, address, count, VMPERM_S))
+		? "Staff Memory Violation!" : "Memory Permission Violation!";
+	error(vm);
+	__builtin_unreachable();	/* a fatal error never returns */
+}
+
 void error (struct vm *vm) {
 	if (vm->error != VMERRFATAL) return;
 
@@ -25,7 +44,8 @@ void error (struct vm *vm) {
 	word h = vm->heap[idt + code];
 	if (h == 0 || h >= vm->codesize) fatal(vm);
 #ifndef NO_MEMGUARD
-	/* the fault frame is a write like any other */
+	/* the fault frame is a write like any other, checked as the code that
+	 * faulted: a user mode stack pointer cannot aim it at staff memory */
 	if (!permrange(vm, sp + 1, 2, VMPERM_W)) fatal(vm);
 #endif
 
@@ -36,6 +56,8 @@ void error (struct vm *vm) {
 	if (vm->lk == 1) frlockmem(vm);	/* the faulting instruction may hold a lock; */
 	else if (vm->lk == 2) fwlockmem(vm);	/* longjmp would leak it */
 
+	vm->fmode = VM_USER(vm);	/* iret returns to the mode that faulted */
+	psetmode(vm, 0);			/* and the handler runs in staff mode */
 	vm->infault = 1;
 	vm->pc = h;
 	longjmp(vm->jb, 1);		/* abandon the instruction */

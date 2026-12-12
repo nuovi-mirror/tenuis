@@ -23,14 +23,7 @@
 #endif
 
 static inline __attribute__((always_inline)) void checkreg (struct vm *vm, word num) {
-#ifndef UNSAFE_REGS
-	if (num > 63) {
-		vm->error = VMERRFATAL;
-		vm->errcode = VMERRCODEINVALREG;
-		vm->errmsg = "Invalid Register!";
-		error(vm);
-	}
-#endif
+	if (num >= (word)vm->reglim) regfail(vm, num);
 }
 
 static inline __attribute__((always_inline)) word rload (struct vm *vm, word reg) {
@@ -41,6 +34,16 @@ static inline __attribute__((always_inline)) word rload (struct vm *vm, word reg
 static inline __attribute__((always_inline)) void rstore (struct vm *vm, word reg, word value) {
 	checkreg(vm, reg);
 	vm->registers[reg] = value;
+}
+
+/* the stack pointer as used by the stack instructions and iret; these
+ * are the only user mode accesses to r63 */
+static inline __attribute__((always_inline)) word spload (struct vm *vm) {
+	return vm->registers[63];
+}
+
+static inline __attribute__((always_inline)) void spstore (struct vm *vm, word value) {
+	vm->registers[63] = value;
 }
 
 static inline __attribute__((always_inline)) void checkdreg (struct vm *vm, word num) {
@@ -95,12 +98,7 @@ static inline __attribute__((always_inline)) void checkbrange (struct vm *vm, wo
 
 static inline __attribute__((always_inline)) void checkperm (struct vm *vm, word address, dword count, byte need) {
 #ifndef NO_MEMGUARD
-	if (!permrange(vm, address, count, need)) {
-		vm->error = VMERRFATAL;
-		vm->errcode = VMERRCODEMEMPERM;
-		vm->errmsg = "Memory Permission Violation!";
-		error(vm);
-	}
+	if (!permrange(vm, address, count, need)) permfail(vm, address, count);
 #else
 	(void)vm; (void)address; (void)count; (void)need;
 #endif

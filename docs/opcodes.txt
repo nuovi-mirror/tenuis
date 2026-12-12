@@ -486,13 +486,23 @@ Interrupts - Perform an interrupt
 Miscelanious functions
 	nop		- No operation
 	halt		- Halt the processor	
-	iret		- Return from a fault handler
+	iret		- Return from a fault handler, to the mode that 
+			  faulted. Staff mode only
+Security
+
 
 memmodrrr addr, count, perm
 	Set the permission of count words starting at word address addr.
 	All three operands are registers. perm is a bitmask: 1 read,
-	2 write, 4 execute. Executing also needs read, as operands are
-	loaded from memory. Code outside the code segment never executes.
-	Violations raise fault 7. Any code may call this, so it catches
-	bugs but is not a security boundary. A no-op if the VM is built
-	with NO_MEMGUARD.
+	2 write, 4 execute, 8 staff memory. Executing also needs read, as 
+	operands are loaded from memory. Code outside the code segment 
+	never executes. Violations raise fault 7. In staff mode any code 
+	may call this, so it catches bugs but is not a security boundary 
+	against staff mode code. In user mode it can only remove 
+	permissions, never add them, and cannot touch staff memory. A 
+	no-op if the VM is built with NO_MEMGUARD.
+
+dropl addr
+dropr reg
+	Switch to user mode and jump to addr (a literal, or the address
+	in a register). The way back is a fault.

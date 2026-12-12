@@ -39,6 +39,8 @@
 #define VMPERM_R 1u
 #define VMPERM_W 2u
 #define VMPERM_X 4u
+#define VMPERM_S 8u	/* staff memory: only touched in staff mode, see docs/modes.txt */
+#define VMNPERMS 4	/* R, W, X, S bitmaps */
 #define VMNDREGS 16	/* 64-bit (double word) registers: d0 - d15 */
 #define VMNINTERRUPTS 256	/* entries in the interrupt table */
 #define VMNFAULTS 8	/* entries in a fault vector table */
@@ -76,7 +78,10 @@ struct vm {
 	dword dregisters[VMNDREGS];	/* 64-bit registers, d0 - d15 */
 	word *heap;  			/* word-addressed heap */
 	unsigned long heapsize;
-	dword *perms[3];		/* R, W, X bitmaps, one bit per heap word, shared by threads */
+	dword *perms[VMNPERMS];		/* R, W, X, S bitmaps, one bit per heap word, shared by threads */
+	dword *uperms[3];		/* user view of R, W, X: the raw map with staff words masked out */
+	dword *view[VMNPERMS];		/* maps the current mode checks: raw in staff mode, uperms in user mode */
+	unsigned short reglim;		/* register numbers >= this fault: 64 in staff mode, 62 in user mode */
 	unsigned long codesize;
 	unsigned long datasize;
 	word pc;
@@ -84,11 +89,33 @@ struct vm {
 
 	/* faults and such */
 	unsigned int infault;
+	unsigned int user;	/* 1 in user mode, 0 in staff mode (the default) */
+	unsigned int fmode;	/* mode to return to on iret; saved when a fault is taken */
 	unsigned int lk;	/* lock held by this thread: 0 none, 1 read, 2 write */
 	jmp_buf jb;		/* fault landing pad, see interpret() */
 };
 
+/* staff mode may name every register (unless validation is compiled out) */
+#ifdef UNSAFE_REGS
+#define VM_STAFF_REGLIM 0xFFFFu
+#else
+#define VM_STAFF_REGLIM 64u
+#endif
+#define VM_USER_REGLIM 62u	/* r62 and r63 are staff-only as operands */
+
+/* with NO_MEMGUARD there is only staff mode, and every mode check folds away */
+#ifndef NO_MEMGUARD
+#define VM_USER(vm) ((vm)->user)
+#else
+#define VM_USER(vm) 0
+#endif
+
 void error (struct vm *vm);
+
+/* failure paths of the register and memory checks. kept out of line:
+ * the checks are inlined at every operand access, and these are not */
+void regfail (struct vm *vm, word num) __attribute__((cold, noinline, noreturn));
+void permfail (struct vm *vm, word address, dword count) __attribute__((cold, noinline, noreturn));
 void fatal (struct vm *vm);
 void vmdump (struct vm *vm);
 const char *opcname (word opcode);

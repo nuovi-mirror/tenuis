@@ -112,9 +112,16 @@ void proginit (struct vm *vm, int argc, char **argv) {
 
 #ifndef NO_MEMGUARD
 	/* default: code is read/execute, everything else read/write */
-	for (int p = 0; p < 3; p++) {
+	for (int p = 0; p < VMNPERMS; p++) {
 		vm->perms[p] = calloc(((dword)heapsize + 63) / 64, sizeof(dword));
 		if (!vm->perms[p]) {
+			perror("calloc");
+			exit(EXIT_FAILURE);
+		}
+	}
+	for (int p = 0; p < 3; p++) {
+		vm->uperms[p] = calloc(((dword)heapsize + 63) / 64, sizeof(dword));
+		if (!vm->uperms[p]) {
 			perror("calloc");
 			exit(EXIT_FAILURE);
 		}
@@ -133,6 +140,7 @@ void proginit (struct vm *vm, int argc, char **argv) {
 	}
 
 	fclose(file);
+	psetmode(vm, 0);		/* boot in staff mode */
 	vm->pc = entry;
 	vm->halted = 0;
 	vm->registers[63] = stackptr;

@@ -15,6 +15,7 @@ int main(int argc, char **argv) {
 
 	/* Cleanup */
 	free(vm.heap);
-	for (int p = 0; p < 3; p++) free(vm.perms[p]);
+	for (int p = 0; p < VMNPERMS; p++) free(vm.perms[p]);
+	for (int p = 0; p < 3; p++) free(vm.uperms[p]);
 	return 0;
 }

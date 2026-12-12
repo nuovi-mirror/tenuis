@@ -10,6 +10,8 @@ code. All total fault codes are:
 	3 : Modulo By Zero
 	4 : Invalid interrupt
 	5 : Invalid register
+	6 : Invalid double register
+	7 : Memory permission violation
 
 Malformed input refers to any time an opcode or operand of it is invalid
 within the current context. This usually means the bytecode program
@@ -29,13 +31,24 @@ is not present, enabled, allowed or valid. This includes interrupt
 numbers outside of the interrupt table.
 
 Invalid register refers to an instruction whose operand names a
-register which does not exist; valid registers are r0 to r63.
+register which does not exist; valid registers are r0 to r63. In user
+mode r62 and r63 are also refused as operands.
+
+Invalid double register is the same for the double registers d0 to d15.
+
+Memory permission violation refers to a read, write or execute of memory
+which the permissions forbid, and in user mode also to anything which 
+touches staff memory or tries to add permissions (see modes.txt). This 
+fault is only raised when the VM is built without NO_MEMGUARD.
 
 By default, all of the entries which are zero or if register 62 is zero,
 the virtual machine halts itself.
 
 In the case of a double fault, meaning a fault has occurred within a
 fault handler, the virtual machine will halt.
+
+A fault always switches the machine to staff mode for the handler, and
+iret returns to the mode that faulted.
 
 The handling code will be given the start of the faulting instruction,
 followed by the fault code, pushed onto the stack, in that order.

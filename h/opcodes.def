@@ -349,4 +349,6 @@ OPCODE(FPITOFRD, 0x12E, fpitofrd, "rd")
 OPCODE(FPFTOIDR, 0x12F, fpftoidr, "dr")
 
 OPCODE(MEMMODRRR, 0x130, memmodrrr, "rrr")
-OPCODE(__END, 0x131, __end, "")
+OPCODE(DROPL, 0x131, dropl, "l")
+OPCODE(DROPR, 0x132, dropr, "r")
+OPCODE(__END, 0x133, __end, "")

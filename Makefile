@@ -17,8 +17,8 @@ CFLAGS_VM += -fno-gcse -fno-crossjumping
 CFLAGS += -DNO_MEMGUARD
 .endif
 
-.if defined(REGS_UNSAFE)
-CFLAGS += -DREGS_UNSAFE
+.if defined(UNSAFE_REGS)
+CFLAGS += -DUNSAFE_REGS
 .endif
 
 ${OUT}:

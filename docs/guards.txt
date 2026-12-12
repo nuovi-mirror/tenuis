@@ -1,0 +1,18 @@
+Memory page protections exist on a by-word basis, as in each individual
+word can be protected independently. Permissions inlcude read, write,
+execute and staff. When execute is disabled, the program counter is
+not allowed to point the word. By default. all words which are in the
+code region specified by the header have read and execute, and all words
+in the data region specified by the header have read and write.
+
+Two modes of execution exist, being user mode and staff mode. In user
+mode, registers r63 (the stack pointer) and r62 (the IDT base pointer)
+cannot be modified whatsoever, except in the case for the dedicated
+stack instructions, which are able to modify register r63 for their
+regular operations. In user mode, permissions on memory pages cannot
+be added, only removed, and memory marked as staff are treated as having
+read, write and execute disabled. The processor is in staff mode when
+it first starts up, being lowered by a dedicated instruction and raised
+back once again at faults, only to be lowered again when returning from
+them. If the processor was in staff mode before a fault occurred, then
+the processor does not lower to user mode after the fault.

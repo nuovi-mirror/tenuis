@@ -16,7 +16,17 @@ static inline __attribute__((always_inline)) void opcode_halt (struct vm *vm) {
 
 /* return from fault handler */
 static inline __attribute__((always_inline)) void opcode_iret (struct vm *vm) {
-	word sp = rload(vm, 63);
+	/* a handler's way back to user mode is iret, so user code must not
+	 * have it: it could claim a staff mode that was saved earlier */
+	if (VM_USER(vm)) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "iret in user mode!";
+		error(vm);
+		return;
+	}
+
+	word sp = spload(vm);
 
 	if (!vm->infault || sp >= vm->heapsize) {
 		vm->error = VMERRFATAL;
@@ -27,8 +37,32 @@ static inline __attribute__((always_inline)) void opcode_iret (struct vm *vm) {
 	}
 
 	vm->pc = hload(vm, sp) - 1;	/* NEXT() adds one back */
-	rstore(vm, 63, sp - 1);
+	spstore(vm, sp - 1);
 	vm->infault = 0;
+	psetmode(vm, vm->fmode);	/* back to the mode that faulted */
+}
+
+/* drop to user-mode */
+static inline __attribute__((always_inline)) void dropto (struct vm *vm, word addr) {
+#ifndef NO_MEMGUARD
+	psetmode(vm, 1);
+	vm->infault = 0;
+#endif
+	vm->pc = addr - 1;	/* NEXT() adds one back */
+}
+
+static inline __attribute__((always_inline)) void opcode_dropl (struct vm *vm) {
+	rlockmem(vm);
+	word addr = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	dropto(vm, addr);
+}
+
+static inline __attribute__((always_inline)) void opcode_dropr (struct vm *vm) {
+	rlockmem(vm);
+	word reg = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	dropto(vm, rload(vm, reg));
 }
 
 /* special; used to mark the end of a table */
@@ -93,7 +127,7 @@ static inline __attribute__((always_inline)) void opcode_memmodrrr (struct vm *v
 	word perm = rload(vm, reg2);
 
 #ifndef NO_MEMGUARD
-	if (perm & ~(VMPERM_R | VMPERM_W | VMPERM_X)) {
+	if (perm & ~(VMPERM_R | VMPERM_W | VMPERM_X | VMPERM_S)) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEMEMPERM;
 		vm->errmsg = "Invalid Memory Permission!";
@@ -102,6 +136,24 @@ static inline __attribute__((always_inline)) void opcode_memmodrrr (struct vm *v
 
 	wlockmem(vm);
 	checkrange(vm, address, count);
+
+	if (VM_USER(vm)) {
+		/* user mode can only remove permissions */
+		const char *why = NULL;
+		if (permany(vm, address, count, VMPERM_S)) why = "Staff Memory Violation!";
+		else if (perm & VMPERM_S) why = "Permission escalation denied!";
+		else for (unsigned int p = 0; p < 3; p++)
+			if ((perm & (1u << p)) && !permrange(vm, address, count, (byte)(1u << p)))
+				why = "Permission escalation denied!";
+
+		if (why) {
+			vm->error = VMERRFATAL;
+			vm->errcode = VMERRCODEMEMPERM;
+			vm->errmsg = why;
+			error(vm);
+		}
+	}
+
 	permset(vm, address, count, (byte)perm);
 	fwlockmem(vm);
 #else

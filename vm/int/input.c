@@ -10,7 +10,7 @@ void int_input (struct vm *vm) {
 	word len = rload(vm, 1);
 
 	struct termios told, tnew;
-	int tty = isatty(STDIN_FILENO);
+	int tty = isatty(0);
 
 	if (tty) {
 		if (tcgetattr(0, &told) == -1) return;
