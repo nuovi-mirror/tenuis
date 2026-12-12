@@ -33,6 +33,12 @@
 #define VMERRCODEINVALINT 4
 #define VMERRCODEINVALREG 5
 #define VMERRCODEINVALDREG 6
+#define VMERRCODEMEMPERM 7
+
+/* per-word memory permissions, see memmodrrr */
+#define VMPERM_R 1u
+#define VMPERM_W 2u
+#define VMPERM_X 4u
 #define VMNDREGS 16	/* 64-bit (double word) registers: d0 - d15 */
 #define VMNINTERRUPTS 256	/* entries in the interrupt table */
 #define VMNFAULTS 8	/* entries in a fault vector table */
@@ -70,6 +76,7 @@ struct vm {
 	dword dregisters[VMNDREGS];	/* 64-bit registers, d0 - d15 */
 	word *heap;  			/* word-addressed heap */
 	unsigned long heapsize;
+	dword *perms[3];		/* R, W, X bitmaps, one bit per heap word, shared by threads */
 	unsigned long codesize;
 	unsigned long datasize;
 	word pc;

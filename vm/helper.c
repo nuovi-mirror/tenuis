@@ -24,6 +24,10 @@ void error (struct vm *vm) {
 
 	word h = vm->heap[idt + code];
 	if (h == 0 || h >= vm->codesize) fatal(vm);
+#ifndef NO_MEMGUARD
+	/* the fault frame is a write like any other */
+	if (!permrange(vm, sp + 1, 2, VMPERM_W)) fatal(vm);
+#endif
 
 	vm->heap[++sp] = vm->ipc;	/* start of the faulting instruction */
 	vm->heap[++sp] = code;

@@ -221,6 +221,8 @@ static inline __attribute__((always_inline)) void opcode_floopcopyfhirfhirr (str
 	 * invalid, so the copy itself needs no checks */
 	checkrange(vm, srcptr, max);
 	checkrange(vm, dstptr, max);
+	checkperm(vm, srcptr, max, VMPERM_R);
+	checkperm(vm, dstptr, max, VMPERM_W);
 
 	/* both ranges were validated by checkrange() above, so the raw
 	 * accesses below are in bounds */
@@ -248,6 +250,8 @@ static inline __attribute__((always_inline)) void opcode_floopeqlfhirfhirrr (str
 	/* same deal as the opcode above me */
 	checkrange(vm, srcptr, max);
 	checkrange(vm, dstptr, max);
+	checkperm(vm, srcptr, max, VMPERM_R);
+	checkperm(vm, dstptr, max, VMPERM_R);
 
 	rstore(vm, destreg, memcmp(vm->heap + srcptr, vm->heap + dstptr, (size_t)max * sizeof(word)) == 0);
 	frlockmem(vm);

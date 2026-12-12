@@ -91,24 +91,43 @@ static inline __attribute__((always_inline)) void checkbrange (struct vm *vm, wo
 	}
 }
 
+#include "perms.h"
+
+static inline __attribute__((always_inline)) void checkperm (struct vm *vm, word address, dword count, byte need) {
+#ifndef NO_MEMGUARD
+	if (!permrange(vm, address, count, need)) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEMEMPERM;
+		vm->errmsg = "Memory Permission Violation!";
+		error(vm);
+	}
+#else
+	(void)vm; (void)address; (void)count; (void)need;
+#endif
+}
+
 static inline __attribute__((always_inline)) word hload (struct vm *vm, word address) {
 	checkaddr(vm, address);
+	checkperm(vm, address, 1, VMPERM_R);
 	return vm->heap[address];
 }
 
 static inline __attribute__((always_inline)) void hstore (struct vm *vm, word address, word data) {
 	checkaddr(vm, address);
+	checkperm(vm, address, 1, VMPERM_W);
 	vm->heap[address] = data;
 }
 
 /* double word stuff */
 static inline __attribute__((always_inline)) dword hdload (struct vm *vm, word address) {
 	checkrange(vm, address, 2);
+	checkperm(vm, address, 2, VMPERM_R);
 	return ((dword)vm->heap[address] << 32) | vm->heap[address + 1];
 }
 
 static inline __attribute__((always_inline)) void hdstore (struct vm *vm, word address, dword data) {
 	checkrange(vm, address, 2);
+	checkperm(vm, address, 2, VMPERM_W);
 	vm->heap[address] = (word)(data >> 32);
 	vm->heap[address + 1] = (word)data;
 }

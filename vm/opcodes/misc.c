@@ -80,6 +80,35 @@ static inline __attribute__((always_inline)) void opcode_printl (struct vm *vm) 
 
 }
 
+/* memmodrrr: set reg1 words starting at address reg0 to permission reg2 */
+static inline __attribute__((always_inline)) void opcode_memmodrrr (struct vm *vm) {
+	rlockmem(vm);
+	word reg0 = hload(vm, ++vm->pc);
+	word reg1 = hload(vm, ++vm->pc);
+	word reg2 = hload(vm, ++vm->pc);
+	frlockmem(vm);
+
+	word address = rload(vm, reg0);
+	word count = rload(vm, reg1);
+	word perm = rload(vm, reg2);
+
+#ifndef NO_MEMGUARD
+	if (perm & ~(VMPERM_R | VMPERM_W | VMPERM_X)) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEMEMPERM;
+		vm->errmsg = "Invalid Memory Permission!";
+		error(vm);
+	}
+
+	wlockmem(vm);
+	checkrange(vm, address, count);
+	permset(vm, address, count, (byte)perm);
+	fwlockmem(vm);
+#else
+	(void)address; (void)count; (void)perm;
+#endif
+}
+
 /* interrupt family */
 
 /* interrupt inline */

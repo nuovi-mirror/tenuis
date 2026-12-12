@@ -487,3 +487,12 @@ Miscelanious functions
 	nop		- No operation
 	halt		- Halt the processor	
 	iret		- Return from a fault handler
+
+memmodrrr addr, count, perm
+	Set the permission of count words starting at word address addr.
+	All three operands are registers. perm is a bitmask: 1 read,
+	2 write, 4 execute. Executing also needs read, as operands are
+	loaded from memory. Code outside the code segment never executes.
+	Violations raise fault 7. Any code may call this, so it catches
+	bugs but is not a security boundary. A no-op if the VM is built
+	with NO_MEMGUARD.

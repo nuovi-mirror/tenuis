@@ -13,6 +13,10 @@ CFLAGS_AS = -I./tools/as
 CFLAGS_VM += -fno-gcse -fno-crossjumping
 .endif
 
+.if defined(NO_MEMGUARD)
+CFLAGS += -DNO_MEMGUARD
+.endif
+
 .if defined(REGS_UNSAFE)
 CFLAGS += -DREGS_UNSAFE
 .endif

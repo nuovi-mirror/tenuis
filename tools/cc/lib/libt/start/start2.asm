@@ -10,6 +10,8 @@ _start_2:			; first routine run by _start, before f__init
 	loadlh __fault_handler_3, __idt_3
 	loadlh __fault_handler_4, __idt_4
 	loadlh __fault_handler_5, __idt_5
+	loadlh __fault_handler_5, __idt_6
+	loadlh __fault_handler_7, __idt_7
 
 	pushl 0			; 0 values returned
 	jmpr r0			; return into _start
@@ -92,6 +94,18 @@ __fault_handler_5_ret_0:
 
 	halt
 
+__fault_handler_7:		; memory permission violation
+	pushl __fault_handler_7_ret_0
+	jmpl __fault_pban	; print a lil banner
+__fault_handler_7_ret_0:
+	printl "memo"
+	printl "ry p"
+	printl "ermi"
+	printl "ssio"
+	printl "n\n\0\0"
+
+	halt
+
 __fault_pban:			; print a lil banner
 	popr r54		; return address
 
@@ -107,3 +121,5 @@ __idt_2:	.word 0		; divide by zero
 __idt_3:	.word 0		; modulo by zero
 __idt_4:	.word 0		; invalid interrupt
 __idt_5:	.word 0		; invalid register
+__idt_6:	.word 0		; invalid double register
+__idt_7:	.word 0		; memory permission

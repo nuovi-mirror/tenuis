@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "vm.h"
 #include "vfs.h"
+#include "perms.h"
 
 static int readword (FILE *file, word *out) {
 	byte bytes[4];
@@ -108,6 +109,19 @@ void proginit (struct vm *vm, int argc, char **argv) {
 		fclose(file);
 		return;
 	}
+
+#ifndef NO_MEMGUARD
+	/* default: code is read/execute, everything else read/write */
+	for (int p = 0; p < 3; p++) {
+		vm->perms[p] = calloc(((dword)heapsize + 63) / 64, sizeof(dword));
+		if (!vm->perms[p]) {
+			perror("calloc");
+			exit(EXIT_FAILURE);
+		}
+	}
+	permset(vm, 0, codesize, VMPERM_R | VMPERM_X);
+	permset(vm, codesize, (dword)heapsize - codesize, VMPERM_R | VMPERM_W);
+#endif
 
 	for (dword i = 0; i < (dword)codesize + datasize; i++) {
 		if (!readword(file, &vm->heap[i])) {
