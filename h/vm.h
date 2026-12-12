@@ -81,7 +81,8 @@ struct vm {
 	dword *perms[VMNPERMS];		/* R, W, X, S bitmaps, one bit per heap word, shared by threads */
 	dword *uperms[3];		/* user view of R, W, X: the raw map with staff words masked out */
 	dword *view[VMNPERMS];		/* maps the current mode checks: raw in staff mode, uperms in user mode */
-	unsigned short reglim;		/* register numbers >= this fault: 64 in staff mode, 62 in user mode */
+	unsigned short reglim;		/* register numbers >= this fault: 64 normally, 0xFFFF with UNSAFE_REGS */
+	dword regmask;			/* which of r0-r63 are legal operands in the current mode, one bit each */
 	unsigned long codesize;
 	unsigned long datasize;
 	word pc;
@@ -101,7 +102,12 @@ struct vm {
 #else
 #define VM_STAFF_REGLIM 64u
 #endif
-#define VM_USER_REGLIM 62u	/* r62 and r63 are staff-only as operands */
+#define VM_USER_REGLIM 64u	/* the register array bound; which registers are usable is regmask's job */
+
+/* r0-r63 as operands, minus r62 (the IDT base), which stays staff-only.
+ * r63 (the stack pointer) is a legal operand in both modes */
+#define VM_STAFF_REGMASK (~0ULL)
+#define VM_USER_REGMASK (~0ULL & ~(1ULL << 62))
 
 /* with NO_MEMGUARD there is only staff mode, and every mode check folds away */
 #ifndef NO_MEMGUARD

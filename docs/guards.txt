@@ -6,13 +6,15 @@ code region specified by the header have read and execute, and all words
 in the data region specified by the header have read and write.
 
 Two modes of execution exist, being user mode and staff mode. In user
-mode, registers r63 (the stack pointer) and r62 (the IDT base pointer)
-cannot be modified whatsoever, except in the case for the dedicated
-stack instructions, which are able to modify register r63 for their
-regular operations. In user mode, permissions on memory pages cannot
-be added, only removed, and memory marked as staff are treated as having
-read, write and execute disabled. The processor is in staff mode when
-it first starts up, being lowered by a dedicated instruction and raised
-back once again at faults, only to be lowered again when returning from
-them. If the processor was in staff mode before a fault occurred, then
-the processor does not lower to user mode after the fault.
+mode, register r62 (the IDT base pointer) cannot be modified whatsoever. 
+In user mode, permissions on memory pages cannot be added, only removed, 
+and memory marked as staff are treated as having read, write and execute 
+disabled. The processor is in staff mode when it first starts up, being 
+lowered by a dedicated instruction and raised back once again at faults, 
+only to be lowered again when returning from them. If the processor was 
+in staff mode before a fault occurred, then the processor does not lower 
+to user mode after the fault.
+
+Memory modes map as 1 being read, 2 being write, 4 being execute and 8
+being staff. These can be combined, eg. 9 being staff + read and 3 being
+read + write, with 0 meaning no permissions.

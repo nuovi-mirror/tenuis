@@ -73,6 +73,7 @@ static inline void permset (struct vm *vm, word address, dword count, byte perm)
 static inline void psetmode (struct vm *vm, unsigned int user) {
 	vm->user = user;
 	vm->reglim = user ? VM_USER_REGLIM : VM_STAFF_REGLIM;
+	vm->regmask = user ? VM_USER_REGMASK : VM_STAFF_REGMASK;
 #ifndef NO_MEMGUARD
 	for (int p = 0; p < 3; p++) vm->view[p] = user ? vm->uperms[p] : vm->perms[p];
 	vm->view[3] = vm->perms[3];

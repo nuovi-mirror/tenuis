@@ -24,6 +24,7 @@
 
 static inline __attribute__((always_inline)) void checkreg (struct vm *vm, word num) {
 	if (num >= (word)vm->reglim) regfail(vm, num);
+	if (num < 64 && !((vm->regmask >> num) & 1)) regfail(vm, num);
 }
 
 static inline __attribute__((always_inline)) word rload (struct vm *vm, word reg) {
@@ -37,7 +38,8 @@ static inline __attribute__((always_inline)) void rstore (struct vm *vm, word re
 }
 
 /* the stack pointer as used by the stack instructions and iret; these
- * are the only user mode accesses to r63 */
+ * bypass checkreg since they need r63 even when a build's regmask
+ * were ever to exclude it, which the default user mask does not */
 static inline __attribute__((always_inline)) word spload (struct vm *vm) {
 	return vm->registers[63];
 }
