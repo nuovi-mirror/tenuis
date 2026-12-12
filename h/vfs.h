@@ -12,6 +12,9 @@
 #define VFSERRFLAGS 6		/* invalid opening flags */
 #define VFSERRCLOSE 7		/* too many files open */
 
+struct vfs;
+struct file;
+
 struct fsmapper {
 	const char *prefix;
 	const char *(*resolver)(struct vfs *vfs, struct file *file);
