@@ -14,6 +14,14 @@ idt_init:			; set up the idt table
 	loadlh fault_byzero, idt_div
 	loadlh fault_byzero, idt_mod
 	loadlr idt, r62		; the fault pointer
+
+				; make the IDT staff and read only
+	loadlr idt, r0		; idt base
+	loadlr 7, r1		; size
+	loadlr 9, r3		; read-only, staff
+	memmodrrr r0, r1, r2	; set the permissions
+
+	dropl entry		; enter user mode
 entry:				; normal entry point
 	loadlr 8192, r27	; typed-line buffer start (byte address)
 	loadlr 10, r8
