@@ -19,7 +19,7 @@ _start_2:			; first routine run by _start, before f__init
 				; protect the IDT
 	loadlr __idt_0, r0	; the IDT base
 	loadlr 8, r1		; 8 words
-	loadlr 9, r2		; read + staff
+	loadlr 13, r2		; read + execute + staff
 	memmodrrr r0, r1, r2	; protected
 
 	popr r2
