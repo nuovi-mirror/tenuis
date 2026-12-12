@@ -119,3 +119,8 @@ the raw compiler output of this being
 On real implementations of _start_2 and _start_3, these actually have
 a role. They were replaced with stubs that simply return using the
 compiler convention as part of this demo.
+
+However, these stubs do not do the real work required by _start_2 and
+_start_3 (well, not required, but heavily encouraged), which is setting
+up the IDT and entering into user mode. For a real example, view the
+libt _start_2 and _start_3 code at tools/cc/lib/libt/start/start2.asm.
