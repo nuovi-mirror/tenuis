@@ -3,6 +3,7 @@
 
 #include <pthread.h>
 #include <stdbool.h>
+#include "helper.h"
 
 #define VFSERRGENERIC 1		/* generic error */
 #define VFSERRINVALPATH 2	/* invalid path */
@@ -12,6 +13,7 @@
 #define VFSERRFLAGS 6		/* invalid opening flags */
 #define VFSERRCLOSE 7		/* too many files open */
 
+/* XXX some compilers refuse without these */
 struct vfs;
 struct file;
 
