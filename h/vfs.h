@@ -3,7 +3,7 @@
 
 #include <pthread.h>
 #include <stdbool.h>
-#include "helper.h"
+#include "vm.h"
 
 #define VFSERRGENERIC 1		/* generic error */
 #define VFSERRINVALPATH 2	/* invalid path */
