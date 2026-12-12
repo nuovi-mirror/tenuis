@@ -13,8 +13,21 @@ _start_2:			; first routine run by _start, before f__init
 	loadlh __fault_handler_5, __idt_6
 	loadlh __fault_handler_7, __idt_7
 
+	pushr r0
+	pushr r1
+	pushr r2
+				; protect the IDT
+	loadlr __idt_0, r0	; the IDT base
+	loadlr 8, r1		; 8 words
+	loadlr 9, r2		; read + staff
+	memmodrrr r0, r1, r2	; protected
+
+	popr r2
+	popr r1
+	popr r0
+
 	pushl 0			; 0 values returned
-	jmpr r0			; return into _start
+	dropr r0		; return to _start, now in user mode
 
 _start_3:			; between f__init and main()
 	popr r0			; return address, the shutdown code in _start
@@ -23,7 +36,7 @@ _start_3:			; between f__init and main()
 
 	pushl 0			; 0 arguments passed
 	pushr r0		; main() returns to the shutdown code
-	dropr r1		; enter user mode into main()
+	jmpr r1			; go into the program entry, main()
 
 __fault_handler_0:		; malformed bytecode
 	pushl __fault_handler_0_ret_0
