@@ -23,7 +23,7 @@ _start_3:			; between f__init and main()
 
 	pushl 0			; 0 arguments passed
 	pushr r0		; main() returns to the shutdown code
-	jmpr r1			; go to main()
+	dropr r1		; enter user mode into main()
 
 __fault_handler_0:		; malformed bytecode
 	pushl __fault_handler_0_ret_0

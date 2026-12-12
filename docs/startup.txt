@@ -15,7 +15,7 @@ global and static variables to file scope.
 
 Routine _start_3 is provided by libt in hosted environments or by the
 application in freestanding ones, and is used to set up noncritical
-runtime services.
+runtime services and entering into user mode.
 
 Routine f_main is the user entry point, mapping to the C main()
 function. Once this begins, the initialization phase of runtime is over.
