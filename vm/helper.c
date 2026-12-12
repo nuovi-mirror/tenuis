@@ -73,8 +73,6 @@ void vmdump (struct vm *vm) {
 			else printf("  |  ");
 	}
 
-	printf("\n");
-
 	for (word i = 0; i < VMNDREGS; i++) {
 		printf("d%02d: 0x%016" PRIX64, i, vm->dregisters[i]);
 		if (i % 2 == 1) printf("\n");
@@ -85,8 +83,8 @@ void vmdump (struct vm *vm) {
 	word sp = vm->registers[63];
 
 	for (word i = 0; i < 6 && i <= sp; i++) {
-	printf("0x%08" PRIX32 " | 0x%08" PRIX32 "\n",
-		sp - i, vm->heap[sp - i]);
+		word data = hload(vm, sp - i);
+		printf("0x%08" PRIX32 " | 0x%08" PRIX32 "\n", sp - i, data);
 	}
 
 	printf("Instructions:\n");
@@ -96,8 +94,7 @@ void vmdump (struct vm *vm) {
 	if (highest >= vm->heapsize) highest = vm->heapsize - 1;
 
 	while (index < highest) {
-		printf("0x%08" PRIX32 ": 0x%08" PRIX32 " (%s)",
-			index, vm->heap[index], opcname(vm->heap[index]));
+		printf("0x%08" PRIX32 ": 0x%08" PRIX32 " (%s)", index, vm->heap[index], opcname(vm->heap[index]));
 		if (vm->pc == index) printf(" <= currently here");
 		printf("\n");
 		index++;
