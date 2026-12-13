@@ -4,6 +4,7 @@
 #include "vm.h"
 #include "vfs.h"
 #include "int.h"
+#include "tenuis.h"
 
 static void _Noreturn usage (const char *name) {
 	printf("%s: %s %s\n", name, name, "[program]");
@@ -11,7 +12,7 @@ static void _Noreturn usage (const char *name) {
 }
 
 int main(int argc, char **argv) {
-	struct vm vm = {0};
+	tenuis vm = {0};
 
 	if (argc != 2) usage(argv[0]);
 
@@ -34,7 +35,7 @@ int main(int argc, char **argv) {
 	}
 	fclose(f);
 
-	/* the exit path must exist before anything can call error() */
+	/* XXX api-less logic */
 	int jret = setjmp(vm.exit);
 	if (jret == 0) {
 		proginit(&vm, program, programsize);
@@ -43,12 +44,19 @@ int main(int argc, char **argv) {
 		vfsinit(&vm);
 		interpret(&vm);
 	} else {
-
-		/* cleanup */
 		free(vm.heap);
 		for (int p = 0; p < VMNPERMS; p++) free(vm.perms[p]);
 		for (int p = 0; p < 3; p++) free(vm.uperms[p]);
 	}
 
 	return vm.errcode;
+	/* */
+
+	/* XXX API logic
+	tenuis_init(&vm, program, programsize);
+	tenuis_intadd_default(&vm);
+	tenuis_start(&vm);
+	tenuis_destroy(&vm);
+	return 0;
+	*/
 }
