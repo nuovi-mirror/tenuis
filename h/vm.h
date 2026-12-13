@@ -94,6 +94,7 @@ struct vm {
 	unsigned int fmode;	/* mode to return to on iret; saved when a fault is taken */
 	unsigned int lk;	/* lock held by this thread: 0 none, 1 read, 2 write */
 	jmp_buf jb;		/* fault landing pad, see interpret() */
+	jmp_buf exit;		/* path to exit the vm to */
 };
 
 /* staff mode may name every register (unless validation is compiled out) */

@@ -2,13 +2,14 @@
 #include <stdlib.h>
 #include <inttypes.h>
 #include <string.h>
+#include <setjmp.h>
 #include "vm.h"
 #include "locks.c"
 
 void fatal (struct vm *vm) {
 	printf("Double fault: Fault %u: %s\n", vm->errcode, vm->errmsg);
 	vmdump(vm);
-	exit(vm->errcode);
+	longjmp(vm->exit, 0);
 }
 
 void regfail (struct vm *vm, word num) {

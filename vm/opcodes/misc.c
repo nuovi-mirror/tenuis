@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <setjmp.h>
 #include "vm.h"
 #include "../locks.c"
 
@@ -11,7 +12,7 @@ static inline __attribute__((always_inline)) void opcode_nop (struct vm *vm) {
 /* HALT */
 static inline __attribute__((always_inline)) void opcode_halt (struct vm *vm) {
 	vm->halted = 1;
-	exit(0);
+	longjmp(vm->exit, 0);
 }
 
 /* return from fault handler */
