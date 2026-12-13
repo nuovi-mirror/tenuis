@@ -17,7 +17,7 @@ static int readword (const char *p, word *out) {
 	return 1;
 }
 
-void proginit (struct vm *vm, char *program, unsigned long long programsize) {
+void proginit (struct vm *vm, const char *program, unsigned long long programsize) {
 	word header[VMHEADERWORDS];
 
 	if (programsize < VMHEADERWORDS * 4) {

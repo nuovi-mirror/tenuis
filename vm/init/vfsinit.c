@@ -4,7 +4,7 @@
 
 #define VFS_MAX_OPEN 24 /* XXX testing value */
 
-static void vfsfree (struct vfs *vfs) {
+void vfsfree (struct vfs *vfs) {
 	if (vfs == NULL) return;
 	pthread_mutex_destroy(&vfs->lock);
 	free(vfs->open);

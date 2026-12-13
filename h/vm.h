@@ -152,9 +152,11 @@ byte bread (struct vm *vm, word index, word bpos);
 void bwrites (struct vm *vm, word baddr, byte value);
 byte breads (struct vm *vm, word baddr);
 
-void proginit (struct vm *vm, char *program, unsigned long long programsize);
+void proginit (struct vm *vm, const char *program, unsigned long long programsize);
 void vfsinit (struct vm *vm);
 void intinit (struct vm *vm);
+
+void vfsfree (struct vfs *vfs);
 
 void vmprint (struct vm *vm, FILE *stream, const char *format, ...);
 
