@@ -16,15 +16,23 @@ Macros:
 Functions:
 
 	int tenuis_init (tenuis *vm, const char *program, unsigned long long programsize);
+	int tenuis_vfsinit (tenuis *vm);
 	int tenuis_start (tenuis *vm);
 	int tenuis_destroy (tenuis *vm);
 	int tenuis_intadd (tenuis *vm, int interrupt, tenuis_interrupt function);
 	int tenuis_intdel (tenuis *vm, int interrupt);
 	int tenuis_intadd_default (tenuis *vm);
+	int tenuis_vfsadd (tenuis *vm, const char *base, tenuis_vfsresolver function);
+	int tenuis_vfsrestrict (tenuis *vm, const char *path);
+	int tenuis_vfsadd_default (tenuis *vm);
+	int tenuis_vfsrestrict_default (tenuis *vm);
 
 	tenuis_init will initialize a defined tenuis structure, program
 	being the bytecode to run and programsize being the size of
 	the buffer holding the program.
+
+	tenuis_vfsinit will initialize the vfs substructire within the
+	tenuis structure.
 
 	tenuis_start will start executing the program given to the
 	structure, returning once it finishes
@@ -38,6 +46,21 @@ Functions:
 	tenuis_intdel will remove an interrupt.
 
 	tenuis_intadd_default will add the default interrupts.
+
+	tenuis_vfsadd will add a resolver for VFS base path base to the
+	resolver function function.
+
+	tenuis_vfsrestrict will restrict the real base path base from
+	being opened by bytecode running in the VM.
+
+	tenuis_vfsadd_default is an easy-init helper to add the default
+	base paths.
+
+	tenuis_vfsrestrict_default is an easy-init helper to add the
+	default restricted paths.
+
+	tenuis_intadd_default is an easy-init helper to add the default
+	interrupts.
 
 This is a first-look in-development API and is subjet to change, 
 hopefully for the better. 

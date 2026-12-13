@@ -59,9 +59,11 @@ typedef uint8_t byte;
 typedef int8_t sbyte;
 
 struct vm;
+struct vfs;
+struct file;
 typedef void (*opcode_handler)(struct vm *);
 typedef void (*interrupt_handler)(struct vm *);
-typedef const char (*vfs_resolver)(struct vfs *, struct file *);
+typedef const char *(*vfs_resolver)(struct vfs *, struct file *);
 
 struct vm {
 	/* runtime error state */
@@ -154,7 +156,7 @@ void bwrites (struct vm *vm, word baddr, byte value);
 byte breads (struct vm *vm, word baddr);
 
 void proginit (struct vm *vm, const char *program, unsigned long long programsize);
-void vfsinit (struct vm *vm);
+int vfsinit (struct vm *vm);
 void intinit (struct vm *vm);
 
 void vfsfree (struct vfs *vfs);

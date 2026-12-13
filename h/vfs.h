@@ -59,11 +59,20 @@ const char *resolver_temp (struct vfs *vfs, struct file *file);
 const char *resolver_curr (struct vfs *vfs, struct file *file);
 const char *resolver_real (struct vfs *vfs, struct file *file);
 
+/* table management, see vm/init/vfsinit.c. each takes the vfs lock and
+ * copies its strings, so the caller keeps ownership of its arguments.
+ * return 0 on success, -1 on failure (bad argument or out of memory) */
+int vfsaddbase (struct vfs *vfs, const char *prefix, vfs_resolver resolver);
+int vfsaddrestrict (struct vfs *vfs, const char *path);
+int vfsdefbases (struct vfs *vfs);
+int vfsdefrestrict (struct vfs *vfs);
+
 struct file *vfsopen (const char *vfspath, struct vfs *vfs, struct fsflags *flags);
 int vfsclose (struct vfs *vfs, struct file *file);
 long vfsgetrsize (struct file *file);
 void vfsupdate (struct file *file);
 struct file *vfsvfdmap (struct vfs *vfs, word vfd);
+int vfsdirenter (struct vfs *vfs, struct file *file);
 
 int vfsread (struct file *file, void *buff, dword size, dword offset);
 int vfswrite (struct file *file, void *buff, dword size, dword offset);

@@ -37,6 +37,9 @@ int main(int argc, char **argv) {
 
 	tenuis_init(&vm, program, programsize);
 	tenuis_intadd_default(&vm);
+	tenuis_vfsinit(&vm);
+	tenuis_vfsadd_default(&vm);
+	tenuis_vfsrestrict_default(&vm);
 	int ret = tenuis_start(&vm);
 	tenuis_destroy(&vm);
 

@@ -222,10 +222,14 @@ int vfswrite (struct file *file, void *buff, dword size, dword offset) {
 }
 
 int vfsdirenter (struct vfs *vfs, struct file *file) {
-	if (file == NULL) return -1;
+	if (vfs == NULL || file == NULL) return -1;
 	if (!file->flags.dir || !file->flags.enter) return -1;
 
-	vfs->cwd = file->realpath;
+	char *cwd = strdup(file->realpath);	/* the file frees its own on close */
+	if (cwd == NULL) return -1;
+
+	free(vfs->cwd);
+	vfs->cwd = cwd;
 	return 0;
 }
 

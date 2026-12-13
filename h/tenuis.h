@@ -22,6 +22,7 @@ int tenuis_start (tenuis *vm);
 int tenuis_intadd (tenuis *vm, int interrupt, tenuis_interrupt function);
 int tenuis_intdel (tenuis *vm, int interrupt);
 
+int tenuis_vfsinit (tenuis *vm);
 int tenuis_vfsadd (tenuis *vm, const char *base, tenuis_vfsresolver function);
 int tenuis_vfsrestrict (tenuis *vm, const char *base);
 
