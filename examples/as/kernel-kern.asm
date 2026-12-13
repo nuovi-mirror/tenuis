@@ -24,6 +24,7 @@ tick_trap:
 				; kernel code
 kcode_start:
 _start:
+				; set up the IDT
 	loadlr idt_0, r62
 	loadlh fh_0, idt_0
 	loadlh fh_1, idt_1
@@ -33,6 +34,13 @@ _start:
 	loadlh fh_5, idt_5
 	loadlh fh_6, idt_6
 	loadlh fh_7, idt_7
+
+				; disable interrupts for user mode
+	loadlr 254, r0
+k_dintl:
+	intdisr r0		; disable the interrupt
+	loopnzrl r0, k_dintl	; loop
+	
 
 				; sanity: user code/data must sit before 
 				; the kernel's, proving the kernel was

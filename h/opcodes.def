@@ -63,6 +63,10 @@ OPCODE(POPH, 0x15, poph, "h")
 OPCODE(POPR, 0x0F, popr, "r")
 
 OPCODE(INTL, 0x11, intl, "l")
+OPCODE(INTDISL, 0x3A, intdisl, "l")
+OPCODE(INTDISR, 0x3B, intdisr, "r")
+OPCODE(INTENL, 0x3C, intenl, "l")
+OPCODE(INTENR, 0x3D, intenr, "r")
 
 OPCODE(ADDRRR, 0x17, addrrr, "rrr")
 OPCODE(ADDLLR, 0x18, addllr, "llr")

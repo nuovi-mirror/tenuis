@@ -19,4 +19,7 @@ void intinit(struct vm *vm) {
 	vm->interrupts[9] = int_vfswrite;
 	vm->interrupts[10] = int_vfsclose;
 	vm->interrupts[11] = int_timer;
+
+	/* nothing is denied to user mode until intdis* says so */
+	vm->intdeny = calloc(VMNINTERRUPTS / 64, sizeof(*vm->intdeny));
 }

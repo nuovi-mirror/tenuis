@@ -481,7 +481,23 @@ Multiprocessing opcodes - Manipulate processor threads
 	stop		- Stop the current thread
 
 Interrupts - Perform an interrupt
-	intl		- Perform an interrupt at literal
+	intl		- Perform an interrupt at literal. In user mode, this
+			  raises an invalid interrupt fault if the interrupt has
+			  been disabled with intdisl or intdisr
+
+	intdisl		- Disable the interrupt at literal for user mode
+	intdisr		- Disable the interrupt in register for user mode
+			  Staff mode can still perform the interrupt itself.
+			  These opcodes are staff mode only; they
+			  raise a malformed input fault in user mode and an
+			  invalid interrupt fault for a number outside of the
+			  interrupt table. Disabling an interrupt which has no
+			  handler is allowed. Applies to every thread
+
+	intenl		- Enable the interrupt at literal for user mode again
+	intenr		- Enable the interrupt in register for user mode again
+			  Does nothing if the interrupt was not disabled. Same
+			  restrictions as intdisl and intdisr
 
 Miscelanious functions
 	nop		- No operation

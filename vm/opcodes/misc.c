@@ -164,6 +164,65 @@ static inline __attribute__((always_inline)) void opcode_memmodrrr (struct vm *v
 
 /* interrupt family */
 
+/* nonzero if user mode may not call the interrupt. value must be below VMNINTERRUPTS */
+static inline __attribute__((always_inline)) int intdenied (const struct vm *vm, word value) {
+	return (__atomic_load_n(&vm->intdeny[value >> 6], __ATOMIC_RELAXED) >> (value & 63)) & 1;
+}
+
+/* deny (1) or allow (0) the interrupt to user mode. staff mode only; the
+ * bitmap is shared by every thread, so the change reaches all of them */
+static inline __attribute__((always_inline)) void intsetdeny (struct vm *vm, word value, int deny) {
+	if (VM_USER(vm)) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "interrupt enable/disable in user mode!";
+		error(vm);
+		return;
+	}
+
+	if (value >= VMNINTERRUPTS) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEINVALINT;
+		vm->errmsg = "Invalid interrupt!";
+		error(vm);
+		return;
+	}
+
+	dword bit = 1ULL << (value & 63);
+	if (deny) __atomic_fetch_or(&vm->intdeny[value >> 6], bit, __ATOMIC_RELAXED);
+	else __atomic_fetch_and(&vm->intdeny[value >> 6], ~bit, __ATOMIC_RELAXED);
+}
+
+/* intdisl n / intdisr reg: user mode can no longer call interrupt n */
+static inline __attribute__((always_inline)) void opcode_intdisl (struct vm *vm) {
+	rlockmem(vm);
+	word value = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	intsetdeny(vm, value, 1);
+}
+
+static inline __attribute__((always_inline)) void opcode_intdisr (struct vm *vm) {
+	rlockmem(vm);
+	word reg = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	intsetdeny(vm, rload(vm, reg), 1);
+}
+
+/* intenl n / intenr reg: undo intdis*; nothing happens if n was not disabled */
+static inline __attribute__((always_inline)) void opcode_intenl (struct vm *vm) {
+	rlockmem(vm);
+	word value = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	intsetdeny(vm, value, 0);
+}
+
+static inline __attribute__((always_inline)) void opcode_intenr (struct vm *vm) {
+	rlockmem(vm);
+	word reg = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	intsetdeny(vm, rload(vm, reg), 0);
+}
+
 /* interrupt inline */
 static inline __attribute__((always_inline)) void opcode_intl (struct vm *vm) {
 	rlockmem(vm);
@@ -174,6 +233,14 @@ static inline __attribute__((always_inline)) void opcode_intl (struct vm *vm) {
 		vm->error = VMERRFATAL,
 		vm->errcode = VMERRCODEINVALINT,
 		vm->errmsg = "Invalid interrupt!";
+		error(vm);
+		return;
+	}
+
+	if (VM_USER(vm) && intdenied(vm, value)) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEINVALINT;
+		vm->errmsg = "Interrupt disabled in user mode!";
 		error(vm);
 		return;
 	}

@@ -28,7 +28,8 @@ modulo operation using zero.
 
 Invalid interrupt refers to an instruction calling an interrupt which
 is not present, enabled, allowed or valid. This includes interrupt
-numbers outside of the interrupt table.
+numbers outside of the interrupt table, and in user mode any interrupt
+which staff mode has disabled with intdisl or intdisr.
 
 Invalid register refers to an instruction whose operand names a
 register which does not exist; valid registers are r0 to r63. In user

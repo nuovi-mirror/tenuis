@@ -75,6 +75,7 @@ struct vm {
 
 	/* interrupts */
 	interrupt_handler *interrupts;
+	dword *intdeny;			/* one bit per interrupt: set = user mode may not call it. shared by threads */
 
 	/* vfs */
 	struct vfs *vfs;

@@ -1,3 +1,11 @@
+Any interrupt can be disabled for user mode with the intdisl and intdisr
+opcodes, and enabled again with intenl and intenr (see opcodes.txt). These
+are staff mode only. A disabled interrupt raises the invalid interrupt
+fault when it is called in user mode, and does nothing else. Staff mode
+and fault handlers can always call it. The setting is shared by all of the
+threads of the machine. Timer handlers are not interrupts and are not
+affected, although starting a timer (interrupt 11) is.
+
 0 - Print a string of ASCII text
 	Reads memory address at register 0 for n words specified by
 	register 1 and writes them to standard output. This interrupt

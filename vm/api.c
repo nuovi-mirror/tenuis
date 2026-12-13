@@ -20,7 +20,7 @@ int tenuis_init (tenuis *vm, const char *program, unsigned long long programsize
 int tenuis_start (tenuis *vm) {
 	if (vm == NULL) return TENUIS_ERRCODE_INVALUSE;
 	if (vm->heap == NULL) return TENUIS_ERRCODE_INVALUSE;
-	if (vm->interrupts == NULL) return TENUIS_ERRCODE_INVALUSE;
+	if (vm->interrupts == NULL || vm->intdeny == NULL) return TENUIS_ERRCODE_INVALUSE;
 	int jret = setjmp(vm->exit);
 	if (jret == 0) interpret(vm);
 	return vm->errcode;
@@ -32,6 +32,7 @@ int tenuis_destroy (tenuis *vm) {
 	vm->vfs = NULL;
 	free(vm->heap);
 	free(vm->interrupts);
+	free(vm->intdeny);
 	for (int p = 0; p < VMNPERMS; p++) free(vm->perms[p]);
 	for (int p = 0; p < 3; p++) free(vm->uperms[p]);
 	return TENUIS_ERRCODE_NOERR;
