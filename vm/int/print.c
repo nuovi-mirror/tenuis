@@ -9,7 +9,7 @@ void int_print (struct vm *vm) {
 
 	for (word i = 0; i < len; i++) {
 		word value = hload(vm, base++);
-		printf("%c%c%c%c", 
+		vmprint(vm, vmstdout, "%c%c%c%c", 
 			(value >> 24) & 0xFF,
 			(value >> 16) & 0xFF,
 			(value >> 8) & 0xFF,

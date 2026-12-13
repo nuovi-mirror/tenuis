@@ -2,12 +2,20 @@
 #include <stdlib.h>
 #include <inttypes.h>
 #include <string.h>
+#include <stdarg.h>
 #include <setjmp.h>
 #include "vm.h"
 #include "locks.c"
 
+void vmprint (struct vm *vm, FILE *stream, const char *format, ...) {
+	va_list args;
+	va_start(args, format);
+	vfprintf(stream, format, args);
+	va_end(args);
+}	
+
 void fatal (struct vm *vm) {
-	printf("Double fault: Fault %u: %s\n", vm->errcode, vm->errmsg);
+	vmprint(vm, vmstderr, "Double fault: Fault %u: %s\n", vm->errcode, vm->errmsg);
 	vmdump(vm);
 	longjmp(vm->exit, 0);
 }
@@ -65,39 +73,38 @@ void error (struct vm *vm) {
 }
 
 void vmdump (struct vm *vm) {
-	printf("pc : 0x%08" PRIX32 "\nsp : 0x%08" PRIX32 "\n",
-		vm->pc, vm->registers[63]);
+	vmprint(vm, vmstderr, "pc : 0x%08" PRIX32 "\nsp : 0x%08" PRIX32 "\n", vm->pc, vm->registers[63]);
 
 	for (word i = 0; i < 64; i++) {
-		printf("r%02d: 0x%08" PRIX32, i, vm->registers[i]);
-			if (i % 4 == 3) printf("\n");
-			else printf("  |  ");
+		vmprint(vm, vmstderr, "r%02d: 0x%08" PRIX32, i, vm->registers[i]);
+			if (i % 4 == 3) vmprint(vm, vmstderr, "\n");
+			else vmprint(vm, vmstderr, "  |  ");
 	}
 
 	for (word i = 0; i < VMNDREGS; i++) {
-		printf("d%02d: 0x%016" PRIX64, i, vm->dregisters[i]);
-		if (i % 2 == 1) printf("\n");
-		else printf("  |  ");
+		vmprint(vm, vmstderr, "d%02d: 0x%016" PRIX64, i, vm->dregisters[i]);
+		if (i % 2 == 1) vmprint(vm, vmstderr, "\n");
+		else vmprint(vm, vmstderr, "  |  ");
 	}
 
-	printf("Stack trace:\n");
+	vmprint(vm, vmstderr, "Stack trace:\n");
 	word sp = vm->registers[63];
 
 	for (word i = 0; i < 6 && i <= sp; i++) {
 		word data = hload(vm, sp - i);
-		printf("0x%08" PRIX32 " | 0x%08" PRIX32 "\n", sp - i, data);
+		vmprint(vm, vmstderr, "0x%08" PRIX32 " | 0x%08" PRIX32 "\n", sp - i, data);
 	}
 
-	printf("Instructions:\n");
+	vmprint(vm, vmstderr, "Instructions:\n");
 	word index = vm->pc - 4;
 	word highest = vm->pc + 3;
 
 	if (highest >= vm->heapsize) highest = vm->heapsize - 1;
 
 	while (index < highest) {
-		printf("0x%08" PRIX32 ": 0x%08" PRIX32 " (%s)", index, vm->heap[index], opcname(vm->heap[index]));
-		if (vm->pc == index) printf(" <= currently here");
-		printf("\n");
+		vmprint(vm, vmstderr, "0x%08" PRIX32 ": 0x%08" PRIX32 " (%s)", index, vm->heap[index], opcname(vm->heap[index]));
+		if (vm->pc == index) vmprint(vm, vmstderr, " <= currently here");
+		vmprint(vm, vmstderr, "\n");
 		index++;
 	}
 }

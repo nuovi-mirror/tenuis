@@ -79,7 +79,7 @@ static inline __attribute__((always_inline)) void opcode_printr (struct vm *vm) 
 	word reg = hload(vm, ++vm->pc);
 	frlockmem(vm);
 	word value = rload(vm, reg);
-	printf("%c%c%c%c", 
+	vmprint(vm, vmstdout, "%c%c%c%c", 
 		(value >> 24) & 0xFF,
 		(value >> 16) & 0xFF,
 		(value >> 8) & 0xFF,
@@ -93,7 +93,7 @@ static inline __attribute__((always_inline)) void opcode_printh (struct vm *vm) 
 	word addr = hload(vm, ++vm->pc);
 	word value = hload(vm, addr);
 	frlockmem(vm);
-	printf("%c%c%c%c", 
+	vmprint(vm, vmstdout, "%c%c%c%c", 
 		(value >> 24) & 0xFF,
 		(value >> 16) & 0xFF,
 		(value >> 8) & 0xFF,
@@ -106,7 +106,7 @@ static inline __attribute__((always_inline)) void opcode_printl (struct vm *vm) 
 	rlockmem(vm);
 	word value = hload(vm, ++vm->pc);
 	frlockmem(vm);
-	printf("%c%c%c%c", 
+	vmprint(vm, vmstdout, "%c%c%c%c", 
 		(value >> 24) & 0xFF,
 		(value >> 16) & 0xFF,
 		(value >> 8) & 0xFF,

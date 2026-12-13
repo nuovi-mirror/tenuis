@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <setjmp.h>
+#include <stdio.h>
 
 /* general stuff */
 #undef NULL
@@ -16,6 +17,10 @@
 #define FALSE 0
 #define true TRUE
 #define false FALSE
+
+#define vmstdin stdin
+#define vmstdout stdout
+#define vmstderr stderr
 
 /* header info */
 #define VMMAGIC 0x564D4243u
@@ -149,6 +154,8 @@ byte breads (struct vm *vm, word baddr);
 void proginit (struct vm *vm, int argc, char **argv);
 void vfsinit (struct vm *vm);
 void intinit (struct vm *vm);
+
+void vmprint (struct vm *vm, FILE *stream, const char *format, ...);
 
 enum {
 #define OPCODE(name, value, handler, operands) VMOPCODE_##name = value,
