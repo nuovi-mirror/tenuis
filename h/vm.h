@@ -39,6 +39,7 @@
 #define VMERRCODEINVALREG 5
 #define VMERRCODEINVALDREG 6
 #define VMERRCODEMEMPERM 7
+#define VMERRCODEINTERNAL 8
 
 /* per-word memory permissions, see memmodrrr */
 #define VMPERM_R 1u
@@ -151,7 +152,7 @@ byte bread (struct vm *vm, word index, word bpos);
 void bwrites (struct vm *vm, word baddr, byte value);
 byte breads (struct vm *vm, word baddr);
 
-void proginit (struct vm *vm, int argc, char **argv);
+void proginit (struct vm *vm, char *program, unsigned long long programsize);
 void vfsinit (struct vm *vm);
 void intinit (struct vm *vm);
 

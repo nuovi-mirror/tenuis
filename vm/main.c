@@ -5,10 +5,29 @@
 #include "vfs.h"
 #include "int.h"
 
+static void _Noreturn usage (const char *name) {
+	printf("%s: %s %s\n", name, name, "[program]");
+	exit(1);
+}
+
 int main(int argc, char **argv) {
 	struct vm vm = {0};
 
-	proginit(&vm, argc, argv);
+	if (argc > 2) usage(argv[0]);
+
+	FILE *f = fopen(argv[1], "r");
+	if (f == NULL) usage(argv[0]);
+
+	fseek(f, 0, SEEK_END);
+	unsigned long long programsize = ftell(f);
+
+	char *program = (char *)malloc(programsize);
+	if (program == NULL) {
+		perror("malloc");
+		exit(1);
+	}
+
+	proginit(&vm, program, programsize);
 	intinit(&vm);
 	vfsinit(&vm);
 

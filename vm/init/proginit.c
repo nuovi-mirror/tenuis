@@ -4,57 +4,44 @@
 #include "vfs.h"
 #include "perms.h"
 
-static int readword (FILE *file, word *out) {
-	byte bytes[4];
-	if (fread(bytes, 1, 4, file) != 4) return 0;
+static int readword (char *from, word *out) {
+	if (from == NULL || out == NULL) return 0;
 
-	*out =  ((word)bytes[0] << 24) |
-		((word)bytes[1] << 16) |
-		((word)bytes[2] << 8)  |
-		(word)bytes[3];
+	*out =  ((word)from[0] << 24) |
+		((word)from[1] << 16) |
+		((word)from[2] << 8)  |
+		(word)from[3];
 
 	return 1;
 }
 
-void proginit (struct vm *vm, int argc, char **argv) {
-	if (argc != 2) {
-		fprintf(stderr, "Usage: %s program.bin\n", argv[0]);
-		return;
-	}
-
-	FILE *file = fopen(argv[1], "rb");
-
-	if (!file) {
-		perror("fopen");
-		return;
-	}
-
+void proginit (struct vm *vm, char *program, unsigned long long programsize) {
 	word header[VMHEADERWORDS];
 
 	for (unsigned int i = 0; i < VMHEADERWORDS; i++) {
-		if (!readword(file, &header[i])) {
-			fprintf(stderr, "Malformed bytecode: incomplete header\n");
-			fclose(file);
-			return;
+		if (!readword(program, &header[i])) {
+			vm->errcode = VMERRCODEMALFORMEDINPUT;
+			vm->errmsg = "Malformed bytecode!";
+			error(vm);
 		}
 	}
 
 	if (header[0] != VMMAGIC) {
-		fprintf(stderr, "Malformed bytecode: invalid magic number\n");
-		fclose(file);
-		return;
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "malformed bytecode!";
+		error(vm);
 	}
 
 	if (header[1] != VMVERSION) {
-		fprintf(stderr, "Unsupported bytecode version: %u\n", (unsigned int)header[1]);
-		fclose(file);
-		return;
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "Malformed bytecode!";
+		error(vm);
 	}
 
 	if (header[2] != VMHEADERWORDS) {
-		fprintf(stderr, "Malformed bytecode: invalid header size\n");
-		fclose(file);
-		return;
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "Malformed bytecode!";
+		error(vm);
 	}
 
 	/* Extract header fields */
@@ -65,39 +52,23 @@ void proginit (struct vm *vm, int argc, char **argv) {
 	word stackptr 		= header[9 ];
 	unsigned int multi	= header[10];
 
-	if (heapsize == 0 ||
-		codesize > heapsize ||
-		datasize > heapsize - codesize ||
-		entry >= codesize)
-	{
-		fprintf(stderr, "Malformed bytecode: invalid memory configuration\n");
-		fclose(file);
-		return;
+	if (heapsize == 0 || codesize > heapsize || datasize > heapsize - codesize || entry >= codesize) {
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "Malformed bytecode!";
+		error(vm);
 	}
 
 	/* validate the file size */
 	dword expected_words = (dword)VMHEADERWORDS + codesize + datasize;
 	dword expected_bytes = expected_words * 4;
 
-	if (fseek(file, 0, SEEK_END) != 0) {
-		perror("fseek");
-		fclose(file);
-		return;
+	if (programsize < 0 || (dword)programsize != expected_bytes) {
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "Malformed bytecode!";
+		error(vm);
 	}
 
-	long filesize = ftell(file);
-
-	if (filesize < 0 || (dword)filesize != expected_bytes) {
-		fprintf(stderr, "Malformed bytecode: unexpected file size\n");
-		fclose(file);
-		return;
-	}
-
-	if (fseek(file, VMHEADERWORDS * 4L, SEEK_SET) != 0) {
-		perror("fseek");
-		fclose(file);
-		return;
-	}
+	program += VMHEADERWORDS * 4;
 
 	vm->heapsize = heapsize;
 	vm->codesize = codesize;
@@ -105,9 +76,9 @@ void proginit (struct vm *vm, int argc, char **argv) {
 	vm->heap = calloc(1, vm->heapsize * sizeof(word));
 
 	if (!vm->heap) {
-		perror("malloc");
-		fclose(file);
-		return;
+		vm->errcode = VMERRCODEINTERNAL;
+		vm->errmsg = "calloc() fail";
+		error(vm);
 	}
 
 #ifndef NO_MEMGUARD
@@ -115,31 +86,32 @@ void proginit (struct vm *vm, int argc, char **argv) {
 	for (int p = 0; p < VMNPERMS; p++) {
 		vm->perms[p] = calloc(((dword)heapsize + 63) / 64, sizeof(dword));
 		if (!vm->perms[p]) {
-			perror("calloc");
-			exit(EXIT_FAILURE);
+			vm->errcode = VMERRCODEINTERNAL;
+			vm->errmsg = "calloc() fail";
+			error(vm);
 		}
 	}
 	for (int p = 0; p < 3; p++) {
 		vm->uperms[p] = calloc(((dword)heapsize + 63) / 64, sizeof(dword));
 		if (!vm->uperms[p]) {
-			perror("calloc");
-			exit(EXIT_FAILURE);
+			vm->errcode = VMERRCODEINTERNAL;
+			vm->errmsg = "calloc() fail";
+			error(vm);
 		}
 	}
+
 	permset(vm, 0, codesize, VMPERM_R | VMPERM_X);
 	permset(vm, codesize, (dword)heapsize - codesize, VMPERM_R | VMPERM_W);
 #endif
 
 	for (dword i = 0; i < (dword)codesize + datasize; i++) {
-		if (!readword(file, &vm->heap[i])) {
-			fprintf(stderr, "Error reading bytecode data\n");
-			fclose(file);
-			free(vm->heap);
-			return;
+		if (!readword(program, &vm->heap[i])) {
+			vm->errcode = VMERRCODEINTERNAL;
+			vm->errmsg = "reading failed";
+			error(vm);
 		}
 	}
 
-	fclose(file);
 	psetmode(vm, 0);		/* boot in staff mode */
 	vm->pc = entry;
 	vm->halted = 0;
