@@ -91,15 +91,16 @@ void vmdump (struct vm *vm) {
 	word sp = vm->registers[63];
 
 	for (word i = 0; i < 6 && i <= sp; i++) {
+		if (sp - i >= vm->heapsize) continue;
 		word data = hload(vm, sp - i);
 		vmprint(vm, vmstderr, "0x%08" PRIX32 " | 0x%08" PRIX32 "\n", sp - i, data);
 	}
 
 	vmprint(vm, vmstderr, "Instructions:\n");
-	word index = vm->pc - 4;
+	word index = vm->pc >= 4 ? vm->pc - 4 : 0;
 	word highest = vm->pc + 3;
 
-	if (highest >= vm->heapsize) highest = vm->heapsize - 1;
+	if (highest >= vm->heapsize) highest = vm->heapsize;
 
 	while (index < highest) {
 		vmprint(vm, vmstderr, "0x%08" PRIX32 ": 0x%08" PRIX32 " (%s)", index, vm->heap[index], opcname(vm->heap[index]));

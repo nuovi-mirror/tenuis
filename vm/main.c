@@ -13,9 +13,9 @@ static void _Noreturn usage (const char *name) {
 int main(int argc, char **argv) {
 	struct vm vm = {0};
 
-	if (argc > 2) usage(argv[0]);
+	if (argc != 2) usage(argv[0]);
 
-	FILE *f = fopen(argv[1], "r");
+	FILE *f = fopen(argv[1], "rb");
 	if (f == NULL) usage(argv[0]);
 
 	fseek(f, 0, SEEK_END);
@@ -27,13 +27,22 @@ int main(int argc, char **argv) {
 		exit(1);
 	}
 
-	proginit(&vm, program, programsize);
-	intinit(&vm);
-	vfsinit(&vm);
+	rewind(f);
+	if (fread(program, 1, programsize, f) != programsize) {
+		perror("fread");
+		exit(1);
+	}
+	fclose(f);
 
+	/* the exit path must exist before anything can call error() */
 	int jret = setjmp(vm.exit);
-	if (jret == 0) interpret(&vm);
-	else {
+	if (jret == 0) {
+		proginit(&vm, program, programsize);
+		free(program);
+		intinit(&vm);
+		vfsinit(&vm);
+		interpret(&vm);
+	} else {
 
 		/* cleanup */
 		free(vm.heap);
@@ -41,6 +50,5 @@ int main(int argc, char **argv) {
 		for (int p = 0; p < 3; p++) free(vm.uperms[p]);
 	}
 
-/*	puts("Got back to main"); */
 	return vm.errcode;
 }

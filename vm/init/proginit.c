@@ -4,8 +4,10 @@
 #include "vfs.h"
 #include "perms.h"
 
-static int readword (char *from, word *out) {
-	if (from == NULL || out == NULL) return 0;
+static int readword (const char *p, word *out) {
+	if (p == NULL || out == NULL) return 0;
+
+	const unsigned char *from = (const unsigned char *)p;
 
 	*out =  ((word)from[0] << 24) |
 		((word)from[1] << 16) |
@@ -18,8 +20,14 @@ static int readword (char *from, word *out) {
 void proginit (struct vm *vm, char *program, unsigned long long programsize) {
 	word header[VMHEADERWORDS];
 
+	if (programsize < VMHEADERWORDS * 4) {
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "Incomplete header!";
+		error(vm);
+	}
+
 	for (unsigned int i = 0; i < VMHEADERWORDS; i++) {
-		if (!readword(program, &header[i])) {
+		if (!readword(program + i * 4, &header[i])) {
 			vm->errcode = VMERRCODEMALFORMEDINPUT;
 			vm->errmsg = "Malformed bytecode!";
 			error(vm);
@@ -62,7 +70,7 @@ void proginit (struct vm *vm, char *program, unsigned long long programsize) {
 	dword expected_words = (dword)VMHEADERWORDS + codesize + datasize;
 	dword expected_bytes = expected_words * 4;
 
-	if (programsize < 0 || (dword)programsize != expected_bytes) {
+	if ((dword)programsize != expected_bytes) {
 		vm->errcode = VMERRCODEMALFORMEDINPUT;
 		vm->errmsg = "Malformed bytecode!";
 		error(vm);
@@ -105,7 +113,7 @@ void proginit (struct vm *vm, char *program, unsigned long long programsize) {
 #endif
 
 	for (dword i = 0; i < (dword)codesize + datasize; i++) {
-		if (!readword(program, &vm->heap[i])) {
+		if (!readword(program + i * 4, &vm->heap[i])) {
 			vm->errcode = VMERRCODEINTERNAL;
 			vm->errmsg = "reading failed";
 			error(vm);
