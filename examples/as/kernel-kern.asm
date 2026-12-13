@@ -11,6 +11,10 @@ tramp:
 	pushl 20
 	intl 11
 	poph tramp_status
+	pushr r0			; r0 is the task's; save it
+	loadlr 4, r0			; syscall 4: timer armed, close int 11
+	intl 255
+	popr r0
 	pushh resume_pc
 	jmps
 
@@ -190,6 +194,7 @@ sched_run:
 	loadfhirr r57, r15
 	loadlr 0, r56
 	loadlr 0, r57
+	intenl 11				; open int 11 for the trampoline only
 	dropl tramp
 
 sched_none:
@@ -252,12 +257,19 @@ syscall:
 	fjmperll r0, 1, sys_write
 	fjmperll r0, 2, sys_getpid
 	fjmperll r0, 3, sys_tick
+	fjmperll r0, 4, sys_armed
 sys_err:
 	loadlr 4294967295, r0
 sysret:
 	addlrr 2, r55, r55
 	pushr r55
 	iret
+
+; the trampoline has armed the tick timer; no task has run yet, so
+; closing int 11 again leaves user code unable to touch the timer
+sys_armed:
+	intdisl 11
+	jmpl sysret
 
 sys_getpid:
 	loadhr cur_task, r0
