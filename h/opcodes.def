@@ -72,6 +72,7 @@ OPCODE(ADDLRR, 0x1B, addlrr, "lrr")
 OPCODE(ADDLHH, 0x42, addlhh, "lhh")
 OPCODE(ADDLLH, 0x43, addllh, "llh")
 OPCODE(ADDRRH, 0x44, addrrh, "rrh")
+OPCODE(ADDHRR, 0x133, addhhr, "hhr")
 OPCODE(ADDLHR, 0x46, addlhr, "lhr")
 OPCODE(ADDLRH, 0x47, addlrh, "lrh")
 
@@ -349,6 +350,8 @@ OPCODE(FPITOFRD, 0x12E, fpitofrd, "rd")
 OPCODE(FPFTOIDR, 0x12F, fpftoidr, "dr")
 
 OPCODE(MEMMODRRR, 0x130, memmodrrr, "rrr")
+
 OPCODE(DROPL, 0x131, dropl, "l")
 OPCODE(DROPR, 0x132, dropr, "r")
-OPCODE(__END, 0x133, __end, "")
+
+OPCODE(__END, 0x134, __end, "")

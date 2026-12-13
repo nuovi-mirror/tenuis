@@ -117,3 +117,16 @@ static inline __attribute__((always_inline)) void opcode_addlhr (struct vm *vm) 
 	word result = num0 + num1;
 	rstore(vm, reg0, result);
 }	
+
+/* mem + reg -> reg */
+static inline __attribute__((always_inline)) void opcode_addhrr (struct vm *vm) {
+	rlockmem(vm);
+	word h0 = hload(vm, ++vm->pc);
+	word r1 = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
+	word a0 = hload(vm, h0);
+	word a1 = rload(vm, r1);
+	frlockmem(vm);
+	word result = a0 + a1;
+	rstore(vm, dst, result);
+}
