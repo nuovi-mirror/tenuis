@@ -1,73 +1,102 @@
-#include <time.h>
 #include <string.h>
-#include "vm.h"
+#include <time.h>
 #include "timer.h"
 
-static inline dword ms (void) {
+uint64_t timer_now (void) {
 	struct timespec t;
 	clock_gettime(CLOCK_MONOTONIC, &t);
-	return (dword)t.tv_sec * 1000UL + (dword)t.tv_nsec / 1000000UL;
+	return (uint64_t)t.tv_sec * 1000u + (uint64_t)t.tv_nsec / 1000000u;
 }
 
-void timer_init (struct timer *timer) {
-	if (timer == NULL) return;
-	memset(timer, 0, sizeof(struct timer));
-
-	timer->paused = false;
-	timer->waspaused = false;
-	timer->off = true;
-
-	return;
+static struct timer *find (struct timers *t, uint32_t id) {
+	for (int i = 0; i < VMNTIMERS; i++)
+		if (t->slot[i].state != TIMER_FREE && t->slot[i].id == id)
+			return &t->slot[i];
+	return NULL;
 }
 
-void timer_start (struct timer *timer) {
-	if (timer == NULL) return;
-	timer->off = false;
-	timer->start = ms();
-	return;
+static struct timer *earliest (struct timers *t) {
+	struct timer *best = NULL;
+	for (int i = 0; i < VMNTIMERS; i++) {
+		struct timer *s = &t->slot[i];
+		if (s->state != TIMER_RUNNING) continue;
+		if (best == NULL || s->deadline < best->deadline) best = s;
+	}
+	return best;
 }
 
-void timer_stop (struct timer *timer) {
-	if (timer == NULL) return;
-	timer->off = true;
-	timer->paused = false;
-	timer->end = ms();
-	return;
+/* call after any change to the slots */
+static void refresh (struct timers *t) {
+	struct timer *s = earliest(t);
+	t->next = s ? s->deadline : TIMER_NEVER;
 }
 
-void timer_restart (struct timer *timer) {
-	if (timer == NULL) return;
-	timer_stop(timer);
-	timer_init(timer);
-	timer_start(timer);
-	return;
+void timers_init (struct timers *t) {
+	memset(t->slot, 0, sizeof(t->slot));
+	t->next = TIMER_NEVER;
+	t->countdown = 1;
 }
 
-void timer_pause (struct timer *timer) {
-	if (timer == NULL) return;
-	timer->paused = true;
-	timer->waspaused = true;
-	timer->last = ms();
-	return;
+int timer_start (struct timers *t, uint32_t id, uint64_t duration, uint32_t handler,
+		unsigned int mode, uint64_t now) {
+	struct timer *s = find(t, id);
+	for (int i = 0; s == NULL && i < VMNTIMERS; i++)
+		if (t->slot[i].state == TIMER_FREE) s = &t->slot[i];
+	if (s == NULL) return -1;
+
+	*s = (struct timer){
+		.start = now,
+		.deadline = now + duration,
+		.id = id,
+		.handler = handler,
+		.mode = mode,
+		.state = TIMER_RUNNING
+	};
+	refresh(t);
+	return 0;
 }
 
-void timer_unpause (struct timer *timer) {
-	if (timer == NULL) return;
-	timer->paused = false;
-	timer_update(timer);
-	return;
+int timer_stop (struct timers *t, uint32_t id) {
+	struct timer *s = find(t, id);
+	if (s == NULL) return -1;
+	s->state = TIMER_FREE;
+	refresh(t);
+	return 0;
 }
-	
-void timer_update (struct timer *timer) {
-	if (timer == NULL) return;
-	dword start, now;
 
-	now = ms();
-	timer->run = now - timer->start;
+int timer_pause (struct timers *t, uint32_t id, uint64_t now) {
+	struct timer *s = find(t, id);
+	if (s == NULL || s->state != TIMER_RUNNING) return -1;
+	s->paused_at = now;
+	s->state = TIMER_PAUSED;
+	refresh(t);
+	return 0;
+}
 
-	if (timer->waspaused == true) start = timer->last;
-	else start = timer->start;
+int timer_unpause (struct timers *t, uint32_t id, uint64_t now) {
+	struct timer *s = find(t, id);
+	if (s == NULL || s->state != TIMER_PAUSED) return -1;
+	uint64_t gap = now - s->paused_at;
+	s->deadline += gap;
+	s->paused_total += gap;
+	s->state = TIMER_RUNNING;
+	refresh(t);
+	return 0;
+}
 
-	timer->diff = now - start;
-	return;
+int timer_expire (struct timers *t, unsigned int mode, uint64_t now, struct timer_event *ev) {
+	struct timer *s = NULL;
+	for (int i = 0; i < VMNTIMERS; i++) {
+		struct timer *c = &t->slot[i];
+		if (c->state != TIMER_RUNNING || c->mode != mode || c->deadline > now) continue;
+		if (s == NULL || c->deadline < s->deadline) s = c;
+	}
+	if (s == NULL) return 0;
+
+	ev->id = s->id;
+	ev->handler = s->handler;
+	ev->elapsed = now - s->start - s->paused_total;
+	s->state = TIMER_FREE;
+	refresh(t);
+	return 1;
 }

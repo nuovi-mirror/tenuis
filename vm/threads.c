@@ -11,6 +11,7 @@ void *vmtnew_t (void *arg) {
 
 	memcpy(tvm, vm, sizeof(struct vm));
 
+	timers_init(&tvm->timers);	/* don't inherit the parent's */
 	tvm->pc = argst->pc;
 	tvm->registers[63] = argst->sp;
 

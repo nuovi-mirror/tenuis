@@ -62,3 +62,14 @@
 	Closes the VFD in register 0 and returns a status in register
 	0. The VFD will no longer be valid, even if the status is
 	not 0 (sucsess code).
+
+11 - Start a timer
+	Takes all arguments from the stack. From the top: the time in
+	milliseconds, the ID, and the handler address. Pops all three
+	and pushes a status: 0 if started, 1 if the address is outside
+	the code or all 16 timers are in use. Starting an ID which is
+	already in use replaces that timer.
+
+	When the time is up, the return address, the elapsed
+	milliseconds and the ID (on top) are pushed, and execution
+	continues at the handler.

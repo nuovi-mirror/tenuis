@@ -123,6 +123,7 @@ void proginit (struct vm *vm, const char *program, unsigned long long programsiz
 	psetmode(vm, 0);		/* boot in staff mode */
 	vm->pc = entry;
 	vm->halted = 0;
+	timers_init(&vm->timers);
 	vm->registers[63] = stackptr;
 	vm->multi = multi;
 }

@@ -354,4 +354,6 @@ OPCODE(MEMMODRRR, 0x130, memmodrrr, "rrr")
 OPCODE(DROPL, 0x131, dropl, "l")
 OPCODE(DROPR, 0x132, dropr, "r")
 
-OPCODE(__END, 0x134, __end, "")
+OPCODE(JMPS, 0x134, jmps, "")
+
+OPCODE(__END, 0x135, __end, "")

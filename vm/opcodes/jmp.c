@@ -2,6 +2,16 @@
 #include "vm.h"
 #include "../locks.c"
 
+/* pop an address and goto it; returns from a timer handler without a register */
+static inline __attribute__((always_inline)) void opcode_jmps (struct vm *vm) {
+	rlockmem(vm);
+	word sp = spload(vm);
+	word addr = hload(vm, sp);
+	frlockmem(vm);
+	spstore(vm, sp - 1);
+	vm->pc = addr - 1;
+}
+
 /* goto inline */
 static inline __attribute__((always_inline)) void opcode_jmpl (struct vm *vm) {
 	rlockmem(vm);

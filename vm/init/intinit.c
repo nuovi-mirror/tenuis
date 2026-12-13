@@ -18,4 +18,5 @@ void intinit(struct vm *vm) {
 	vm->interrupts[8] = int_vfsread;
 	vm->interrupts[9] = int_vfswrite;
 	vm->interrupts[10] = int_vfsclose;
+	vm->interrupts[11] = int_timer;
 }

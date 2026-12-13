@@ -1,29 +1,56 @@
 #ifndef timers_h_
 #define timers_h_
 
-#include "vm.h"
-#include <stdbool.h>
+#include <stdint.h>
 
-struct timer {
-	dword start;		/* timestamp it was started */
-	dword end;		/* timespamp it was ended */
-	dword curr;		/* current time */
-	dword last;		/* time it was paused last */
-	dword diff;		/* diff between last paused and curr */
-	dword run;		/* how long it has been running for */
-	bool paused;		/* is paused? */
-	bool waspaused;		/* was ever paused */
-	bool off;		/* is off? */
+#define VMNTIMERS 16
+#define TIMER_NEVER UINT64_MAX
+#define TIMER_POLL 256	/* backward jumps between clock reads */
+
+enum timer_state {
+	TIMER_FREE = 0,
+	TIMER_RUNNING,
+	TIMER_PAUSED
 };
 
-void timer_init (struct timer *timer);
+/* all times are in milliseconds, from timer_now() */
+struct timer {
+	uint64_t start;		/* when it was started */
+	uint64_t deadline;	/* when it fires, if running */
+	uint64_t paused_at;	/* when it was paused, if paused */
+	uint64_t paused_total;	/* time spent in earlier pauses */
+	uint32_t id;		/* chosen by the program */
+	uint32_t handler;	/* address to jump to */
+	unsigned int mode;	/* vm->user when started; only fires in that mode */
+	enum timer_state state;
+};
 
-void timer_pause (struct timer *timer);
-void timer_unpause (struct timer *timer);
-void timer_update(struct timer *timer);
+struct timers {
+	struct timer slot[VMNTIMERS];
+	uint64_t next;		/* earliest running deadline, or TIMER_NEVER */
+	unsigned int countdown;	/* backward jumps left until the next clock read */
+};
 
-void timer_start (struct timer *timer);
-void timer_stop (struct timer *timer);
-void timer_restart (struct timer *timer);
+/* what the interpreter needs to enter a handler */
+struct timer_event {
+	uint32_t id;
+	uint32_t handler;
+	uint64_t elapsed;	/* excludes paused time */
+};
+
+uint64_t timer_now (void);
+void timers_init (struct timers *t);
+
+/* return 0 on success, -1 if there is no free slot or no such timer.
+ * starting an id which is already in use replaces that timer */
+int timer_start (struct timers *t, uint32_t id, uint64_t duration, uint32_t handler,
+		unsigned int mode, uint64_t now);
+int timer_stop (struct timers *t, uint32_t id);
+int timer_pause (struct timers *t, uint32_t id, uint64_t now);
+int timer_unpause (struct timers *t, uint32_t id, uint64_t now);
+
+/* take the earliest expired timer of this mode and free its slot.
+ * returns 1 if there was one */
+int timer_expire (struct timers *t, unsigned int mode, uint64_t now, struct timer_event *ev);
 
 #endif

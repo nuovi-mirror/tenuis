@@ -4,6 +4,7 @@
 #include <stdint.h>
 #include <setjmp.h>
 #include <stdio.h>
+#include "timer.h"
 
 /* general stuff */
 #undef NULL
@@ -81,6 +82,9 @@ struct vm {
 	/* multithredding */
 	unsigned int multi;
 	unsigned int kill;
+
+	/* timers, private to each thread */
+	struct timers timers;
 
 	/* data */
 	word registers[64];

@@ -30,6 +30,7 @@
 
 #define NEXT() do { \
 	vm->pc++; \
+	if (vm->pc <= vm->ipc && vm->timers.next != TIMER_NEVER) goto op_timer; \
 	DISPATCH(); \
 } while (0)
 
@@ -38,6 +39,38 @@ static inline void opcode_invalid (struct vm *vm) {
 	vm->errcode = VMERRCODEMALFORMEDINPUT;
 	vm->errmsg = "Invalid opcode!";
 	error(vm);
+}
+
+/* push return address, elapsed and id (on top), then jump to the handler */
+static void timer_enter (struct vm *vm, const struct timer_event *ev) {
+	word frame[3];
+	frame[0] = vm->pc;
+	frame[1] = ev->elapsed > UINT32_MAX ? UINT32_MAX : (word)ev->elapsed;
+	frame[2] = ev->id;
+
+	wlockmem(vm);
+	word sp = spload(vm);
+	for (int i = 0; i < 3; i++) hstore(vm, ++sp, frame[i]);
+	spstore(vm, sp);
+	fwlockmem(vm);
+
+	vm->pc = ev->handler;
+}
+
+/* at an instruction boundary: pc is the next instruction to run */
+static void timer_poll (struct vm *vm) {
+	if (--vm->timers.countdown != 0) return;
+	vm->timers.countdown = TIMER_POLL;
+
+	/* fault handlers are never interrupted; the timer stays pending */
+	if (vm->infault) return;
+
+	uint64_t now = timer_now();
+	struct timer_event ev;
+	if (now < vm->timers.next || !timer_expire(&vm->timers, VM_USER(vm), now, &ev)) return;
+
+	vm->ipc = vm->pc;
+	timer_enter(vm, &ev);
 }
 
 void INTERP (struct vm *vm) {
@@ -54,6 +87,8 @@ void INTERP (struct vm *vm) {
 #define OPCODE(name, value, handler, operands) L_##name: opcode_##handler(vm); NEXT();
 #include "opcodes.def"
 #undef OPCODE
+
+	op_timer: timer_poll(vm); DISPATCH();
 
 	/* opcode number out of range */
 	op_invalid: opcode_invalid(vm); NEXT();

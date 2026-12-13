@@ -497,3 +497,6 @@ memmodrrr addr, count, perm
 dropl addr
 dropr reg
 	Switch to user mode, jumping to addr
+
+jmps
+	Pop an address from the stack and jump to it.

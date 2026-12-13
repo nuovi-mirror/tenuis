@@ -179,5 +179,6 @@ static inline __attribute__((always_inline)) void opcode_intl (struct vm *vm) {
 	}
 
 	vm->interrupts[value](vm);
+	vm->timers.countdown = 1;
 }
 
