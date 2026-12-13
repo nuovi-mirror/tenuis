@@ -61,6 +61,7 @@ typedef int8_t sbyte;
 struct vm;
 typedef void (*opcode_handler)(struct vm *);
 typedef void (*interrupt_handler)(struct vm *);
+typedef const char (*vfs_resolver)(struct vfs *, struct file *);
 
 struct vm {
 	/* runtime error state */

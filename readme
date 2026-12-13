@@ -60,6 +60,10 @@ or on non-BSD systems
 
 	bmake all
 
+Tenuis compiles into a VM-as-a-library, as most people expect. The
+file vm/standalone.c should be used as an example on how to embed
+Tenuis, and the API is documented in docs/api.txt.
+
 The macro UNSAFE_REGS will disable runtime register validation,
 which is known to speed up most programs significantly, but can
 allow a segmentation fault to occur on the host system if the

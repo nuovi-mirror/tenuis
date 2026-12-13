@@ -1,5 +1,4 @@
-VM_OBJS = \
-	${OBJDIR}/vm/main.o \
+VM_LIB_OBJS = \
 	${OBJDIR}/vm/vm.o \
 	${OBJDIR}/vm/vm_single.o \
 	${OBJDIR}/vm/vm_multi.o \
@@ -9,6 +8,7 @@ VM_OBJS = \
 	${OBJDIR}/vm/locks.o \
 	${OBJDIR}/vm/lockdefs.o \
 	${OBJDIR}/vm/vfs.o \
+	${OBJDIR}/vm/api.o \
 	${OBJDIR}/vm/init/vfsinit.o \
 	${OBJDIR}/vm/init/proginit.o \
 	${OBJDIR}/vm/init/intinit.o \
@@ -22,17 +22,29 @@ VM_OBJS = \
 	${OBJDIR}/vm/int/vfsopen.o \
 	${OBJDIR}/vm/int/vfsread.o \
 	${OBJDIR}/vm/int/vfswrite.o \
-	${OBJDIR}/vm/int/vfsclose.o 
+	${OBJDIR}/vm/int/vfsclose.o
 
-VM_SRCS = \
-	main.c vm.c vm_single.c vm_multi.c helper.c threads.c nums.c \
-	locks.c lockdefs.c vfs.c \
+VM_OBJS = ${OBJDIR}/vm/standalone.o
+
+VM_LIB_SRCS = \
+	vm.c vm_single.c vm_multi.c helper.c threads.c nums.c \
+	locks.c lockdefs.c vfs.c api.c \
 	init/vfsinit.c init/proginit.c init/intinit.c \
 	int/print.c int/rand.c int/wordtostr.c int/input.c int/inputb.c \
 	int/printb.c int/sha256.c int/vfsopen.c int/vfsread.c int/vfswrite.c int/vfsclose.c
 
-vm: ${VM_OBJS} ${OBJDIR}/vm ${OUT}
-	${CC} ${CFLAGS} ${CFLAGS_VM} ${LDFLAGS} -o bin/vm ${VM_OBJS} ${LIBS_VM}
+VM_SRCS = ${VM_LIB_SRCS} standalone.c
+
+TENUIS_LIB = ${LIBDIR}/tenuis.o
+
+lib: ${TENUIS_LIB}
+
+${TENUIS_LIB}: ${VM_LIB_OBJS}
+	mkdir -p ${LIBDIR}
+	${CC} -r -nostdlib -o ${.TARGET} ${VM_LIB_OBJS}
+
+vm: ${VM_OBJS} ${TENUIS_LIB} ${OBJDIR}/vm ${OUT}
+	${CC} ${CFLAGS} ${CFLAGS_VM} ${LDFLAGS} -o bin/vm ${VM_OBJS} ${TENUIS_LIB} ${LIBS_VM}
 
 ${OBJDIR}/vm:
 	mkdir -p ${OBJDIR}/vm
@@ -51,11 +63,13 @@ ${OBJDIR}/vm/int/print.o \
 ${OBJDIR}/vm/int/rand.o \
 ${OBJDIR}/vm/int/wordtostr.o: ${OBJDIR}/vm/int 
 
-${OBJDIR}/vm/main.o \
 ${OBJDIR}/vm/vm.o \
 ${OBJDIR}/vm/vm_single.o \
 ${OBJDIR}/vm/vm_multi.o \
 ${OBJDIR}/vm/helper.o: h/vm.h
+
+${OBJDIR}/vm/standalone.o: h/vm.h h/vfs.h h/int.h h/tenuis.h
+${OBJDIR}/vm/api.o: h/vm.h h/vfs.h h/tenuis.h
 
 ${OBJDIR}/vm/init/proginit.o: h/vm.h
 ${OBJDIR}/vm/init/intinit.o: h/vm.h

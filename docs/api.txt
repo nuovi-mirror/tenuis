@@ -1,0 +1,43 @@
+Tenuis compiles into a vm-as-a-library, straight into a single object
+in lib/tenuis.o, with a standalone version using this API compiled into
+bin/vm. 
+
+Types:
+	tenuis		- The opaque VM type
+
+Macros:
+
+	TENUIS_ERRCODE_NOERR 0		- Error code for no error
+	TENUIS_ERRCODE_INVALUSE 1	- Error code for invalid API use
+	TENUIS_ERRCODE_INTERNAL 2	- Error code for an internal error
+
+
+
+Functions:
+
+	int tenuis_init (tenuis *vm, const char *program, unsigned long long programsize);
+	int tenuis_start (tenuis *vm);
+	int tenuis_destroy (tenuis *vm);
+	int tenuis_intadd (tenuis *vm, int interrupt, tenuis_interrupt function);
+	int tenuis_intdel (tenuis *vm, int interrupt);
+	int tenuis_intadd_default (tenuis *vm);
+
+	tenuis_init will initialize a defined tenuis structure, program
+	being the bytecode to run and programsize being the size of
+	the buffer holding the program.
+
+	tenuis_start will start executing the program given to the
+	structure, returning once it finishes
+
+	tenuis_destroy will deinitialize a tenuis strucuture
+
+	tenuis_intadd will add an interrupt, interrupt being the
+	interrupt number to register it as, and function being the
+	function pointer to it.
+
+	tenuis_intdel will remove an interrupt.
+
+	tenuis_intadd_default will add the default interrupts.
+
+This is a first-look in-development API and is subjet to change, 
+hopefully for the better. 

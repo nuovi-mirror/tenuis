@@ -14,6 +14,8 @@
 #define O_CLOEXEC 0
 #endif
 
+#include "vm.h"
+
 const char *resolver_home (struct vfs *vfs, struct file *file) {
 	return getenv("HOME");
 }

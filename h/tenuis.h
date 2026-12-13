@@ -12,12 +12,22 @@
 typedef struct vm tenuis;
 
 typedef interrupt_handler tenuis_interrupt;
+typedef vfs_resolver tenuis_vfsresolver;
 
-int tenuis_init (struct vm *vm, const char *program, unsigned long long programsize);
-int tenuis_start (struct vm *vm);
-int tenuis_destroy (struct vm *vm);
-int tenuis_intadd (struct vm *vm, int interrupt, tenuis_interrupt function);
-int tenuis_intdel (struct vm *vm, int interrupt);
-int tenuis_initadd_default (struct vm *vm);
+int tenuis_init (tenuis *vm, const char *program, unsigned long long programsize);
+int tenuis_destroy (tenuis *vm);
+
+int tenuis_start (tenuis *vm);
+
+int tenuis_intadd (tenuis *vm, int interrupt, tenuis_interrupt function);
+int tenuis_intdel (tenuis *vm, int interrupt);
+
+int tenuis_vfsadd (tenuis *vm, const char *base, tenuis_vfsresolver function);
+int tenuis_vfsrestrict (tenuis *vm, const char *base);
+
+/* easy-init helpers */
+int tenuis_vfsadd_default (tenuis *vm);
+int tenuis_vfsrestrict_default (tenuis *vm);
+int tenuis_intadd_default (tenuis *vm);
 
 #endif

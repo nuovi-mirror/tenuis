@@ -3,6 +3,7 @@ LDFLAGS = -flto
 CFLAGS = -O2 -pipe -Wall -Wextra -Ih ${LDFLAGS}
 OBJDIR = ${.CURDIR}/objs
 OUT = ${.CURDIR}/bin
+LIBDIR = ${.CURDIR}/lib
 
 CFLAGS_VM = -pthread -ffp-contract=off -fno-math-errno
 LIBS_VM = -lm
@@ -24,13 +25,14 @@ CFLAGS += -DUNSAFE_REGS
 ${OUT}:
 	mkdir -p ${OUT}
 
-all: vm as cc
+all: lib vm as cc
 	cp tools/misc/asappnd.awk bin/asappnd
 	cp tools/misc/compile.sh bin/compile
 	cp tools/misc/faber.sh bin/faber
 clean:
 	rm -rf bin
 	rm -rf objs
+	rm -rf lib
 
 include Makefile-vm
 include Makefile-as
