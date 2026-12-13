@@ -30,9 +30,36 @@
 
 #define NEXT() do { \
 	vm->pc++; \
-	if (vm->pc <= vm->ipc && vm->timers.next != TIMER_NEVER) goto op_timer; \
 	DISPATCH(); \
 } while (0)
+
+/* NEXT() for jumps: a backward one is where timers get checked. every loop
+ * needs one, so straight-line instructions pay nothing */
+#define NEXT_JUMP() do { \
+	vm->pc++; \
+	if (__builtin_expect(vm->timers.next != TIMER_NEVER, 0) && vm->pc <= vm->ipc) \
+		goto op_timer; \
+	DISPATCH(); \
+} while (0)
+
+/* folds to a constant for each opcode */
+static inline __attribute__((always_inline)) int may_jump (word op) {
+	switch (op) {
+	case VMOPCODE_JMPL: case VMOPCODE_JMPR: case VMOPCODE_JMPS:
+	case VMOPCODE_JMPERR: case VMOPCODE_JMPERL: case VMOPCODE_JMPERH:
+	case VMOPCODE_JMPNERR: case VMOPCODE_JMPNERL: case VMOPCODE_JMPNERH:
+	case VMOPCODE_JMPGRR: case VMOPCODE_JMPGRL: case VMOPCODE_JMPGRH:
+	case VMOPCODE_JMPGERR: case VMOPCODE_JMPGERL: case VMOPCODE_JMPGERH:
+	case VMOPCODE_FJMPZRL: case VMOPCODE_FJMPERRL: case VMOPCODE_FJMPERLL:
+	case VMOPCODE_FJMPNERRL: case VMOPCODE_FJMPNERLL:
+	case VMOPCODE_LOOPNZRL:
+	case VMOPCODE_DROPL: case VMOPCODE_DROPR: case VMOPCODE_IRET:
+	case VMOPCODE_INTL:
+		return 1;
+	default:
+		return 0;
+	}
+}
 
 static inline void opcode_invalid (struct vm *vm) {
 	vm->error = VMERRFATAL;
@@ -84,7 +111,8 @@ void INTERP (struct vm *vm) {
 	DISPATCH();
 
 	/* one label per line of opcodes.def */
-#define OPCODE(name, value, handler, operands) L_##name: opcode_##handler(vm); NEXT();
+#define OPCODE(name, value, handler, operands) L_##name: opcode_##handler(vm); \
+	if (may_jump(VMOPCODE_##name)) NEXT_JUMP(); else NEXT();
 #include "opcodes.def"
 #undef OPCODE
 

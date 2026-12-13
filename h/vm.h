@@ -83,9 +83,6 @@ struct vm {
 	unsigned int multi;
 	unsigned int kill;
 
-	/* timers, private to each thread */
-	struct timers timers;
-
 	/* data */
 	word registers[64];
 	dword dregisters[VMNDREGS];	/* 64-bit registers, d0 - d15 */
@@ -108,6 +105,8 @@ struct vm {
 	unsigned int lk;	/* lock held by this thread: 0 none, 1 read, 2 write */
 	jmp_buf jb;		/* fault landing pad, see interpret() */
 	jmp_buf exit;		/* path to exit the vm to */
+	/* timers, private to each thread */
+	struct timers timers;
 };
 
 /* staff mode may name every register (unless validation is compiled out) */
