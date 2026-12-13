@@ -22,6 +22,6 @@ int main(int argc, char **argv) {
 		for (int p = 0; p < 3; p++) free(vm.uperms[p]);
 	}
 
-	puts("Got back to main");
+/*	puts("Got back to main"); */
 	return vm.errcode;
 }
