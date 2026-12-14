@@ -7,7 +7,6 @@
 #include "as.h"
 #include "helper.h"
 
-/* the parser lower-cases mnemonics, so compare with the lower-case name */
 int mnemonic_matches(const char *name, const char *mnemonic) {
 	for (; *name && *mnemonic; name++, mnemonic++)
 		if (tolower((unsigned char)*name) != (unsigned char)*mnemonic) return 0;
@@ -30,9 +29,12 @@ int instruction_size(const char *mnemonic) {
 	return 1 + (int)strlen(info->operands);
 }
 
-unsigned long parse_word_repeat(const char *text, word *value) {
+void parse_word_operand(const char *text, struct word_operand *op) {
 	const char *literal = text;
-	unsigned long count = 1;
+	int repeated = 0;
+
+	memset(op, 0, sizeof(*op));
+	op->count = 1;
 
 	if (*literal == 'x') {
 		literal++;
@@ -44,19 +46,540 @@ unsigned long parse_word_repeat(const char *text, word *value) {
 		errno = 0;
 		unsigned long n = strtoul(literal, &end, 10);
 
-		if (errno == ERANGE || *end != ' ' || n == 0 || n > (unsigned long)-1)
+		if (errno == ERANGE || !isspace((unsigned char)*end) || n == 0 || n > (unsigned long)(word)~(word)0)
 			asm_error("invalid .word repeat count");
 
-		count = (unsigned long)n;
+		op->count = n;
+		repeated = 1;
 
-		while (*end == ' ') end++;
+		while (isspace((unsigned char)*end)) end++;
 		literal = end;
 	}
 
-	if (!parse_literal(literal, value))
-		asm_error("invalid .word literal");
+	if (repeated && *literal == '"') {
+		byte *bytes = malloc(strlen(literal) + 1);
+		if (!bytes) asm_error("out of memory");
 
-	return count;
+		long length = parse_string_bytes(literal, bytes);
+		if (length < 0) asm_error("invalid .word string");
+
+		unsigned long nwords = ((unsigned long)length + 3) / 4;
+		if (nwords > op->count) asm_error(".word string is longer than its repeat count");
+
+		op->words = calloc(nwords ? nwords : 1, sizeof(word));
+		if (!op->words) asm_error("out of memory");
+
+		for (long i = 0; i < length; i++)
+			op->words[i / 4] |= (word)bytes[i] << (24 - 8 * (i % 4));
+
+		op->nwords = nwords;
+		free(bytes);
+		return;
+	}
+
+	if (!parse_literal(literal, &op->value))
+		asm_error("invalid .word literal");
+}
+
+void sbuf_add(struct sbuf *b, const char *text, unsigned long n) {
+	if (b->len + n + 1 > b->cap) {
+		unsigned long cap = b->cap ? b->cap : 256;
+
+		while (cap < b->len + n + 1) {
+			if (cap > ((unsigned long)-1) / 2) asm_error("input too large");
+			cap *= 2;
+		}
+
+		char *p = realloc(b->data, cap);
+		if (!p) asm_error("out of memory");
+
+		b->data = p;
+		b->cap = cap;
+	}
+
+	memcpy(b->data + b->len, text, n);
+	b->len += n;
+	b->data[b->len] = '\0';
+}
+
+char *copy_text(const char *s, unsigned long n) {
+	char *p = malloc(n + 1);
+	if (!p) asm_error("out of memory");
+
+	memcpy(p, s, n);
+	p[n] = '\0';
+	return p;
+}
+
+const struct define *find_define(const char *name, unsigned long len) {
+	for (unsigned long i = 0; i < define_count; i++)
+		if (strlen(defines[i].name) == len && memcmp(defines[i].name, name, len) == 0)
+			return &defines[i];
+
+	return NULL;
+}
+
+const struct macro *find_macro(const char *name, unsigned long len) {
+	for (unsigned long i = 0; i < macro_count; i++)
+		if (strlen(macros[i].name) == len && memcmp(macros[i].name, name, len) == 0)
+			return &macros[i];
+
+	return NULL;
+}
+
+void expand_defines(const char *s, struct sbuf *out) {
+	unsigned long i = 0;
+
+	while (s[i]) {
+		if (s[i] == '"') {
+			unsigned long start = i++;
+
+			while (s[i] && s[i] != '"') {
+				if (s[i] == '\\' && s[i + 1]) i++;
+				i++;
+			}
+
+			if (s[i] == '"') i++;
+			sbuf_add(out, s + start, i - start);
+			continue;
+		}
+
+		if (is_identifier_char(s[i])) {
+			unsigned long start = i;
+
+			while (is_identifier_char(s[i])) i++;
+
+			int word = is_identifier_start(s[start]) && (start == 0 || s[start - 1] != '.');
+			const struct define *d = word ? find_define(s + start, i - start) : NULL;
+
+			if (d) sbuf_add(out, d->value, strlen(d->value));
+			else sbuf_add(out, s + start, i - start);
+			continue;
+		}
+
+		sbuf_add(out, s + i, 1);
+		i++;
+	}
+}
+
+void check_name(const char *name, const char *what) {
+	const char *reserved[] = { "entry", "heap", "stack", "multi", NULL };
+	char lower[MAX_LABEL_LEN];
+	char msg[128];
+	word n;
+
+	if (!valid_identifier(name)) {
+		snprintf(msg, sizeof(msg), "invalid %s", what);
+		asm_error(msg);
+	}
+
+	if (strlen(name) >= MAX_LABEL_LEN) {
+		snprintf(msg, sizeof(msg), "%s too long", what);
+		asm_error(msg);
+	}
+
+	for (unsigned long i = 0; name[i]; i++) lower[i] = (char)tolower((unsigned char)name[i]);
+	lower[strlen(name)] = '\0';
+
+	if (find_opcode(lower)) {
+		snprintf(msg, sizeof(msg), "%s conflicts with an instruction", what);
+		asm_error(msg);
+	}
+
+	if (parse_register(name, &n) || parse_dregister(name, &n)) {
+		snprintf(msg, sizeof(msg), "%s conflicts with a register", what);
+		asm_error(msg);
+	}
+
+	for (int i = 0; reserved[i]; i++)
+		if (strcmp(lower, reserved[i]) == 0) {
+			snprintf(msg, sizeof(msg), "%s conflicts with a directive", what);
+			asm_error(msg);
+		}
+}
+
+void add_define(const char *name, const char *value) {
+	check_name(name, "define name");
+
+	if (find_define(name, strlen(name)) || find_macro(name, strlen(name))) asm_error("duplicate define");
+	if (define_count >= MAX_DEFINES) asm_error("too many defines");
+
+	struct sbuf expanded = { NULL, 0, 0 };
+	sbuf_add(&expanded, "", 0);
+	expand_defines(value, &expanded);
+
+	strcpy(defines[define_count].name, name);
+	defines[define_count].value = expanded.data;
+	define_count++;
+}
+
+int take_continuation(char *p) {
+	unsigned long n = strlen(p);
+
+	if (n > 0 && p[n - 1] == '\\') {
+		p[n - 1] = '\0';
+		return 1;
+	}
+
+	return 0;
+}
+
+char *take_line(const char **cursor) {
+	const char *end = strchr(*cursor, '\n');
+	unsigned long len = end ? (unsigned long)(end - *cursor) : strlen(*cursor);
+	char *line = copy_text(*cursor, len);
+
+	*cursor = end ? end + 1 : *cursor + len;
+	return line;
+}
+
+void add_body_line(struct macro *m, unsigned long *cap, const char *text) {
+	while (isspace((unsigned char)*text)) text++;
+
+	unsigned long len = strlen(text);
+	while (len > 0 && isspace((unsigned char)text[len - 1])) len--;
+
+	if (len == 0) return;
+
+	if ((unsigned long)m->nlines >= *cap) {
+		*cap = *cap ? *cap * 2 : 8;
+
+		char **lines = realloc(m->lines, *cap * sizeof(char *));
+		if (!lines) asm_error("out of memory");
+		m->lines = lines;
+	}
+
+	m->lines[m->nlines++] = copy_text(text, len);
+}
+
+unsigned long define_macro(const char *name, char *params, char *first, int continued, const char **cursor) {
+	unsigned long consumed = 0;
+	unsigned long cap = 0;
+
+	if (macro_count >= MAX_MACROS) asm_error("too many macros");
+
+	struct macro *m = &macros[macro_count];
+	memset(m, 0, sizeof(*m));
+
+	check_name(name, "define name");
+	if (find_define(name, strlen(name)) || find_macro(name, strlen(name))) asm_error("duplicate define");
+	strcpy(m->name, name);
+
+	char *t = trim(params);
+
+	if (*t) {
+		char *start = t;
+
+		for (;;) {
+			char *comma = strchr(start, ',');
+			if (comma) *comma = '\0';
+
+			char *param = trim(start);
+
+			if (!*param) asm_error("empty macro parameter");
+			if (m->nparams >= MAX_PARAMS) asm_error("too many macro parameters");
+
+			check_name(param, "macro parameter");
+
+			for (int i = 0; i < m->nparams; i++)
+				if (strcmp(m->params[i], param) == 0) asm_error("duplicate macro parameter");
+
+			strcpy(m->params[m->nparams++], param);
+
+			if (!comma) break;
+			start = comma + 1;
+		}
+	}
+
+	add_body_line(m, &cap, first);
+	while (continued) {
+		if (!**cursor) asm_error("unterminated macro definition");
+
+		char *line = take_line(cursor);
+		consumed++;
+
+		strip_comment(line);
+		char *p = trim(line);
+
+		continued = take_continuation(p);
+		add_body_line(m, &cap, p);
+		free(line);
+	}
+
+	if (m->nlines == 0) asm_error("macro has no body");
+
+	macro_count++;
+	return consumed;
+}
+
+const char *find_call_end(const char *open) {
+	int depth = 0;
+	int quoted = 0;
+	int escaped = 0;
+
+	for (const char *q = open; *q; q++) {
+		if (escaped) { escaped = 0; continue; }
+		if (quoted && *q == '\\') { escaped = 1; continue; }
+		if (*q == '"') { quoted = !quoted; continue; }
+
+		if (!quoted) {
+			if (*q == '(') depth++;
+			else if (*q == ')' && --depth == 0) return q;
+		}
+	}
+
+	return NULL;
+}
+
+int split_args(const char *text, char **args) {
+	int n = 0;
+	int depth = 0;
+	int quoted = 0;
+	int escaped = 0;
+	const char *start = text;
+
+	for (const char *q = text; ; q++) {
+		char c = *q;
+
+		if (c == '\0' || (!quoted && depth == 0 && c == ',')) {
+			if (quoted) asm_error("unterminated string literal");
+			if (n >= MAX_PARAMS) asm_error("too many macro arguments");
+
+			char *copy = copy_text(start, (unsigned long)(q - start));
+			char *arg = trim(copy);
+
+			if (!*arg) asm_error("empty macro argument");
+
+			args[n++] = copy_text(arg, strlen(arg));
+			free(copy);
+
+			if (c == '\0') break;
+			start = q + 1;
+			continue;
+		}
+
+		if (escaped) { escaped = 0; continue; }
+		if (quoted && c == '\\') { escaped = 1; continue; }
+		if (c == '"') { quoted = !quoted; continue; }
+
+		if (!quoted) {
+			if (c == '(') depth++;
+			else if (c == ')') depth--;
+		}
+	}
+
+	return n;
+}
+
+void expand_body_line(const char *s, const struct macro *m, char **args, unsigned long unique, struct sbuf *out) {
+	unsigned long i = 0;
+
+	while (s[i]) {
+		if (s[i] == '"') {
+			unsigned long start = i++;
+
+			while (s[i] && s[i] != '"') {
+				if (s[i] == '\\' && s[i + 1]) i++;
+				i++;
+			}
+
+			if (s[i] == '"') i++;
+			sbuf_add(out, s + start, i - start);
+			continue;
+		}
+
+		if (s[i] == '@') {
+			char buf[32];
+			int n = snprintf(buf, sizeof(buf), "__%lu", unique);
+
+			sbuf_add(out, buf, (unsigned long)n);
+			i++;
+			continue;
+		}
+
+		if (is_identifier_char(s[i])) {
+			unsigned long start = i;
+			int found = -1;
+
+			while (is_identifier_char(s[i])) i++;
+
+			if (is_identifier_start(s[start]) && (start == 0 || s[start - 1] != '.'))
+				for (int k = 0; k < m->nparams; k++)
+					if (strlen(m->params[k]) == i - start && memcmp(m->params[k], s + start, i - start) == 0)
+						found = k;
+
+			if (found >= 0) sbuf_add(out, args[found], strlen(args[found]));
+			else sbuf_add(out, s + start, i - start);
+			continue;
+		}
+
+		sbuf_add(out, s + i, 1);
+		i++;
+	}
+}
+
+
+void call_macro(const struct macro *m, const char *argtext, int depth, struct sbuf *out) {
+	char *args[MAX_PARAMS];
+	int n = 0;
+
+	if (depth >= MAX_MACRO_DEPTH) asm_error("macro expansion too deep");
+	if (++macro_expansions > MAX_MACRO_EXPANSIONS) asm_error("too many macro expansions");
+
+	unsigned long unique = ++macro_unique;
+
+	char *copy = copy_text(argtext, strlen(argtext));
+	char *text = trim(copy);
+
+	if (*text) n = split_args(text, args);
+	free(copy);
+
+	if (n != m->nparams) {
+		char msg[MAX_LABEL_LEN + 64];
+
+		snprintf(msg, sizeof(msg), "macro %s expects %d argument(s)", m->name, m->nparams);
+		asm_error(msg);
+	}
+
+	for (int i = 0; i < m->nlines; i++) {
+		struct sbuf line = { NULL, 0, 0 };
+
+		sbuf_add(&line, "", 0);
+		expand_body_line(m->lines[i], m, args, unique, &line);
+		expand_line(line.data, depth + 1, out);
+		free(line.data);
+	}
+
+	for (int i = 0; i < n; i++) free(args[i]);
+}
+
+void expand_line(const char *s, int depth, struct sbuf *out) {
+	unsigned long i = 0;
+	const char *rest = s;
+	unsigned long label_len = 0;
+
+	while (is_identifier_char(s[i])) i++;
+	if (i > 0 && s[i] == ':') {
+		label_len = i + 1;
+		rest = s + label_len;
+		while (isspace((unsigned char)*rest)) rest++;
+	}
+
+	unsigned long j = 0;
+
+	if (is_identifier_start(rest[0]))
+		while (is_identifier_char(rest[j])) j++;
+
+	if (j > 0) {
+		const struct macro *m = find_macro(rest, j);
+
+		if (m) {
+			const char *p = rest + j;
+			while (isspace((unsigned char)*p)) p++;
+
+			if (*p == '(') {
+				const char *close = find_call_end(p);
+				if (!close) asm_error("unterminated macro call");
+
+				const char *after = close + 1;
+				while (isspace((unsigned char)*after)) after++;
+				if (*after) asm_error("a macro call must be the whole statement");
+
+				if (label_len) {
+					sbuf_add(out, s, label_len);
+					sbuf_add(out, "\n", 1);
+				}
+
+				char *argtext = copy_text(p + 1, (unsigned long)(close - p - 1));
+				call_macro(m, argtext, depth, out);
+				free(argtext);
+				return;
+			}
+		}
+	}
+
+	expand_defines(s, out);
+	sbuf_add(out, "\n", 1);
+}
+
+char *preprocess(const char *source) {
+	struct sbuf out = { NULL, 0, 0 };
+	const char *cursor = source;
+
+	sbuf_add(&out, "", 0);
+
+	while (*cursor) {
+		char *line = take_line(&cursor);
+
+		strip_comment(line);
+		char *p = trim(line);
+
+		if (strncmp(p, ".define", 7) == 0 && (p[7] == '\0' || isspace((unsigned char)p[7]))) {
+			unsigned long extra = 0;
+			char *rest = trim(p + 7);
+			int continued = take_continuation(rest);
+
+			if (continued) rest = trim(rest);
+
+			char *name_end = rest;
+			while (*name_end && !isspace((unsigned char)*name_end) && *name_end != '(') name_end++;
+
+			if (name_end == rest) asm_error(".define requires a name and a value");
+
+			if (*name_end == '(') {
+				char *close = strchr(name_end, ')');
+				if (!close) asm_error("unterminated macro parameter list");
+
+				*name_end = '\0';
+				*close = '\0';
+
+				extra = define_macro(rest, name_end + 1, trim(close + 1), continued, &cursor);
+			} else {
+				if (continued) asm_error("only a macro with parameters can continue onto the next line");
+
+				char *value = name_end;
+
+				if (*value) {
+					*name_end = '\0';
+					value = trim(name_end + 1);
+				}
+
+				if (!*value) asm_error(".define requires a name and a value");
+				add_define(rest, value);
+			}
+
+			for (unsigned long k = 0; k <= extra; k++) sbuf_add(&out, "\n", 1);
+		} else
+			expand_line(p, 0, &out);
+
+		free(line);
+	}
+
+	return out.data;
+}
+
+word resolve_org(const char *operand, word pos, word base) {
+	word n;
+
+	if (operand[0] == '+') {
+		if (!parse_number(operand + 1, &n)) asm_error("invalid .org offset");
+		if (n > (word)~(word)0 - pos) asm_error(".org offset is too large");
+
+		return pos + n;
+	}
+
+	if (operand[0] == '-') {
+		if (!parse_number(operand + 1, &n)) asm_error("invalid .org offset");
+		if (n > pos) asm_error(".org moves before the start of the segment");
+
+		return pos - n;
+	}
+
+	if (!parse_number(operand, &n)) asm_error("invalid .org address");
+	if (n < base) asm_error(".org address is inside the code segment");
+	if (n - base < pos) asm_error(".org cannot move backwards, use .org -n to overwrite");
+
+	return n - base;
 }
 
 void first_pass(char *source) {
@@ -66,18 +589,26 @@ void first_pass(char *source) {
 	word code_pc = 0;
 	word data_pc = 0;
 
+	word code_max = 0;
+	word data_max = 0;
+
 	int in_data = 0;
 
 	while ((line = next_line(&cursor)) != NULL) {
 		ParsedLine parsed;
 		parse_line(line, &parsed);
 
-		/*
-		 * labels in code use code-relative addresses.
-		 * labels in data use absolute heap addresses:
-		 *
-		 *     data address = code size + data offset
-		 */
+		if (strcmp(parsed.mnemonic, ".org") == 0) {
+			if (parsed.operand_count != 1) asm_error(".org requires one operand");
+
+			if (in_data) {
+				data_pc = resolve_org(parsed.operands[0], data_pc, code_max);
+				if (data_pc > data_max) data_max = data_pc;
+			} else {
+				code_pc = resolve_org(parsed.operands[0], code_pc, 0);
+				if (code_pc > code_max) code_max = code_pc;
+			}
+		}
 
 		if (parsed.label[0]) {
 			word address;
@@ -93,6 +624,7 @@ void first_pass(char *source) {
 		}
 
 		if (!parsed.mnemonic[0]) continue;
+		if (strcmp(parsed.mnemonic, ".org") == 0) continue;
 
 		/* directives */
 
@@ -139,6 +671,7 @@ void first_pass(char *source) {
 			if (in_data) asm_error("duplicate .data section");
 
 			in_data = 1;
+			code_pc = code_max;
 			continue;
 		}
 
@@ -146,13 +679,17 @@ void first_pass(char *source) {
 			if (strcmp(parsed.mnemonic, ".word") != 0) asm_error("only .word declarations are supported in .data");
 			if (parsed.operand_count != 1) asm_error(".word requires one operand");
 
-			word value;
-			unsigned long count = parse_word_repeat(parsed.operands[0], &value);
+			struct word_operand operand;
+			parse_word_operand(parsed.operands[0], &operand);
+			free(operand.words);
+
+			unsigned long count = operand.count;
 
 			if (count > (unsigned long)((word)~(word)0 - data_pc))
 				asm_error("data segment is too large");
 
 			data_pc += (word)count;
+			if (data_pc > data_max) data_max = data_pc;
 			continue;
 		}
 
@@ -165,26 +702,29 @@ void first_pass(char *source) {
 
 		if (code_pc > (word)~(word)0 - (word)size) asm_error("code is too large");
 		code_pc += (word)size;
+		if (code_pc > code_max) code_max = code_pc;
 	}
 
-	if (code_pc == 0) asm_error("program contains no instructions");
+	if (code_max == 0) asm_error("program contains no instructions");
 
-	code_capacity = (unsigned long)code_pc;
-	data_capacity = (unsigned long)data_pc;
+	code_capacity = (unsigned long)code_max;
+	data_capacity = (unsigned long)data_max;
 
 	if (code_capacity > ((unsigned long)-1) / sizeof(word)) asm_error("code is too large");
 	if (data_capacity > ((unsigned long)-1) / sizeof(word)) asm_error("data is too large");
 
-	code = malloc(code_capacity * sizeof(word));
+	code = calloc(code_capacity, sizeof(word));
 	if (!code) asm_error("out of memory");
 
 	if (data_capacity > 0) {
-		data = malloc(data_capacity * sizeof(word));
+		data = calloc(data_capacity, sizeof(word));
 		if (!data) asm_error("out of memory");
 	}
 
 	code_count = 0;
 	data_count = 0;
+	code_pos = 0;
+	data_pos = 0;
 }
 
 void assemble_instruction(const ParsedLine *line) {
@@ -231,15 +771,33 @@ void second_pass(char *source) {
 			continue;
 		}
 
+		if (strcmp(parsed.mnemonic, ".org") == 0) {
+			require_operands(&parsed, 1);
+
+			if (in_data) {
+				data_pos = resolve_org(parsed.operands[0], (word)data_pos, (word)code_count);
+				if (data_pos > data_count) data_count = data_pos;
+			} else {
+				code_pos = resolve_org(parsed.operands[0], (word)code_pos, 0);
+				if (code_pos > code_count) code_count = code_pos;
+			}
+
+			continue;
+		}
+
 		if (in_data) {
 			if (strcmp(parsed.mnemonic, ".word") != 0) asm_error("unexpected directive in data section");
 			require_operands(&parsed, 1);
 
-			word value;
-			unsigned long count = parse_word_repeat(parsed.operands[0], &value);
+			struct word_operand operand;
+			parse_word_operand(parsed.operands[0], &operand);
 
-			for (unsigned long i = 0; i < count; i++)
-				emit_data(value);
+			for (unsigned long i = 0; i < operand.count; i++) {
+				if (!operand.words) emit_data(operand.value);
+				else emit_data(i < operand.nwords ? operand.words[i] : 0);
+			}
+
+			free(operand.words);
 
 			continue;
 		}
@@ -298,8 +856,11 @@ void write_output(FILE *file) {
 }
 
 int main(void) {
-	char *source = read_stdin();
-	if (!source) return EXIT_FAILURE;
+	char *raw = read_stdin();
+	if (!raw) return EXIT_FAILURE;
+
+	char *source = preprocess(raw);
+	free(raw);
 
 	unsigned long source_len = strlen(source);
 	char *source_cpy = malloc(source_len + 1);
@@ -330,4 +891,3 @@ int main(void) {
 
 	return EXIT_SUCCESS;
 }
-

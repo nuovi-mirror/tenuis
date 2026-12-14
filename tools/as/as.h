@@ -3,10 +3,16 @@
 
 #include "vm.h"
 
-#define MAX_LINE        16384
-#define MAX_LABELS      16386
-#define MAX_LABEL_LEN   256
-#define MAX_OPERANDS    6
+#define MAX_LINE 16384
+#define MAX_LABELS 16386
+#define MAX_LABEL_LEN 256
+#define MAX_OPERANDS 6
+#define MAX_OPERAND_LEN 1024
+#define MAX_DEFINES 4096
+#define MAX_MACROS 1024
+#define MAX_PARAMS 16
+#define MAX_MACRO_DEPTH 16
+#define MAX_MACRO_EXPANSIONS 1000000
 
 #define DEFAULT_HEAP_SIZE (1024u * 1024u)
 
@@ -16,9 +22,9 @@ extern unsigned long opcode_count;
 */
 
 struct opcode_info {
-	const char *name;	/* upper case; the mnemonic is the lower case form */
+	const char *name;
 	word opcode;
-	const char *operands;	/* one kind letter per operand */
+	const char *operands;
 };
 
 typedef struct {
@@ -29,9 +35,44 @@ typedef struct {
 typedef struct {
 	char label[MAX_LABEL_LEN];
 	char mnemonic[32];
-	char operands[MAX_OPERANDS][128];
+	char operands[MAX_OPERANDS][MAX_OPERAND_LEN];
 	int operand_count;
 } ParsedLine;
+
+struct word_operand {
+	unsigned long count;	/* words produced, padding included */
+	word value;		/* the repeated word, when words is NULL */
+	word *words;		/* packed string words, when not NULL */
+	unsigned long nwords;	/* how many of count the string fills */
+};
+
+struct define {
+	char name[MAX_LABEL_LEN];
+	char *value;
+};
+
+struct macro {
+	char name[MAX_LABEL_LEN];
+	int nparams;
+	char params[MAX_PARAMS][MAX_LABEL_LEN];
+	int nlines;
+	char **lines;
+};
+
+struct sbuf {
+	char *data;
+	unsigned long len;
+	unsigned long cap;
+};
+
+extern struct define defines[MAX_DEFINES];
+extern unsigned long define_count;
+
+extern struct macro macros[MAX_MACROS];
+extern unsigned long macro_count;
+
+extern unsigned long macro_expansions;
+extern unsigned long macro_unique;
 
 extern Label labels[MAX_LABELS];
 extern size_t label_count;
@@ -55,6 +96,7 @@ extern unsigned int multi;
 
 /* parser.c */
 int parse_number(const char *text, word *value);
+long parse_string_bytes(const char *text, byte *out);
 int parse_string32(const char *text, word *value);
 int parse_register(const char *text, word *reg);
 int parse_dregister(const char *text, word *reg);
@@ -81,6 +123,7 @@ void emit_code(word value);
 void emit_data(word value);
 
 /* as.c */
+void expand_line(const char *s, int depth, struct sbuf *out);
 int instruction_size(const char *mnemonic);
 void assemble_instruction(const ParsedLine *line);	
 void first_pass(char *src);

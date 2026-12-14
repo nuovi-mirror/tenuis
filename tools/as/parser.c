@@ -52,8 +52,6 @@ int parse_register(const char *text, word *reg) {
 	return 1;
 }
 
-/* 64-bit registers. unlike r, the prefix is mandatory: a bare number is far
- * more likely to be a mistake than a double register */
 int parse_dregister(const char *text, word *reg) {
 	if (!text || tolower((unsigned char)text[0]) != 'd') return 0;
 
@@ -74,12 +72,10 @@ int hex_value(char c) {
 	return -1;
 }
 
-int parse_string32(const char *text, word *value) {
-	if (!text || text[0] != '"') return 0;
+long parse_string_bytes(const char *text, byte *out) {
+	if (!text || text[0] != '"') return -1;
 
-	byte bytes[4] = {0, 0, 0, 0};
-	unsigned long count = 0;
-
+	long count = 0;
 	const char *p = text + 1;
 
 	while (*p && *p != '"') {
@@ -88,7 +84,7 @@ int parse_string32(const char *text, word *value) {
 		if (*p == '\\') {
 			p++;
 
-			if (!*p) return 0;
+			if (!*p) return -1;
 
 			switch (*p) {
 				case 'n':
@@ -122,12 +118,12 @@ int parse_string32(const char *text, word *value) {
 					break;
 
 				case 'x': {
-					if (!p[1] || !p[2]) return 0;
+					if (!p[1] || !p[2]) return -1;
 
 					int hi = hex_value(p[1]);
 					int lo = hex_value(p[2]);
 
-					if (hi < 0 || lo < 0) return 0;
+					if (hi < 0 || lo < 0) return -1;
 
 					c = (byte)((hi << 4) | lo);
 					p += 3;
@@ -135,21 +131,36 @@ int parse_string32(const char *text, word *value) {
 				}
 
 				default:
-					return 0;
+					return -1;
 			}
 		} else {
 			c = (byte)*p++;
 		}
 
-		if (count >= 4) return 0;
-		bytes[count++] = c;
+		out[count++] = c;
 	}
 
-	if (*p != '"' || count != 4) return 0;
+	if (*p != '"') return -1;
 	p++;
 
 	while (isspace((unsigned char)*p)) p++;
-	if (*p != '\0') return 0;
+	if (*p != '\0') return -1;
+
+	return count;
+}
+
+int parse_string32(const char *text, word *value) {
+	if (!text || text[0] != '"') return 0;
+
+	byte *bytes = malloc(strlen(text) + 1);
+	if (!bytes) return 0;
+
+	long count = parse_string_bytes(text, bytes);
+
+	if (count != 4) {
+		free(bytes);
+		return 0;
+	}
 
 	*value =
 		((word)bytes[0] << 24) |
@@ -157,6 +168,7 @@ int parse_string32(const char *text, word *value) {
 		((word)bytes[2] << 8) |
 		((word)bytes[3]);
 
+	free(bytes);
 	return 1;
 }
 

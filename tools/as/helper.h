@@ -19,10 +19,12 @@ extern unsigned long label_count;
 extern word *code;
 extern unsigned long code_count;
 extern unsigned long code_capacity;
+extern unsigned long code_pos;
 
 extern word *data;
 extern unsigned long data_count;
 extern unsigned long data_capacity;
+extern unsigned long data_pos;
 
 extern word heap_size;
 extern word stackptr;

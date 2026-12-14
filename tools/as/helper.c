@@ -7,16 +7,27 @@
 #include "as.h"
 #include "helper.h"
 
+struct define defines[MAX_DEFINES];
+unsigned long define_count = 0;
+
+struct macro macros[MAX_MACROS];
+unsigned long macro_count = 0;
+
+unsigned long macro_expansions = 0;
+unsigned long macro_unique = 0;
+
 Label labels[MAX_LABELS];
 unsigned long label_count = 0;
 
 word *code = NULL;
 unsigned long code_count = 0;
 unsigned long code_capacity = 0;
+unsigned long code_pos = 0;
 
 word *data = NULL;
 unsigned long data_count = 0;
 unsigned long data_capacity = 0;
+unsigned long data_pos = 0;
 
 word heap_size = DEFAULT_HEAP_SIZE;
 word stackptr;
@@ -97,8 +108,13 @@ void strip_comment (char *line) {
 }
 
 void emit_code (word value) {
-	if (code_count >= code_capacity) {
+	if (code_pos >= code_capacity) {
 		unsigned long new_capacity = code_capacity ? code_capacity * 2 : 256;
+
+		while (new_capacity <= code_pos) {
+			if (new_capacity > ((unsigned long)-1) / 2) asm_error("code buffer size overflow");
+			new_capacity *= 2;
+		}
 
 		if (new_capacity < code_capacity ||
 			new_capacity > ((unsigned long)-1) / sizeof(word))
@@ -108,16 +124,24 @@ void emit_code (word value) {
 
 		if (!new_code) asm_error("out of memory");
 
+		memset(new_code + code_capacity, 0, (new_capacity - code_capacity) * sizeof(word));
+
 		code = new_code;
 		code_capacity = new_capacity;
 	}
 
-	code[code_count++] = value;
+	code[code_pos++] = value;
+	if (code_pos > code_count) code_count = code_pos;
 }
 
 void emit_data (word value) {
-	if (data_count >= data_capacity) {
+	if (data_pos >= data_capacity) {
 		unsigned long new_capacity = data_capacity ? data_capacity * 2 : 64;
+
+		while (new_capacity <= data_pos) {
+			if (new_capacity > ((unsigned long)-1) / 2) asm_error("data buffer size overflow");
+			new_capacity *= 2;
+		}
 
 		if (new_capacity < data_capacity ||
 			new_capacity > ((unsigned long)-1) / sizeof(word))
@@ -127,11 +151,14 @@ void emit_data (word value) {
 
 		if (!new_data) asm_error("out of memory");
 
+		memset(new_data + data_capacity, 0, (new_capacity - data_capacity) * sizeof(word));
+
 		data = new_data;
 		data_capacity = new_capacity;
 	}
 
-	data[data_count++] = value;
+	data[data_pos++] = value;
+	if (data_pos > data_count) data_count = data_pos;
 }
 
 char *next_line (char **source) {

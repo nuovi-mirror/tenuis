@@ -1,7 +1,12 @@
 Assembler directives
 
 .data 		- End code section, begin data section
-.word		- One word of data
+.word		- One word of data, stacked by xN, auto-padded with
+		  zero data if it is too short
+.org		- Move to address N, - and + bringing back and forward
+		  by N addresses
+.macro		- Define macro N to N, \ allowing multi-lines, () allowing
+		  function-like macros, eg. .macro A(X, Y) ...
 
 stack		- Set initial stack pointer (defaults to the first
 		  address after the code and data regions)
