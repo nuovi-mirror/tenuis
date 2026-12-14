@@ -51,7 +51,7 @@
 #define VMNDREGS 16	/* 64-bit (double word) registers: d0 - d15 */
 #define VMNINTERRUPTS 256	/* entries in the interrupt table */
 #define VMNFAULTS 8	/* entries in a fault vector table */
-#define VMNMEMMAPS 16	/* saved memory maps: IDs 0 - 15, see docs/memmap.txt */
+#define VMNMEMMAPS 16	/* saved memory maps: IDs 0 - 15 */
 #define VMMEMMAPEXTENTS 256	/* extents in one memory map */
 
 typedef uint32_t word;
