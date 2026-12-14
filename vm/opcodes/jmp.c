@@ -235,8 +235,11 @@ static inline __attribute__((always_inline)) void opcode_floopcopyfhirfhirr (str
 	checkperm(vm, dstptr, max, VMPERM_W);
 
 	/* both ranges were validated by checkrange() above, so the raw
-	 * accesses below are in bounds */
-	if (dstptr > srcptr && dstptr - srcptr < max) {
+	 * accesses below are in bounds. with a memory map the ranges are
+	 * virtual and may not be in one piece physically */
+	if (MM_ACTIVE(vm)) {
+		mm_copy(vm, dstptr, srcptr, max);
+	} else if (dstptr > srcptr && dstptr - srcptr < max) {
 		for (word i = 0; i < max; i++)
 			vm->heap[dstptr + i] = vm->heap[srcptr + i];
 	} else {
@@ -263,6 +266,7 @@ static inline __attribute__((always_inline)) void opcode_floopeqlfhirfhirrr (str
 	checkperm(vm, srcptr, max, VMPERM_R);
 	checkperm(vm, dstptr, max, VMPERM_R);
 
-	rstore(vm, destreg, memcmp(vm->heap + srcptr, vm->heap + dstptr, (size_t)max * sizeof(word)) == 0);
+	rstore(vm, destreg, MM_ACTIVE(vm) ? mm_equal(vm, srcptr, dstptr, max)
+		: memcmp(vm->heap + srcptr, vm->heap + dstptr, (size_t)max * sizeof(word)) == 0);
 	frlockmem(vm);
 }

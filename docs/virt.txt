@@ -1,0 +1,5 @@
+Tenuis has basic virtual memory, mapping ranges of virtual word
+addresses onto physical word addresses. That is just about it; you
+use dedicated opcodes to save/restore the current memory maps and to
+map virtual word addresses based on ranges onto physical ones. Pretty
+simple.

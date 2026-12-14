@@ -26,5 +26,6 @@
 #include "../vm/opcodes/dwmath.c"
 #include "../vm/opcodes/sext.c"
 #include "../vm/opcodes/fp.c"
+#include "../vm/opcodes/memmap.c"
 
 #endif

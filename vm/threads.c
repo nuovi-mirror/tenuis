@@ -12,10 +12,12 @@ void *vmtnew_t (void *arg) {
 	memcpy(tvm, vm, sizeof(struct vm));
 
 	timers_init(&tvm->timers);	/* don't inherit the parent's */
+	mm_adopt(tvm, argst->mm);	/* the struct copy shares the parent's maps; these are its own */
 	tvm->pc = argst->pc;
 	tvm->registers[63] = argst->sp;
 
 	interpret(tvm);
+	mm_free(tvm);
 	return NULL;
 }
 
@@ -27,8 +29,22 @@ void vmtnew (struct vm *vm, word sp, word pc) {
 	args->sp = sp;
 	args->vm = vm;
 
+	args->mm = mm_snapshot(&vm->mm);
+	if (args->mm == NULL) {
+		vm->registers[0] = 1;
+		free(args);
+		return;
+	}
+
 	if (pthread_create(&thread, NULL, &vmtnew_t, args) != 0) {
 		vm->registers[0] = 1;
+		free(args->mm->cur.ext);
+		for (int i = 0; i < VMNMEMMAPS; i++) {
+			if (args->mm->saved[i] == NULL) continue;
+			free(args->mm->saved[i]->ext);
+			free(args->mm->saved[i]);
+		}
+		free(args->mm);
 		free(args);
 		return;
 	}

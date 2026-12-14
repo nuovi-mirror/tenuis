@@ -31,6 +31,7 @@ int tenuis_destroy (tenuis *vm) {
 	vfsfree(vm->vfs);
 	vm->vfs = NULL;
 	free(vm->heap);
+	mm_free(vm);
 	free(vm->interrupts);
 	free(vm->intdeny);
 	for (int p = 0; p < VMNPERMS; p++) free(vm->perms[p]);

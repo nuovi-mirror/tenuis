@@ -51,6 +51,8 @@
 #define VMNDREGS 16	/* 64-bit (double word) registers: d0 - d15 */
 #define VMNINTERRUPTS 256	/* entries in the interrupt table */
 #define VMNFAULTS 8	/* entries in a fault vector table */
+#define VMNMEMMAPS 16	/* saved memory maps: IDs 0 - 15, see docs/memmap.txt */
+#define VMMEMMAPEXTENTS 256	/* extents in one memory map */
 
 typedef uint32_t word;
 typedef int32_t sword;
@@ -65,6 +67,24 @@ struct file;
 typedef void (*opcode_handler)(struct vm *);
 typedef void (*interrupt_handler)(struct vm *);
 typedef const char *(*vfs_resolver)(struct vfs *, struct file *);
+
+struct mmext {
+	word v;
+	word p;
+	word n;
+};
+
+struct memmap {
+	unsigned int n;		/* extents in use */
+	unsigned int cap;		/* extents allocated */
+	unsigned int hint;		/* extent that hit last; below n whenever n is not 0 */
+	struct mmext *ext;
+};
+
+struct mmstate {
+	struct memmap cur;
+	struct memmap *saved[VMNMEMMAPS];
+};
 
 struct vm {
 	/* runtime error state */
@@ -92,6 +112,7 @@ struct vm {
 	dword *perms[VMNPERMS];		/* R, W, X, S bitmaps, one bit per heap word, shared by threads */
 	dword *uperms[3];		/* user view of R, W, X: the raw map with staff words masked out */
 	dword *view[VMNPERMS];		/* maps the current mode checks: raw in staff mode, uperms in user mode */
+	struct mmstate mm;		/* virtual to physical address map, private to each thread */
 	unsigned short reglim;		/* register numbers >= this fault: 64 normally, 0xFFFF with UNSAFE_REGS */
 	dword regmask;			/* which of r0-r63 are legal operands in the current mode, one bit each */
 	unsigned long codesize;
@@ -130,6 +151,10 @@ struct vm {
 #define VM_USER(vm) 0
 #endif
 
+/* nonzero when a memory map is in effect. when it is not, every address is
+ * used as is, and the checks that follow are the ones that always were */
+#define MM_ACTIVE(vm) __builtin_expect((vm)->mm.cur.n != 0, 0)
+
 void error (struct vm *vm);
 
 /* failure paths of the register and memory checks. kept out of line:
@@ -137,6 +162,25 @@ void error (struct vm *vm);
 void regfail (struct vm *vm, word num) __attribute__((cold, noinline, noreturn));
 void permfail (struct vm *vm, word address, dword count) __attribute__((cold, noinline, noreturn));
 void fatal (struct vm *vm);
+
+word mm_xlate_slow (struct vm *vm, word v);
+dword mm_run (struct vm *vm, word v, dword count, word *p);
+void mm_checkrange (struct vm *vm, word v, dword count);
+void mm_checkperm (struct vm *vm, word v, dword count, byte need);
+int mm_valid (struct vm *vm, word v, dword count);
+int mm_permrange (struct vm *vm, word v, dword count, byte need);
+int mm_permany (struct vm *vm, word v, dword count, byte need);
+void mm_permset (struct vm *vm, word v, dword count, byte perm);
+void mm_copy (struct vm *vm, word dst, word src, word count);
+int mm_equal (struct vm *vm, word a, word b, word count);
+dword mm_hdload (struct vm *vm, word v);
+void mm_hdstore (struct vm *vm, word v, dword data);
+void mm_map (struct vm *vm, word v, word count, word p);
+void mm_save (struct vm *vm, word id);
+void mm_restore (struct vm *vm, word id);
+struct mmstate *mm_snapshot (const struct mmstate *src);
+void mm_adopt (struct vm *vm, struct mmstate *snap);
+void mm_free (struct vm *vm);
 void vmdump (struct vm *vm);
 const char *opcname (word opcode);
 

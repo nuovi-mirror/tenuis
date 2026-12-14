@@ -12,18 +12,19 @@
 
 #define VMOPCODE_COUNT (VMOPCODE___END + 1)
 
+/* a is the physical address of the word at pc */
 #ifndef NO_MEMGUARD
-#define MAY_EXEC(vm) permbit((vm), (vm)->pc, VMPERM_X)
+#define MAY_EXEC(vm, a) permbit((vm), (a), VMPERM_X)
 #else
-#define MAY_EXEC(vm) 1
+#define MAY_EXEC(vm, a) 1
 #endif
 
-/* dispatch on the opcode at pc without advancing */
 #define DISPATCH() do { \
 	if (vm->pc >= vm->codesize) return; \
 	vm->ipc = vm->pc; \
-	if (!MAY_EXEC(vm)) goto op_noexec; \
-	word op_ = vm->heap[vm->pc]; \
+	word ppc_ = MM_ACTIVE(vm) ? mm_xlate_slow(vm, vm->pc) : vm->pc; \
+	if (!MAY_EXEC(vm, ppc_)) goto op_noexec; \
+	word op_ = vm->heap[ppc_]; \
 	if (op_ >= VMOPCODE_COUNT) goto op_invalid; \
 	goto *dispatch[op_]; \
 } while (0)

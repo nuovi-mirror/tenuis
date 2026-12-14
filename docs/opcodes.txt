@@ -504,6 +504,23 @@ Miscelanious functions
 	halt		- Halt the processor	
 	iret		- Return from a fault handler, to the mode that 
 			  faulted. Staff mode only
+
+Virtual memory
+	memmaprrr (memory map)
+		Map starting logical address n onto phsyical address n for
+		n words. Logical address n now maps to phsyical address n.
+
+	memmapsl (memory map save)
+	memmapsr
+		Save the current virtual memory configuration to ID n.
+		Saved internally inside of the VM to be restored later.
+
+	memmaprl (memory map restore)
+	memmaprr
+		Restore virtual memory configuration n, saved internally
+		by the virtual machine.
+
+
 Security
 
 

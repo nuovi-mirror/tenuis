@@ -39,6 +39,12 @@ void permfail (struct vm *vm, word address, dword count) {
 	__builtin_unreachable();	/* a fatal error never returns */
 }
 
+/* a range starting at a dword, for the sums in error() that may run off the
+ * end of the address space. never faults: a fault in here is a double fault */
+static int rangeok (struct vm *vm, dword v, dword count) {
+	return v + count <= 0x100000000ULL && mm_valid(vm, (word)v, count);
+}
+
 void error (struct vm *vm) {
 	if (vm->error != VMERRFATAL) return;
 
@@ -46,20 +52,21 @@ void error (struct vm *vm) {
 	word sp   = vm->registers[63];
 	word code = vm->errcode;
 
+	/* the IDT and the stack are virtual addresses, like the rest */
 	if (vm->infault || idt == 0 || code >= VMNFAULTS ||
-		(dword)idt + code >= vm->heapsize ||
-		(dword)sp + 2 >= vm->heapsize) fatal(vm);
+		!rangeok(vm, (dword)idt + code, 1) ||
+		!rangeok(vm, (dword)sp + 1, 2)) fatal(vm);
 
-	word h = vm->heap[idt + code];
+	word h = vm->heap[xlate(vm, idt + code)];
 	if (h == 0 || h >= vm->codesize) fatal(vm);
 #ifndef NO_MEMGUARD
 	/* the fault frame is a write like any other, checked as the code that
 	 * faulted: a user mode stack pointer cannot aim it at staff memory */
-	if (!permrange(vm, sp + 1, 2, VMPERM_W)) fatal(vm);
+	if (!vpermrange(vm, sp + 1, 2, VMPERM_W)) fatal(vm);
 #endif
 
-	vm->heap[++sp] = vm->ipc;	/* start of the faulting instruction */
-	vm->heap[++sp] = code;
+	vm->heap[xlate(vm, ++sp)] = vm->ipc;	/* start of the faulting instruction */
+	vm->heap[xlate(vm, ++sp)] = code;
 	vm->registers[63] = sp;
 
 	if (vm->lk == 1) frlockmem(vm);	/* the faulting instruction may hold a lock; */
@@ -91,7 +98,7 @@ void vmdump (struct vm *vm) {
 	word sp = vm->registers[63];
 
 	for (word i = 0; i < 6 && i <= sp; i++) {
-		if (sp - i >= vm->heapsize) continue;
+		if (!mm_valid(vm, sp - i, 1)) continue;
 		word data = hload(vm, sp - i);
 		vmprint(vm, vmstderr, "0x%08" PRIX32 " | 0x%08" PRIX32 "\n", sp - i, data);
 	}
@@ -100,10 +107,14 @@ void vmdump (struct vm *vm) {
 	word index = vm->pc >= 4 ? vm->pc - 4 : 0;
 	word highest = vm->pc + 3;
 
-	if (highest >= vm->heapsize) highest = vm->heapsize;
-
 	while (index < highest) {
-		vmprint(vm, vmstderr, "0x%08" PRIX32 ": 0x%08" PRIX32 " (%s)", index, vm->heap[index], opcname(vm->heap[index]));
+		/* addresses are virtual; one that maps outside the heap has nothing to show */
+		if (!mm_valid(vm, index, 1)) {
+			index++;
+			continue;
+		}
+		word at = xlate(vm, index);
+		vmprint(vm, vmstderr, "0x%08" PRIX32 ": 0x%08" PRIX32 " (%s)", index, vm->heap[at], opcname(vm->heap[at]));
 		if (vm->pc == index) vmprint(vm, vmstderr, " <= currently here");
 		vmprint(vm, vmstderr, "\n");
 		index++;

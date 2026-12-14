@@ -360,4 +360,10 @@ OPCODE(DROPR, 0x132, dropr, "r")
 
 OPCODE(JMPS, 0x134, jmps, "")
 
-OPCODE(__END, 0x135, __end, "")
+OPCODE(MEMMAPRRR, 0x135, memmaprrr, "rrr")
+OPCODE(MEMMAPSL, 0x136, memmapsl, "l")
+OPCODE(MEMMAPSR, 0x137, memmapsr, "r")
+OPCODE(MEMMAPRL, 0x138, memmaprl, "l")
+OPCODE(MEMMAPRR, 0x139, memmaprr, "r")
+
+OPCODE(__END, 0x13A, __end, "")

@@ -29,7 +29,7 @@ static inline __attribute__((always_inline)) void opcode_iret (struct vm *vm) {
 
 	word sp = spload(vm);
 
-	if (!vm->infault || sp >= vm->heapsize) {
+	if (!vm->infault || !mm_valid(vm, sp, 1)) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEMALFORMEDINPUT;
 		vm->errmsg = "iret outside a fault handler!";
@@ -141,10 +141,10 @@ static inline __attribute__((always_inline)) void opcode_memmodrrr (struct vm *v
 	if (VM_USER(vm)) {
 		/* user mode can only remove permissions */
 		const char *why = NULL;
-		if (permany(vm, address, count, VMPERM_S)) why = "Staff Memory Violation!";
+		if (vpermany(vm, address, count, VMPERM_S)) why = "Staff Memory Violation!";
 		else if (perm & VMPERM_S) why = "Permission escalation denied!";
 		else for (unsigned int p = 0; p < 3; p++)
-			if ((perm & (1u << p)) && !permrange(vm, address, count, (byte)(1u << p)))
+			if ((perm & (1u << p)) && !vpermrange(vm, address, count, (byte)(1u << p)))
 				why = "Permission escalation denied!";
 
 		if (why) {
@@ -155,7 +155,7 @@ static inline __attribute__((always_inline)) void opcode_memmodrrr (struct vm *v
 		}
 	}
 
-	permset(vm, address, count, (byte)perm);
+	vpermset(vm, address, count, (byte)perm);
 	fwlockmem(vm);
 #else
 	(void)address; (void)count; (void)perm;

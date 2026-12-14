@@ -37,9 +37,8 @@ static inline __attribute__((always_inline)) void rstore (struct vm *vm, word re
 	vm->registers[reg] = value;
 }
 
-/* the stack pointer as used by the stack instructions and iret; these
- * bypass checkreg since they need r63 even when a build's regmask
- * were ever to exclude it, which the default user mask does not */
+/* user mode used to restrict actions on sp, so these were added to bypass
+ * that. mostly dead now but hang around. */
 static inline __attribute__((always_inline)) word spload (struct vm *vm) {
 	return vm->registers[63];
 }
@@ -67,6 +66,13 @@ static inline __attribute__((always_inline)) void dstore (struct vm *vm, word re
 	vm->dregisters[reg] = value;
 }
 
+static inline __attribute__((always_inline)) word xlate (struct vm *vm, word address) {
+	if (MM_ACTIVE(vm)) return mm_xlate_slow(vm, address);
+	return address;
+}
+
+/* checkaddr takes a physical address, as do the heap accesses it guards.
+ * the range checks that follow take virtual ones */
 static inline __attribute__((always_inline)) void checkaddr (struct vm *vm, word address) {
 	if (address >= vm->heapsize) {
 		vm->error = VMERRFATAL;
@@ -77,6 +83,10 @@ static inline __attribute__((always_inline)) void checkaddr (struct vm *vm, word
 }
 
 static inline __attribute__((always_inline)) void checkrange (struct vm *vm, word address, word count) {
+	if (MM_ACTIVE(vm)) {
+		mm_checkrange(vm, address, count);
+		return;
+	}
 	if ((dword)address + count > vm->heapsize) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEHEAPOVERRUN;
@@ -87,6 +97,14 @@ static inline __attribute__((always_inline)) void checkrange (struct vm *vm, wor
 
 static inline __attribute__((always_inline)) void checkbrange (struct vm *vm, word baddr, dword count) {
 	if (count == 0) return;
+
+	/* with a map, the words the bytes sit in are what gets checked */
+	if (MM_ACTIVE(vm) && count <= 0xFFFFFFFFu) {
+		dword first = baddr >> 2;
+		dword last = ((dword)baddr + count - 1) >> 2;
+		mm_checkrange(vm, (word)first, last - first + 1);
+		return;
+	}
 	if (count > 0xFFFFFFFFu ||
 	    (dword)baddr + count > (dword)vm->heapsize * 4) {
 		vm->error = VMERRFATAL;
@@ -98,7 +116,8 @@ static inline __attribute__((always_inline)) void checkbrange (struct vm *vm, wo
 
 #include "perms.h"
 
-static inline __attribute__((always_inline)) void checkperm (struct vm *vm, word address, dword count, byte need) {
+/* the physical range, which must be in the heap */
+static inline __attribute__((always_inline)) void checkpermp (struct vm *vm, word address, dword count, byte need) {
 #ifndef NO_MEMGUARD
 	if (!permrange(vm, address, count, need)) permfail(vm, address, count);
 #else
@@ -106,28 +125,66 @@ static inline __attribute__((always_inline)) void checkperm (struct vm *vm, word
 #endif
 }
 
+/* the virtual range, which has been through checkrange */
+static inline __attribute__((always_inline)) void checkperm (struct vm *vm, word address, dword count, byte need) {
+#ifndef NO_MEMGUARD
+	if (MM_ACTIVE(vm)) {
+		mm_checkperm(vm, address, count, need);
+		return;
+	}
+#endif
+	checkpermp(vm, address, count, need);
+}
+
+/* permrange, permany and permset over a virtual range; the permission maps
+ * themselves are indexed by physical word */
+static inline __attribute__((always_inline)) int vpermrange (struct vm *vm, word address, dword count, byte need) {
+	if (MM_ACTIVE(vm)) return mm_permrange(vm, address, count, need);
+	return permrange(vm, address, count, need);
+}
+
+static inline __attribute__((always_inline)) int vpermany (struct vm *vm, word address, dword count, byte need) {
+	if (MM_ACTIVE(vm)) return mm_permany(vm, address, count, need);
+	return permany(vm, address, count, need);
+}
+
+static inline __attribute__((always_inline)) void vpermset (struct vm *vm, word address, dword count, byte perm) {
+	if (MM_ACTIVE(vm)) {
+		mm_permset(vm, address, count, perm);
+		return;
+	}
+	permset(vm, address, count, perm);
+}
+
 static inline __attribute__((always_inline)) word hload (struct vm *vm, word address) {
+	address = xlate(vm, address);
 	checkaddr(vm, address);
-	checkperm(vm, address, 1, VMPERM_R);
+	checkpermp(vm, address, 1, VMPERM_R);
 	return vm->heap[address];
 }
 
 static inline __attribute__((always_inline)) void hstore (struct vm *vm, word address, word data) {
+	address = xlate(vm, address);
 	checkaddr(vm, address);
-	checkperm(vm, address, 1, VMPERM_W);
+	checkpermp(vm, address, 1, VMPERM_W);
 	vm->heap[address] = data;
 }
 
 /* double word stuff */
 static inline __attribute__((always_inline)) dword hdload (struct vm *vm, word address) {
+	if (MM_ACTIVE(vm)) return mm_hdload(vm, address);
 	checkrange(vm, address, 2);
-	checkperm(vm, address, 2, VMPERM_R);
+	checkpermp(vm, address, 2, VMPERM_R);
 	return ((dword)vm->heap[address] << 32) | vm->heap[address + 1];
 }
 
 static inline __attribute__((always_inline)) void hdstore (struct vm *vm, word address, dword data) {
+	if (MM_ACTIVE(vm)) {
+		mm_hdstore(vm, address, data);
+		return;
+	}
 	checkrange(vm, address, 2);
-	checkperm(vm, address, 2, VMPERM_W);
+	checkpermp(vm, address, 2, VMPERM_W);
 	vm->heap[address] = (word)(data >> 32);
 	vm->heap[address + 1] = (word)data;
 }

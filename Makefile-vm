@@ -6,6 +6,7 @@ VM_LIB_OBJS = \
 	${OBJDIR}/vm/threads.o \
 	${OBJDIR}/vm/nums.o \
 	${OBJDIR}/vm/locks.o \
+	${OBJDIR}/vm/memmap.o \
 	${OBJDIR}/vm/lockdefs.o \
 	${OBJDIR}/vm/vfs.o \
 	${OBJDIR}/vm/api.o \
@@ -30,7 +31,7 @@ VM_OBJS = ${OBJDIR}/vm/standalone.o
 
 VM_LIB_SRCS = \
 	vm.c vm_single.c vm_multi.c helper.c threads.c nums.c \
-	locks.c lockdefs.c vfs.c api.c timer.c \
+	locks.c memmap.c lockdefs.c vfs.c api.c timer.c \
 	init/vfsinit.c init/proginit.c init/intinit.c \
 	int/print.c int/rand.c int/wordtostr.c int/input.c int/inputb.c \
 	int/printb.c int/sha256.c int/vfsopen.c int/vfsread.c int/vfswrite.c int/vfsclose.c int/timer.c
@@ -80,6 +81,7 @@ ${OBJDIR}/vm/init/vfsinit.o: h/vm.h
 ${OBJDIR}/vm/threads.o: h/vm.h h/vmthreads.h
 ${OBJDIR}/vm/nums.o: h/vm.h h/nums.h
 ${OBJDIR}/vm/locks.o: h/vm.h h/lockdefs.h
+${OBJDIR}/vm/memmap.o: h/vm.h h/lockdefs.h
 ${OBJDIR}/vm/lockdefs.o: h/vm.h h/lockdefs.h
 ${OBJDIR}/vm/vfs.o: h/vm.h h/vfs.h
 ${OBJDIR}/vm/timer.o: h/vm.h h/timer.h
