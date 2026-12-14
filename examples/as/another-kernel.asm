@@ -315,52 +315,28 @@ idt_5:			.word 0			; invalid register
 idt_6:			.word 0			; invalid double register
 idt_7:			.word 0			; permission violation
 
-k_kernelm:		.word "kern"		; "kernel: "
-			.word "el: "
+k_kernelm:		.word x2 "kernel: "
 k_kernelm_len:		.word 2
 
-k_kernelm_halt:		.word "halt"		; "halting\n"
-			.word "ing\n"
+k_kernelm_halt:		.word x2 "halting\n"
 k_kernelm_halt_len:	.word 2
 
-k_kernelm_start:	.word "star"
-			.word "ted\n"
+k_kernelm_start:	.word x2 "started\n"
 k_kernelm_start_len:	.word 2
 
-k_kernelm_idtinit:	.word "init"		; "initializing the fault table...\n"
-			.word "iali"
-			.word "zing"
-			.word " the"
-			.word " fau"
-			.word "lt t"
-			.word "able"
-			.word "...\n"
+k_kernelm_idtinit:	.word x8 "initializing the fault table...\n"
 k_kernelm_idtinit_len:	.word 8
 
-k_kernelm_uintd:	.word "disa"
-			.word "blin"
-			.word "g us"
-			.word "ermo"
-			.word "de i"
-			.word "nter"
-			.word "rupt"
-			.word "s..\n"
+k_kernelm_uintd:	.word x8 "disabling usermode interrupts..\n"
 k_kernelm_uintd_len:	.word 8
 
-k_kernelm_fault:	.word "faul"		; "fault: "
-			.word "t: \n"
+k_kernelm_fault:	.word x2 "fault: \n"
 k_kernelm_fault_len:	.word 2
 
-k_kernelm_usr:		.word "drop"		; "dropping to user mode..\n"
-			.word "ping"
-			.word " to "
-			.word "user"
-			.word " mod"
-			.word "e..\n"
+k_kernelm_usr:		.word x6 "dropping to user mode..\n"
 k_kernelm_usr_len:	.word 6
 
-k_kernelm_syscf:	.word "sysc"
-			.word "all\n"
+k_kernelm_syscf:	.word x2 "syscall\n"
 k_kernelm_syscf_len:	.word 2
 
 k_kernelm_nl:		.word "\n\0\0\0"	; 1 byte used
@@ -369,16 +345,10 @@ k_iobuff:		.word x16 0
 k_iobuff_len:		.word 16
 
 
-kdata_end:	.word 0				; end of kernel data
+kdata_end:		.word 0			; end of kernel data
+udata_start:		.word 0			; start of user data
 
-udata_start:	.word 0				; start of user data
-
-user_data:		.word "Hell"
-			.word "o Fr"
-			.word "om U"
-			.word "serl"
-			.word "and!"
-			.word "\n\0\0\0"
+user_data:		.word x6 "Hello From Userland!\n"
 user_data_len:		.word 21		; bytes, not counting padding
 
-udata_end:	.word 0				; end of user data
+udata_end:		.word 0				; end of user data
