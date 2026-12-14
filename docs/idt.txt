@@ -39,8 +39,8 @@ Invalid double register is the same for the double registers d0 to d15.
 
 Memory permission violation refers to a read, write or execute of memory
 which the permissions forbid, and in user mode also to anything which 
-touches staff memory or tries to add permissions (see modes.txt). This 
-fault is only raised when the VM is built without NO_MEMGUARD.
+touches staff memory or tries to add permissions. This fault is only 
+raised when the VM is built without NO_MEMGUARD.
 
 By default, all of the entries which are zero or if register 62 is zero,
 the virtual machine halts itself.

@@ -46,7 +46,7 @@
 #define VMPERM_R 1u
 #define VMPERM_W 2u
 #define VMPERM_X 4u
-#define VMPERM_S 8u	/* staff memory: only touched in staff mode, see docs/modes.txt */
+#define VMPERM_S 8u	/* staff memory: only touched in staff mode */
 #define VMNPERMS 4	/* R, W, X, S bitmaps */
 #define VMNDREGS 16	/* 64-bit (double word) registers: d0 - d15 */
 #define VMNINTERRUPTS 256	/* entries in the interrupt table */
