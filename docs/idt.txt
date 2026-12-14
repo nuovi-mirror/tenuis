@@ -33,7 +33,7 @@ which staff mode has disabled with intdisl or intdisr.
 
 Invalid register refers to an instruction whose operand names a
 register which does not exist; valid registers are r0 to r63. In user
-mode r62 and r63 are also refused as operands.
+mode r62 (IDT base pointer) is refused as an operand.
 
 Invalid double register is the same for the double registers d0 to d15.
 
