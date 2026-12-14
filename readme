@@ -16,6 +16,14 @@ a native library for C (libt, Library Tenuis), an ANSI compatibility
 library (Library C / Library ANSI), a native library for cryptographic
 routines (libsors, LIBrary SORS), and a few other miscellaneous tools.
 
+Tenuis is mostly made as a portable foundation for managed runtimes and
+programming languages, designed as a decently fast virtual machine
+providing the primitives most everyday processors do, but with much
+easier interfaces. Tenuis does not enforce one specific model of
+processing, unlike other virtual machines like the JVM, but is instead
+very flexible with the way it handles things like I/O, interrupts,
+and protections.
+
 Software can be built using the build helper, bin/compile, which is a
 small Bourne Shell script handling argument construction and the
 compiler pipeline into a usable front-end. It also handles things like
@@ -49,7 +57,7 @@ with the -ffreestanding flag being useful here, which disables
 optimization on assembler source code and removes all library
 code, including the init code provided by libt. The -fno-ansi
 flag should also be used for freestanding programs to remove
-the ANSI compatability libraries pulled in by default as well.
+the ANSI compatibility libraries pulled in by default as well.
 
 To compile the virtual machine and toolset, use the Makefiles included
 at the root of the repo, which use BSD Make syntax.
@@ -71,7 +79,7 @@ register being passed is invalid.
 
 The macro NO_MEMGUARD will disable memory page protections and the
 user/staff mode separations. This speeds things up by a lot but has
-a lot of major security implecations.
+a lot of major security implications.
 
 Any compiler which supports the common GNU extensions and C11 Atomics
 should work. GCC and Clang are known to work now, with TCC known
