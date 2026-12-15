@@ -525,7 +525,12 @@ Virtual memory
 		by the virtual machine.
 
 Atomics
-	casrrr		- Atomic compare and swap
+	Operations which are atomic even if the underlying memory is not
+	atomic from the perspective of the virtual machine, eg. if the
+	multi flag is disabled
+
+
+	casrrr		- Atomic compare and swap (addr, expected, new)
 	aloadrr		- Atomic load (addr, dest)
 	astorerr	- Atomic store (value, addr)
 	xchgrrr		- Atomic exchange (addr, new, old (out))

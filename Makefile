@@ -27,7 +27,6 @@ ${OUT}:
 
 all: lib vm as cc
 	cp tools/misc/asappnd.awk bin/asappnd
-	cp tools/misc/compile.sh bin/compile
 	cp tools/misc/faber.sh bin/faber
 clean:
 	rm -rf bin
