@@ -11,6 +11,7 @@ void *vmtnew_t (void *arg) {
 
 	memcpy(tvm, vm, sizeof(struct vm));
 
+	tvm->intimer = 0;		/* nor the parent's timer handler state */
 	timers_init(&tvm->timers);	/* don't inherit the parent's */
 	mm_adopt(tvm, argst->mm);	/* the struct copy shares the parent's maps; these are its own */
 	tvm->pc = argst->pc;

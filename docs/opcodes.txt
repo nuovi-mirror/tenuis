@@ -504,6 +504,10 @@ Miscelanious functions
 	halt		- Halt the processor	
 	iret		- Return from a fault handler, to the mode that 
 			  faulted. Staff mode only
+	tret		- Return from a timer handler: pops the return
+			  address like jmps. If the timer was started in
+			  staff mode and fired while the program was in user
+			  mode, also goes back to user mode. Staff mode only
 
 Virtual memory
 	memmaprrr (memory map)

@@ -88,13 +88,15 @@ int timer_expire (struct timers *t, unsigned int mode, uint64_t now, struct time
 	struct timer *s = NULL;
 	for (int i = 0; i < VMNTIMERS; i++) {
 		struct timer *c = &t->slot[i];
-		if (c->state != TIMER_RUNNING || c->mode != mode || c->deadline > now) continue;
+		if (c->state != TIMER_RUNNING || c->deadline > now) continue;
+		if (c->mode != 0 && c->mode != mode) continue;	/* user timers stay in user mode */
 		if (s == NULL || c->deadline < s->deadline) s = c;
 	}
 	if (s == NULL) return 0;
 
 	ev->id = s->id;
 	ev->handler = s->handler;
+	ev->mode = s->mode;
 	ev->elapsed = now - s->start - s->paused_total;
 	s->state = TIMER_FREE;
 	refresh(t);

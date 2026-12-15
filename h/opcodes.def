@@ -366,4 +366,6 @@ OPCODE(MEMMAPSR, 0x137, memmapsr, "r")
 OPCODE(MEMMAPRL, 0x138, memmaprl, "l")
 OPCODE(MEMMAPRR, 0x139, memmaprr, "r")
 
-OPCODE(__END, 0x13A, __end, "")
+OPCODE(TRET, 0x13A, tret, "")
+
+OPCODE(__END, 0x13B, __end, "")

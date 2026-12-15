@@ -81,3 +81,18 @@ affected, although starting a timer (interrupt 11) is.
 	When the time is up, the return address, the elapsed
 	milliseconds and the ID (on top) are pushed, and execution
 	continues at the handler.
+
+	The handler runs in the mode the timer was started in:
+
+	- A timer started in staff mode fires in any mode. If the
+	  program has dropped to user mode since, the frame is still
+	  pushed in user mode, so a user stack pointer cannot aim it at
+	  staff memory, and then the handler is entered in staff mode.
+	  The handler pops the ID and the elapsed time and returns with
+	  tret (see opcodes.txt), which goes back to the mode that was
+	  interrupted. Returning with jmps instead stays in staff mode.
+	  While such a handler is running no other timer fires, and
+	  dropl or dropr leaves it for good.
+	- A timer started in user mode only fires in user mode, and
+	  stays pending while staff code runs. Its handler is in user
+	  mode and returns with jmps.

@@ -54,7 +54,7 @@ static inline __attribute__((always_inline)) int may_jump (word op) {
 	case VMOPCODE_FJMPZRL: case VMOPCODE_FJMPERRL: case VMOPCODE_FJMPERLL:
 	case VMOPCODE_FJMPNERRL: case VMOPCODE_FJMPNERLL:
 	case VMOPCODE_LOOPNZRL:
-	case VMOPCODE_DROPL: case VMOPCODE_DROPR: case VMOPCODE_IRET:
+	case VMOPCODE_DROPL: case VMOPCODE_DROPR: case VMOPCODE_IRET: case VMOPCODE_TRET:
 	case VMOPCODE_INTL:
 		return 1;
 	default:
@@ -69,7 +69,6 @@ static inline void opcode_invalid (struct vm *vm) {
 	error(vm);
 }
 
-/* push return address, elapsed and id (on top), then jump to the handler */
 static void timer_enter (struct vm *vm, const struct timer_event *ev) {
 	word frame[3];
 	frame[0] = vm->pc;
@@ -82,6 +81,13 @@ static void timer_enter (struct vm *vm, const struct timer_event *ev) {
 	spstore(vm, sp);
 	fwlockmem(vm);
 
+#ifndef NO_MEMGUARD
+	if (VM_USER(vm) && !ev->mode) {
+		vm->tmode = 1;
+		vm->intimer = 1;
+		psetmode(vm, 0);
+	}
+#endif
 	vm->pc = ev->handler;
 }
 
@@ -90,8 +96,8 @@ static void timer_poll (struct vm *vm) {
 	if (--vm->timers.countdown != 0) return;
 	vm->timers.countdown = TIMER_POLL;
 
-	/* fault handlers are never interrupted; the timer stays pending */
-	if (vm->infault) return;
+	/* fault handlers are never interrupted */
+	if (vm->infault || vm->intimer) return;
 
 	uint64_t now = timer_now();
 	struct timer_event ev;

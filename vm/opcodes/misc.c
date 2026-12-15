@@ -43,11 +43,36 @@ static inline __attribute__((always_inline)) void opcode_iret (struct vm *vm) {
 	psetmode(vm, vm->fmode);	/* back to the mode that faulted */
 }
 
+/* return from a timer routine */
+static inline __attribute__((always_inline)) void opcode_tret (struct vm *vm) {
+	if (VM_USER(vm)) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "tret in user mode!";
+		error(vm);
+		return;
+	}
+
+	rlockmem(vm);
+	word sp = spload(vm);
+	word addr = hload(vm, sp);
+	frlockmem(vm);
+	spstore(vm, sp - 1);
+	vm->pc = addr - 1;	/* NEXT() adds one back */
+#ifndef NO_MEMGUARD
+	if (vm->intimer) {
+		vm->intimer = 0;
+		psetmode(vm, vm->tmode);
+	}
+#endif
+}
+
 /* drop to user-mode */
 static inline __attribute__((always_inline)) void dropto (struct vm *vm, word addr) {
 #ifndef NO_MEMGUARD
 	psetmode(vm, 1);
 	vm->infault = 0;
+	vm->intimer = 0;
 #endif
 	vm->pc = addr - 1;	/* NEXT() adds one back */
 }

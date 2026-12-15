@@ -1,4 +1,6 @@
 entry _start
+stack 0
+
 .define K_PRINT(MSG, LEN) \			; easy macro for printing
 	pushr r0 \
 	pushr r1 \
@@ -41,12 +43,42 @@ K_WORDTOSTR_ret@: \
 	popr r1 \
 	popr r0
 
+.define K_KSTACK() \				; swap to a kernel stack
+	loadrh r63, user_sp \
+	loadhr k_sp, r63
+
+.define K_USTACK() \				; swap to a user stack
+	loadrh r63, k_sp \
+	loadhr user_sp, r63
+
 .define KERNEL_CLOCK 0
 .define KERNEL_CLOCK_MS 80
 
 kcode_start:					; start of kernel code
 _start:						; entry point
+						; set up a stack
+	loadlr k_stack_start, r63
+	loadlh user_stack_start, user_sp
+	loadrh r63, k_sp
+
 	K_PRINT(k_kernelm_start, k_kernelm_start_len)
+
+	K_PRINT(k_kernelm_sguard, k_kernelm_sguard_len)
+	loadlr 1, r1				; 1 word
+	loadlr 0, r2				; no permissions
+
+	loadlr k_stack_start_guard, r0
+	memmodrrr r0, r1, r2
+
+	loadlr k_stack_end_guard, r0
+	memmodrrr r0, r1, r2
+
+	loadlr user_stack_start_guard, r0
+	memmodrrr r0, r1, r2
+
+	loadlr user_stack_end_guard, r0
+	memmodrrr r0, r1, r2
+
 	jmpl idt_init
 
 idt_init:					; IDT setup
@@ -98,6 +130,7 @@ k_start:					; kerenl logic start
 	loadhr k_temp, r0
 
 	K_PRINT(k_kernelm_usr, k_kernelm_usr_len)
+	K_USTACK()
 	dropl f_main
 
 
@@ -265,12 +298,14 @@ syscall_rand:					; generate random data
 fh_4:						; inval int OR syscall
 	popr r54				; code
 	popr r55				; addr
+	K_KSTACK()
 	addlrr 1, r55, r56
 	loadfhirr r56, r57
 	fjmperll r57, 255, fh_4_syscall
 	jmpl fh_fault
 
 fh_4_syscall:
+	K_USTACK()
 	pushr r55				; save this
 	pushl fh_4_l0				; address to return to
 	jmpl syscall				; syscall
@@ -288,6 +323,7 @@ fh_3:
 fh_5:
 fh_6:
 fh_7:
+	K_KSTACK()
 	jmpl fh_fault
 
 fh_fault:
@@ -367,6 +403,9 @@ k_kernelm_thit_len:	.word 3
 k_kernelm_seedr:	.word x7 "refreshing random seed..\n"
 k_kernelm_seedr_len:	.word 7
 
+k_kernelm_sguard:	.word x6 "protecting the stacks..\n"
+k_kernelm_sguard_len:	.word 6
+
 k_kernelm_nl:		.word "\n\0\0\0"	; 1 byte used
 
 k_iobuff:		.word x16 0
@@ -386,10 +425,26 @@ k_one:			.word 1
 k_seed:			.word x8 0
 k_seed_len:		.word 8
 
+k_sp:			.word 0			; kernel stack pointer
+k_stack_start_guard:	.word 0			; to prevent underflows
+k_stack_start:					; kernel stack start
+k_stack:		.word x128 0		; kernel stack data
+k_stack_end:					; kernel stack end
+k_stack_end_guard:	.word 0			; to prevent underflows
+			.word x2 0		; room for the fault frame
+
 kdata_end:		.word 0			; end of kernel data
 udata_start:		.word 0			; start of user data
 
 user_data:		.word x6 "Hello From Userland!\n"
 user_data_len:		.word 21		; bytes, not counting padding
+
+user_sp:		.word 0			; user sp
+user_stack_start_guard:	.word 0			; to prevent underflows
+user_stack_start:				; user stack start
+user_stack_data:	.word x128 0		; user stack data
+user_stack_end:					; user stack end
+user_stack_end_guard:	.word 0			; to prevent overflows
+			.word x2 0		; room for the fault frame
 
 udata_end:		.word 0			; end of user data

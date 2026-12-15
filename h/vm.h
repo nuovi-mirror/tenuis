@@ -124,6 +124,8 @@ struct vm {
 	unsigned int infault;
 	unsigned int user;	/* 1 in user mode, 0 in staff mode (the default) */
 	unsigned int fmode;	/* mode to return to on iret; saved when a fault is taken */
+	unsigned int intimer;	/* in a staff timer handler that interrupted user mode; tret goes back */
+	unsigned int tmode;	/* mode to return to on tret; saved when such a timer fires */
 	unsigned int lk;	/* lock held by this thread: 0 none, 1 read, 2 write */
 	jmp_buf jb;		/* fault landing pad, see interpret() */
 	jmp_buf exit;		/* path to exit the vm to */
