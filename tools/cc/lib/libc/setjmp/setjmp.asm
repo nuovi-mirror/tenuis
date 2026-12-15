@@ -1,5 +1,4 @@
-; setjmp/longjmp. see setjmp.h for limitations
-f_setjmp:			; word setjmp (jmp_buf *env)
+f___setjmp:			; word __setjmp (jmp_buf *env)
 	popr r0
 	popr r1
 	popr r1
@@ -10,7 +9,7 @@ f_setjmp:			; word setjmp (jmp_buf *env)
 	pushl 1
 	jmpr r0
 
-f_longjmp:			; void longjmp (jmp_buf *env, word val)
+f___longjmp:			; void __longjmp (jmp_buf *env, word val)
 	popr r0
 	popr r0
 	popr r1

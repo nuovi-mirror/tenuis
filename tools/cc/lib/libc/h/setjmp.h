@@ -14,7 +14,10 @@ struct __jmp_buf {
 /* unlike ISO C this is not an array: pass &env */
 typedef struct __jmp_buf jmp_buf;
 
-word setjmp (jmp_buf *env);
-void longjmp (jmp_buf *env, word val);
+word __setjmp (jmp_buf *env);
+void __longjmp (jmp_buf *env, word val);
+
+#define setjmp(env) __setjmp(&(env))
+#define longjmp(env, val) __longjmp(&(env), (val))
 
 #endif
