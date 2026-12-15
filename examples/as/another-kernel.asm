@@ -145,8 +145,18 @@ k_thit:						; timer tick
 
 	K_SEED()
 
+						; restart the timer
 	addlhh 1, k_timer_count, k_timer_count
-	jmps					; return from timer
+	pushl k_thit
+	pushl KERNEL_CLOCK
+	pushl KERNEL_CLOCK_MS
+	intl 11
+	loadrh r0, k_temp
+	popr r0
+	fjmpnerll r0, 0, k_tinit_fail
+	loadhr k_temp, r0
+
+	tret
 	
 
 						; kernel routines
