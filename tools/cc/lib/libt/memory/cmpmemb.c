@@ -1,14 +1,24 @@
 bool cmpmemb (const byte *src, byte *dst, word len) {
-	word words = len / sizeof(word);
-	byte *d = (byte *)dst;
-	const byte *s = (const byte *)src;
+	if (src == NULL || dst == NULL) return(false);
+	if (len == 0) return(true);
 
-	bool basis = cmpmem((const word *)src, (word *)dst, words);
-	if (!basis) return(false);
+	word s = (word)src;
+	word d = (word)dst;
+	word i = 0;
 
-	word i = words * sizeof(word);
+	if ((s & 3) == (d & 3)) {
+		while (i < len && ((d + i) & 3) != 0) {
+			if (dst[i] != src[i]) return(false);
+			i++;
+		}
+
+		word words = (len - i) / 4;
+		if (!cmpmem((const word *)(src + i), (word *)(dst + i), words)) return(false);
+		i += words * 4;
+	}
+
 	while (i < len) {
-		if (d[i] != s[i]) return(false);
+		if (dst[i] != src[i]) return(false);
 		i++;
 	}
 
