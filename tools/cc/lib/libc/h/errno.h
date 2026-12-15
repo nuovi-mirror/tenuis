@@ -1,11 +1,11 @@
 #ifndef __libc_errno_h_
 #define __libc_errno_h_
 
-global unsigned word errno = ENOERR;
-
 /* tenuis-specific error codes */
 #define ENOERR 0
 #define EINTERNAL 1
+
+global unsigned word errno = ENOERR;
 
 /* C error codes */
 #define EDOM 2

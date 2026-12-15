@@ -21,4 +21,11 @@ typedef byte char;
 typedef word short;
 typedef double float;
 
+/* extras */
+typedef unsigned word size_t;
+
+/* commonly used without being included */
+#include <stdint.h>
+#include <errno.h>
+
 #endif
