@@ -22,10 +22,15 @@ uint32_t arc4random (void);
 void ard4random_buf (void *buff, size_t bytes);
 uint32_t arc4random_uniform (uint32_t upper);
 
+void exit (int code);
+void abort (void);
+
 #include <stdlib/malloc.c>
 #include <stdlib/realloc.c>
 #include <stdlib/calloc.c>
 #include <stdlib/free.c>
 #include <stdlib/random.c> /* *rand, *random, arc4random* */
+#include <stdlib/exit.c>
+#include <stdlib/abort.c>
 
 #endif
