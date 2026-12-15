@@ -368,4 +368,10 @@ OPCODE(MEMMAPRR, 0x139, memmaprr, "r")
 
 OPCODE(TRET, 0x13A, tret, "")
 
-OPCODE(__END, 0x13B, __end, "")
+OPCODE(CASRRR, 0x13B, casrrr, "rrr")
+OPCODE(ALOADRR, 0x13C, aloadrr, "rr")
+OPCODE(ASTORERR, 0x13D, astorerr, "rr")
+OPCODE(XCHGRRR, 0x13E, xchgrrr, "rrr")
+OPCODE(FADDRRR, 0x13F, faddrrr, "rrr")
+
+OPCODE(__END, 0x140, __end, "")

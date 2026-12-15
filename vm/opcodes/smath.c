@@ -19,16 +19,22 @@ static inline __attribute__((always_inline)) void opcode_incr (struct vm *vm) {
 
 static inline __attribute__((always_inline)) void opcode_dech (struct vm *vm) {
 	wlockmem(vm);
-	word addr = hload(vm, ++vm->pc);
-	word value = hload(vm, addr);
-	hstore(vm, addr, value - 1);
+	word addr = xlate(vm, hload(vm, ++vm->pc));
+	checkaddr(vm, addr);
+	checkpermp(vm, addr, 1, VMPERM_R);
+	checkpermp(vm, addr, 1, VMPERM_W);
+	/* a host atomic, so a concurrent casrrr and co. cannot be lost */
+	__atomic_fetch_sub(&vm->heap[addr], 1, __ATOMIC_SEQ_CST);
 	fwlockmem(vm);
 }
 
 static inline __attribute__((always_inline)) void opcode_inch (struct vm *vm) {
 	wlockmem(vm);
-	word addr = hload(vm, ++vm->pc);
-	word value = hload(vm, addr);
-	hstore(vm, addr, value + 1);
+	word addr = xlate(vm, hload(vm, ++vm->pc));
+	checkaddr(vm, addr);
+	checkpermp(vm, addr, 1, VMPERM_R);
+	checkpermp(vm, addr, 1, VMPERM_W);
+	/* a host atomic, so a concurrent casrrr and co. cannot be lost */
+	__atomic_fetch_add(&vm->heap[addr], 1, __ATOMIC_SEQ_CST);
 	fwlockmem(vm);
 }

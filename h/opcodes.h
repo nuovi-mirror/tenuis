@@ -27,5 +27,6 @@
 #include "../vm/opcodes/sext.c"
 #include "../vm/opcodes/fp.c"
 #include "../vm/opcodes/memmap.c"
+#include "../vm/opcodes/atomic.c"
 
 #endif

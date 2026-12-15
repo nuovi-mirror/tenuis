@@ -192,8 +192,12 @@ static inline __attribute__((always_inline)) void hdstore (struct vm *vm, word a
 /* lockings */
 static inline __attribute__((always_inline)) void rlockmem (struct vm *vm) {
 	if (VM_MULTI(vm) == 0) return;
-	while (atomic_load(&writelock) == 1) ;	/* wait for no writers */
-	atomic_fetch_add(&readers, 1);		/* add a reader */
+	for (;;) {
+		while (atomic_load(&writelock) == 1) ;	/* wait for no writers */
+		atomic_fetch_add(&readers, 1);		/* add a reader */
+		if (atomic_load(&writelock) == 0) break;
+		atomic_fetch_sub(&readers, 1);		/* a writer got in; back off */
+	}
 	vm->lk = 1;
 }
 
@@ -205,8 +209,7 @@ static inline __attribute__((always_inline)) void frlockmem (struct vm *vm) {
 
 static inline __attribute__((always_inline)) void wlockmem (struct vm *vm) {
 	if (VM_MULTI(vm) == 0) return;
-	while (atomic_load(&writelock) == 1) ;  /* wait for write lock */
-	atomic_store(&writelock, 1);		/* lock the write lock */
+	while (atomic_exchange(&writelock, 1) == 1) ;	/* test and set in one step */
 	while (atomic_load(&readers) > 0) ;	/* wait for readers */
 	vm->lk = 2;
 }

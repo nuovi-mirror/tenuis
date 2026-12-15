@@ -524,16 +524,25 @@ Virtual memory
 		Restore virtual memory configuration n, saved internally
 		by the virtual machine.
 
+Atomics
+	casrrr		- Atomic compare and swap
+	aloadrr		- Atomic load (addr, dest)
+	astorerr	- Atomic store (value, addr)
+	xchgrrr		- Atomic exchange (addr, new, old (out))
+	faddrrr		- Atomic add (addr, by, old (out))
+
 
 Security
 
 
-memmodrrr addr, count, perm
-	Set memory permissions at addr for count of permission perm.
+	memmodrrr addr, count, perm
+		Set memory permissions at addr for count of permission 
+		perm.
 
-dropl addr
-dropr reg
-	Switch to user mode, jumping to addr
+	dropl addr
+	dropr reg
+		Switch to user mode, jumping to addr
 
-jmps
-	Pop an address from the stack and jump to it.
+	jmps
+		Pop an address from the stack and jump to it, needing no
+		temporary registers
