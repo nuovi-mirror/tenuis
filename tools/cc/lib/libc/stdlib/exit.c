@@ -1,4 +1,4 @@
-#include <libt/vm.h>
+#include <libt/error.h>
 #include <stdlib.h>
 
 void exit (int code) {

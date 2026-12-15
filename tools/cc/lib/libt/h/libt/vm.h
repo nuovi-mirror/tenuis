@@ -7,6 +7,5 @@ bool fgoto (word addr);
 bool readpc (word *buff);
 bool vmpush (word data);
 bool vmpop (word *buff);
-void vmhalt (void);
 
 #endif
