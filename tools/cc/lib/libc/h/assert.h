@@ -5,7 +5,7 @@
 #include <stdlib.h>
 
 #ifdef NDEBUG
-#define assert(statement) ((void)0)
+#define assert(statement)
 #else
 #define assert(statement) \
 	if (!(statement)) { \
