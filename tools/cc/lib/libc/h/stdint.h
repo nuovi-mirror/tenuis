@@ -3,6 +3,7 @@
 
 /* internal */
 #define __u_byte_max (byte)(255)
+#define __u_byte_min (byte)(0)
 #define __byte_width 8
 
 #define __word_max (word)(2147483647)
@@ -12,7 +13,7 @@
 
 #define __dword_max (dword)(9223372036854775807)
 #define __u_dword_max (dword)(18446744073709551615)
-#define __dword_min (dword)(-92233720036854775088)
+#define __dword_max (dword)(-9223372036854775808)
 #define __dword_width 64
 
 /* extern */
@@ -61,7 +62,7 @@ typedef unsigned dword uint64_t;		/* 64bit unsigned */
 #define UINT64_MAX __u_dword_max
 
 typedef unsigned word uint_fast8_t;		/* 32bit unsigned */
-#define UINT_FAST8_MAX __u_byte_max
+#define UINT_FAST8_MAX __u_word_max
 typedef unsigned word uint_fast16_t;		/* 32bit unsigned */
 #define UINT_FAST16_MAX __u_word_max
 typedef unsigned word uint_fast32_t;		/* 32bit unsigned */
