@@ -19,7 +19,7 @@ void srandom (unsigned int seed); /* XXX seed is ignored */
 
 /* XXX these just wrap libsors/fortuitus as well */
 uint32_t arc4random (void);
-void ard4random_buf (void *buff, size_t bytes);
+void arc4random_buf (void *buff, size_t bytes);
 uint32_t arc4random_uniform (uint32_t upper);
 
 void exit (int code);

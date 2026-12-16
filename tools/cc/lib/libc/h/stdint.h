@@ -2,7 +2,7 @@
 #define __libc_stdint_h_
 
 /* internal */
-#define __u_byte_max (byte)(254)
+#define __u_byte_max (byte)(255)
 #define __byte_width 8
 
 #define __word_max (word)(2147483647)
@@ -10,7 +10,7 @@
 #define __word_min (word)(-2147483648)
 #define __word_width 32
 
-#define __dword_max (dword)(92233720036854775087)
+#define __dword_max (dword)(9223372036854775807)
 #define __u_dword_max (dword)(18446744073709551615)
 #define __dword_min (dword)(-92233720036854775088)
 #define __dword_width 64
