@@ -14,7 +14,7 @@ word *tballoc_alloc (struct tballoc_allocator *allocator, word size) {
 
 bool tballoc_reset (struct tballoc_allocator *allocator) {
 	if (allocator == null) return(false);
-	if (allocator->sptr = null) return(false);
+	if (allocator->sptr == null) return(false);
 	allocator->ptr = allocator->sptr;
 	allocator->used = 0;
 	return(true);
