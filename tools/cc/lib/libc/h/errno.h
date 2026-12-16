@@ -15,5 +15,8 @@ global unsigned word errno = ENOERR;
 /* others */
 #define EINVAL 5
 #define EBADF 6
+#define ENOENT 7
+#define EIO 8
+#define ENOMEM 9
 
 #endif
