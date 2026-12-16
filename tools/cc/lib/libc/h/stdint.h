@@ -13,7 +13,7 @@
 
 #define __dword_max (dword)(9223372036854775807)
 #define __u_dword_max (dword)(18446744073709551615)
-#define __dword_max (dword)(-9223372036854775808)
+#define __dword_min (dword)(-9223372036854775808)
 #define __dword_width 64
 
 /* extern */
