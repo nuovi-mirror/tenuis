@@ -1,5 +1,5 @@
 bool cmpmemb (const byte *src, byte *dst, word len) {
-	if (src == NULL || dst == NULL) return(false);
+	if (src == null || dst == null) return(false);
 	if (len == 0) return(true);
 
 	word s = (word)src;

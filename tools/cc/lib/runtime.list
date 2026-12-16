@@ -14,6 +14,7 @@ tools/cc/lib/libt/vm/fgoto.asm
 tools/cc/lib/libt/vm/readpc.asm
 tools/cc/lib/libt/vm/vmpush.asm
 tools/cc/lib/libt/vm/vmpop.asm
+tools/cc/lib/libt/vm/vmspawn.asm
 
 tools/cc/lib/libt/vfs/rvfsopen.asm
 tools/cc/lib/libt/vfs/rvfsclose.asm
@@ -25,6 +26,8 @@ tools/cc/lib/libt/atomics/cas.asm
 tools/cc/lib/libt/atomics/load.asm
 tools/cc/lib/libt/atomics/store.asm
 tools/cc/lib/libt/atomics/xchg.asm
+
+tools/cc/lib/libt/threads/exit.asm
 
 tools/cc/lib/libsors/fortuitus/fortuitus_buff.asm
 
