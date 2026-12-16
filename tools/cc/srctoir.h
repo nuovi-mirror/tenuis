@@ -35,10 +35,12 @@ typedef enum {
 	B_DOUBLE,			/* an IEEE 754 binary64 floating-point number: two words */
 	B_INT, 
 	B_NULL,
-	B_AGG			/* a struct or a union; Type.agg says which */
+	B_AGG,			/* a struct or a union; Type.agg says which */
+	B_FUNC			/* a function: only ever seen behind a pointer. word (*)(byte *) is B_FUNC with ptr 1 */
 } Base;
 
 struct Agg;
+struct Sym;
 
 typedef struct {
 	Base base;
@@ -47,6 +49,7 @@ typedef struct {
 	int tconst;		/* the value itself is const */
 	int uns;		/* unsigned: of the base type, so for a pointer it is what is pointed to */
 	struct Agg *agg;	/* B_AGG: the struct or union (NULL otherwise) */
+	struct Sym *fn;		/* B_FUNC: the signature (a Sym with nrets, rets, nparams, params and variadic) */
 } Type;
 
 /* a switch being compiled */
@@ -219,5 +222,14 @@ void parse_cond (void (*)(Val));
 long long const_binary (int n);
 long long const_expr (void);
 void parse_global_var (Type base, Type first, char *name);
+int is_fnptr (Type t);
+char *type_list (Type *v, int n);
+char *param_list (Sym *f);
+Type fnptr_of (Sym *f);
+Val func_addr_val (Sym *f);
+Val parse_ptr_call (Val fp);
+void parse_fnptr_decl (Type *t, char **name, int named);
+Type parse_type_name (char **name);
+char *parse_declarator (Type *t);
 
 #endif

@@ -46,8 +46,9 @@ enum {
 	K_STORE,		/* Store v Into p */
 	K_ALLOC,		/* Allocate Words|Bytes n Aligned Word -> p */
 	K_STRING,		/* "text" -> p */
-	K_CALL,			/* Call Function f (args) [-> dests] */
-	K_RETURN		/* Return (values) */
+	K_CALL,			/* Call Function f (args) [-> dests], or Call Pointer p (types) (types) (args) [-> dests] */
+	K_RETURN,		/* Return (values) */
+	K_ADDR			/* Address Function f -> p */
 };
 
 /* binary operations (K_BIN's op) */
@@ -163,7 +164,9 @@ typedef struct {
 	int nargs;
 	Opd *cdst;		/* Call destinations ("_" discards one) */
 	int ncdst;
-	char *name;		/* label, callee, Define name or string literal */
+	char *name;		/* label, callee, Define name, string literal, or the function whose address is taken */
+	int indirect;		/* K_CALL through a pointer: args[0] is the pointer, name is NULL */
+	char *sig;		/* ... and the two type lists it carries, kept as written */
 	char *label;		/* jump target */
 	char *type;		/* Define & Convert type, Allocate's Words|Bytes */
 	int aligned;		/* Convert ... Aligned */

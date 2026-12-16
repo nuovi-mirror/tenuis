@@ -556,16 +556,30 @@ void prescan (void) {
 			f = NULL;
 		} else if (!strcmp(op, "Entry")) {
 			entry = xstrdup(tk(&t, 1));
+		} else if (f && !strcmp(op, "Call") && !strcmp(tk(&t, 1), "Pointer")) {
+			if (!indirect) indirect = fn_get(".indirect");
+			add_call(f, indirect);
 		} else if (f && !strcmp(op, "Call")) {
 			want(&t, 1, "Function");
 			c = fn_get(tk(&t, 2));
 			if (!c->refline) c->refline = (int)cur_line;
 			add_call(f, c);
+		} else if (f && !strcmp(op, "Address")) {
+			want(&t, 1, "Function");
+			c = fn_get(tk(&t, 2));
+			if (!c->refline) c->refline = (int)cur_line;
+			for (j = 0; j < ntaken && taken[j] != c; j++) ;
+			if (j == ntaken) {
+				taken = xrealloc(taken, (unsigned long)(ntaken + 1) * sizeof *taken);
+				taken[ntaken++] = c;
+			}
 		} else if (f && !strcmp(op, "Allocate")) {
 			f->anyalloc = 1;
 			if (!is_number(tk(&t, 2))) f->dyn = 1;
 		}
 	}
+	if (indirect)
+		for (i = 0; i < ntaken; i++) add_call(indirect, taken[i]);
 	for (i = 0; i < nfns; i++) {
 		int k;
 
@@ -1742,14 +1756,36 @@ void do_call (Toks *t) {
 	Sym *dsts[MAXARGS];
 	int dw[MAXARGS] = {0};
 	int na = 0, nd = 0, i, save, anyd = 0;
-	Fn *c;
+	Fn *c, icall;
 	char *ret, *rvt[MAXARGS] = {0}, *rvl[MAXARGS] = {0};
 	unsigned char *live = NULL;
+	int ind = !strcmp(tk(t, 1), "Pointer");
+	Opnd fp = {0};
 
-	want(t, 1, "Function");
-	c = fn_get(tk(t, 2));
-	want(t, 3, "(");
-	i = 4;
+	if (ind) {		/* Call Pointer p (types returned) (types taken) (args) [-> dests] */
+		int j, k, var = 0;
+
+		fp = opnd(tk(t, 2));
+		want(t, 3, "(");
+		for (j = 4; j < t->n && strcmp(t->v[j], ")"); j++) ;
+		want(t, j + 1, "(");
+		for (k = j + 2; k < t->n && strcmp(t->v[k], ")"); k++) ;
+		want(t, k + 1, "(");
+		memset(&icall, 0, sizeof icall);
+		icall.name = "(function pointer)";
+		icall.have_sig = 1;
+		icall.rtype = xmalloc((unsigned long)t->n * sizeof *icall.rtype);
+		icall.ptype = xmalloc((unsigned long)t->n * sizeof *icall.ptype);
+		icall.nrtypes = type_list(t, 4, j, icall.rtype, NULL);
+		icall.nptypes = type_list(t, j + 2, k, icall.ptype, &var);
+		c = &icall;
+		i = k + 2;
+	} else {
+		want(t, 1, "Function");
+		c = fn_get(tk(t, 2));
+		want(t, 3, "(");
+		i = 4;
+	}
 	if (strcmp(tk(t, i), ")")) {
 		for (;;) {
 			int pt = c->have_sig && na < c->nptypes ? c->ptype[na] : -1;
@@ -1791,7 +1827,7 @@ void do_call (Toks *t) {
 	if (i != t->n) fail("malformed Call instruction");
 
 	/* the callee may run this function again and reuse its locals */
-	save = reach(c, cur);
+	save = reach(ind ? indirect : c, cur);
 	if (save) {
 		live = live_after(cur, (int)cur_line - 1);
 		for (i = 0; i < ltab.n; i++)
@@ -1806,7 +1842,8 @@ void do_call (Toks *t) {
 	ins("pushl %d", count_words(args, na));		/* the count is in words */
 	ret = mklabel(cur->name, xsprintf("ret%u", nret++));
 	ins("pushl %s", ret);
-	ins("jmpl %s", c->label);
+	if (ind) ins("jmpr r%d", rd(fp, 1));		/* the pointer is a code address, in a register or loaded into r1 */
+	else ins("jmpl %s", c->label);
 	label(ret);
 	ins("popr r1");					/* the return count */
 	if (nd == 0) {
@@ -2000,6 +2037,15 @@ void stmt (Toks *t) {
 			else
 				branch(jlab(t->v[1]), opnd(t->v[3]), t->v[4], opnd(t->v[5]));
 		}
+	} else if (!strcmp(op, "Address")) {
+		Sym *d;
+
+		need_n(t, 5);			/* Address Function f -> p */
+		want(t, 1, "Function");
+		want(t, 3, "->");
+		d = dst(t->v[4]);
+		if (is64(d->type)) fail("'%s' is %s and cannot hold the address of a function", d->name, tname(d->type));
+		mov(litopnd(fn_get(t->v[2])->label), d);
 	} else if (!strcmp(op, "Call")) {
 		do_call(t);
 	} else if (!strcmp(op, "Return")) {

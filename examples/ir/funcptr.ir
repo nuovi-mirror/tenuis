@@ -1,0 +1,21 @@
+Function (Word) add (Word a, Word b)
+	Define Word r
+	Add a, b -> r
+	Return (r)
+Finish Function add
+
+Function (Word) call (Word Pointer f, Word x)
+	Define Word r
+	Call Pointer f (Word) (Word, Word) (x, 10) -> r
+	Return (r)
+Finish Function call
+
+Function (Word) main ()
+	Define Word Pointer p
+	Define Word r
+	Address Function add -> p
+	Call Function call (p, 5) -> r
+	Return (r)
+Finish Function main
+
+Entry main

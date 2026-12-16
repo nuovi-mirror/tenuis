@@ -198,7 +198,7 @@ Opd *rslot (Instr *in, int i) {
 int nwrites (Instr *in) {
 	switch (in->kind) {
 	case K_MOVE: case K_BIN: case K_UN: case K_CONVERT: case K_COMPARE:
-	case K_LOAD: case K_ALLOC: case K_STRING:
+	case K_LOAD: case K_ALLOC: case K_STRING: case K_ADDR:
 		return 1;
 	case K_CALL:
 		return in->ncdst;
@@ -398,13 +398,37 @@ Instr *parse (Fn *f, const char *line, Toks *t) {
 		in->dst = mkopd(f, t->v[6]);
 		return in;
 	}
-	if (!strcmp(op, "Call")) {
-		if (n < 5 || strcmp(t->v[1], "Function") || strcmp(t->v[3], "(")) return NULL;
-		in = newinstr(K_CALL, line);
+	if (!strcmp(op, "Address")) {
+		if (n != 5 || strcmp(t->v[1], "Function") || strcmp(t->v[3], "->")) return NULL;
+		in = newinstr(K_ADDR, line);
 		in->name = xstrdup(t->v[2]);
+		in->dst = mkopd(f, t->v[4]);
+		return in;
+	}
+	if (!strcmp(op, "Call")) {
+		int ind = n > 2 && !strcmp(t->v[1], "Pointer"), e = 0;
+
+		if (ind) {		/* Call Pointer p (types returned) (types taken) (args) */
+			if (n < 10 || strcmp(t->v[3], "(")) return NULL;
+			for (e = 3; e < n && strcmp(t->v[e], ")"); e++) ;
+			if (++e >= n || strcmp(t->v[e], "(")) return NULL;
+			for (; e < n && strcmp(t->v[e], ")"); e++) ;
+			if (++e >= n || strcmp(t->v[e], "(") || e + 1 >= n) return NULL;
+		} else if (n < 5 || strcmp(t->v[1], "Function") || strcmp(t->v[3], "(")) {
+			return NULL;
+		}
+		in = newinstr(K_CALL, line);
 		in->args = xmalloc((unsigned long)n * sizeof *in->args);
 		in->cdst = xmalloc((unsigned long)n * sizeof *in->cdst);
-		i = 4;
+		if (ind) {
+			in->indirect = 1;
+			in->sig = joinn(t, 3, e);
+			in->args[in->nargs++] = mkopd(f, t->v[2]);
+			i = e + 1;
+		} else {
+			in->name = xstrdup(t->v[2]);
+			i = 4;
+		}
 		if (strcmp(t->v[i], ")")) {
 			for (;;) {
 				in->args[in->nargs++] = mkopd(f, t->v[i++]);
@@ -927,7 +951,7 @@ int removable (Fn *f, Instr *in) {
 	int k;
 
 	switch (in->kind) {
-	case K_MOVE: case K_UN: case K_CONVERT: case K_COMPARE: case K_STRING:
+	case K_MOVE: case K_UN: case K_CONVERT: case K_COMPARE: case K_STRING: case K_ADDR:
 		break;
 	case K_BIN:
 		if ((in->op == BO_DIV || in->op == BO_MOD) &&
@@ -1488,9 +1512,17 @@ void render (Instr *in, Buf *b) {
 	case K_STRING:
 		bprintf(b, "\t%s -> %s\n", in->name, in->dst.text);
 		break;
+	case K_ADDR:
+		bprintf(b, "\tAddress Function %s -> %s\n", in->name, in->dst.text);
+		break;
 	case K_CALL:
-		bprintf(b, "\tCall Function %s (", in->name);
-		render_args(b, in->args, in->nargs);
+		if (in->indirect) {
+			bprintf(b, "\tCall Pointer %s %s (", in->args[0].text, in->sig);
+			render_args(b, in->args + 1, in->nargs - 1);
+		} else {
+			bprintf(b, "\tCall Function %s (", in->name);
+			render_args(b, in->args, in->nargs);
+		}
 		bputs(b, ")");
 		if (in->ncdst) {
 			bputs(b, " -> ");

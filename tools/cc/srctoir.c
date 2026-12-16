@@ -295,7 +295,7 @@ int addr_taken (const char *name, int lo, int hi) {
 Type mkt (Base b) {
 	Type t;
 
-	t.base = b; t.ptr = 0; t.bconst = 0; t.tconst = 0; t.uns = 0; t.agg = NULL;
+	t.base = b; t.ptr = 0; t.bconst = 0; t.tconst = 0; t.uns = 0; t.agg = NULL; t.fn = NULL;
 	return t;
 }
 
@@ -338,7 +338,26 @@ int is_nullt (Type t) { return t.ptr == 0 && t.base == B_NULL; }
 int is_ptrt (Type t) { return t.ptr > 0; }
 int is_aggt (Type t) { return t.ptr == 0 && t.base == B_AGG; }
 int is_voidp (Type t) { return t.ptr == 1 && t.base == B_VOID; }
-int same_type (Type a, Type b) { return a.base == b.base && a.ptr == b.ptr && a.agg == b.agg; }
+int same_fnsig (Sym *a, Sym *b);
+
+int same_type (Type a, Type b) {
+	return a.base == b.base && a.ptr == b.ptr && a.agg == b.agg && (a.base != B_FUNC || same_fnsig(a.fn, b.fn));
+}
+
+/* two function types are the same when they take and return the same types */
+int same_fnsig (Sym *a, Sym *b) {
+	int i;
+
+	if (a == b) return 1;
+	if (!a || !b) return 0;
+	if (a->nrets != b->nrets || a->nparams != b->nparams || a->variadic != b->variadic) return 0;
+	for (i = 0; i < a->nrets; i++) if (!same_type(a->rets[i], b->rets[i])) return 0;
+	for (i = 0; i < a->nparams; i++) if (!same_type(a->params[i], b->params[i])) return 0;
+	return 1;
+}
+
+/* a pointer to a function: word (*)(byte *). A pointer to one of those has ptr 2, and so on */
+int is_fnptr (Type t) { return t.ptr == 1 && t.base == B_FUNC; }
 
 int same_qtype (Type a, Type b) { return same_type(a, b) && a.bconst == b.bconst && a.tconst == b.tconst; }
 
@@ -371,6 +390,7 @@ char *irtype (Type t) {
 		case B_DOUBLE: return "Double";
 		case B_NULL: return "Word Pointer";
 		case B_AGG: return "Word Pointer";	/* the IR only ever sees the address of a struct */
+		case B_FUNC: return "Word Pointer";
 	}
 	return "?";
 }
@@ -383,12 +403,35 @@ const char *agg_name (Agg *a) {
 }
 
 const char *tstr (Type t) {
-	static char buf[8][128];
+	static char buf[16][128];
 	static int k;
-	char *b = buf[k++ & 7];
+	char *b = buf[k++ & 15];
 	const char *bn = "?";
 	int i, n = 0;
 
+	if (t.base == B_FUNC && t.fn && t.ptr > 0) {	/* word (*)(byte *, word) */
+		Sym *f = t.fn;
+		char r[128], ps[128], st[16];
+		int j;
+
+		snprintf(r, sizeof r, "%s", f->nrets ? tstr(f->rets[0]) : "void");
+		ps[0] = 0;
+		for (j = 0; j < f->nparams; j++) {
+			size_t l = strlen(ps);
+
+			snprintf(ps + l, sizeof ps - l, "%s%s", j ? ", " : "", tstr(f->params[j]));
+		}
+		if (f->variadic) {
+			size_t l = strlen(ps);
+
+			snprintf(ps + l, sizeof ps - l, "%s...", f->nparams ? ", " : "");
+		}
+		if (!f->nparams && !f->variadic) snprintf(ps, sizeof ps, "void");
+		for (j = 0; j < t.ptr && j < 8; j++) st[j] = '*';
+		st[j] = 0;
+		snprintf(b, 128, "%s (%s)(%s)", r, st, ps);
+		return b;
+	}
 	switch (t.base) {
 		case B_VOID: bn = "void"; break;
 		case B_BOOL: bn = "bool"; break;
@@ -399,6 +442,7 @@ const char *tstr (Type t) {
 		case B_INT: bn = "integer"; break;
 		case B_NULL: bn = "null"; break;
 		case B_AGG: bn = t.agg ? agg_name(t.agg) : "struct"; break;
+		case B_FUNC: bn = "function"; break;
 	}
 	n += snprintf(b + n, 128 - (unsigned long)n, "%s%s%s", t.bconst ? "const " : "", t.uns && (t.base == B_BYTE || t.base == B_WORD || t.base == B_DWORD) ? "unsigned " : "", bn);
 	if (t.ptr) n += snprintf(b + n, 128 - (unsigned long)n, " ");
@@ -814,7 +858,7 @@ Val implicit (Val v, Type to, const char *what) {
 			return v;
 		}
 		/* void * converts implicitly to and from any other pointer type */
-		if (is_ptrt(from) && (is_voidp(from) || is_voidp(to))) {
+		if (is_ptrt(from) && (is_voidp(from) || is_voidp(to)) && !is_fnptr(from) && !is_fnptr(to)) {
 			if (from.bconst && !to.bconst) fail("%s: discards const (%s to %s)", what, tstr(from), tstr(to));
 			return do_cast(v, to);
 		}
@@ -944,6 +988,8 @@ Val do_arith (const char *op, Val l, Val r, const char *dest) {
 	Type wt = mkt(B_WORD), rt;
 	int shift = !strcmp(op, "<<") || !strcmp(op, ">>");
 
+	if (is_fnptr(l.type) || is_fnptr(r.type))
+		fail("invalid arithmetic on a function pointer: %s %s %s", tstr(l.type), op, tstr(r.type));
 	if (is_voidp(l.type) || is_voidp(r.type))
 		fail("invalid arithmetic on a void pointer: %s %s %s", tstr(l.type), op, tstr(r.type));
 	if (strcmp(op, "+") == 0 && is_ptrt(l.type) && is_arith(r.type)) return ptr_offset(l, r, 0, dest);
@@ -1196,6 +1242,65 @@ void emit_call (Sym *f, const char *args, char **dests, int nd) {
 	bprintf(&b, "Call Function %s (%s)", f->name, args);
 	for (i = 0; i < nd; i++) bprintf(&b, "%s%s", i ? ", " : " -> ", dests[i] ? dests[i] : "_");
 	emit("%s", bstr(&b));
+}
+
+/* the type of a pointer to this function */
+Type fnptr_of (Sym *f) {
+	Sym *sig = xmalloc(sizeof *sig);
+	Type t = mkt(B_FUNC);
+
+	*sig = *f;
+	snprintf(sig->name, sizeof sig->name, "function pointer");
+	sig->kind = S_FUNC;
+	sig->defined = 0;
+	t.ptr = 1;
+	t.fn = sig;
+	return t;
+}
+
+/* a function's name used as a value: its address */
+Val func_addr_val (Sym *f) {
+	Type t = fnptr_of(f);
+	char *tmp = new_temp(t);
+
+	emit("Address Function %s -> %s", f->name, tmp);
+	return reg_val(t, tmp);
+}
+
+/* a call through a function pointer. The IR carries the signature, since there is no function to look it up in */
+void emit_call_ptr (Sym *sig, const char *fp, const char *args, char **dests, int nd) {
+	Buf b = {0};
+	int i;
+
+	bprintf(&b, "Call Pointer %s (%s) (%s) (%s)", fp, type_list(sig->rets, sig->nrets), param_list(sig), args);
+	if (nd > 0) {
+		bputs(&b, " -> ");
+		for (i = 0; i < nd; i++) bprintf(&b, "%s%s", i ? ", " : "", dests[i] ? dests[i] : "_");
+	}
+	emit("%s", bstr(&b));
+}
+
+/* fp (...): the "(" is the next token */
+Val parse_ptr_call (Val fp) {
+	Sym *sig;
+	char *args;
+
+	fp = mat(fp);
+	if (!is_fnptr(fp.type)) fail("cannot call %s", tstr(fp.type));
+	sig = fp.type.fn;
+	expect_p("(");
+	args = parse_args(sig);
+	if (sig->nrets == 0) {
+		emit_call_ptr(sig, fp.op, args, NULL, 0);
+		return reg_val(mkt(B_VOID), "");
+	}
+	if (sig->nrets > 1) fail("a call through a function pointer can return only one value");
+	{
+		char *t = new_temp(sig->rets[0]);
+
+		emit_call_ptr(sig, fp.op, args, &t, 1);
+		return reg_val(sig->rets[0], t);
+	}
 }
 
 Sym *peek_whole_call (int nd) {
@@ -1501,11 +1606,12 @@ Val parse_primary (void) {
 		s = lookup(t->text);
 		if (!s) fail("undeclared identifier '%s'", t->text);
 		if (tok_is_p(peekn(1), "(")) {
-			if (s->kind != S_FUNC) fail("'%s' is not a function", s->name);
-			return parse_call_expr(s);
+			/* a function pointer variable is called by parse_postfix, once it has the variable */
+			if (s->kind != S_FUNC && !(s->kind == S_VAR && is_fnptr(s->type))) fail("'%s' is not a function", s->name);
+			if (s->kind == S_FUNC) return parse_call_expr(s);
 		}
 		advance();
-		if (s->kind == S_FUNC) fail("function '%s' used as a value", s->name);
+		if (s->kind == S_FUNC) return func_addr_val(s);
 		if (s->kind == S_CONST) return lit_int(s->cval);
 		v = reg_val(s->type, s->ir);
 		v.sym = s;
@@ -1564,8 +1670,11 @@ Val incdec_value (Val lv, int inc, int post) {
 	return post ? old : res;
 }
 
+static int last_call;		/* the expression just parsed ended in a call through a function pointer */
+
 Val parse_postfix (int top) {
 	Val v = parse_primary();
+	int called = 0;
 
 	for (;;) {
 		if (is_p("[")) {
@@ -1575,6 +1684,7 @@ Val parse_postfix (int top) {
 			idx = parse_expr();
 			expect_p("]");
 			v = parse_index(v, idx);
+			called = 0;
 		} else if (is_p(".") || is_p("->")) {
 			int arrow = is_p("->");
 			char *name;
@@ -1582,13 +1692,19 @@ Val parse_postfix (int top) {
 			advance();
 			name = expect_ident();
 			v = parse_member(v, name, arrow);
+			called = 0;
+		} else if (is_p("(") && v.kind != V_ARR && is_fnptr(v.type)) {
+			v = parse_ptr_call(v);
+			called = 1;
 		} else if (!top && (is_p("++") || is_p("--"))) {
 			int inc = is_p("++");
 
 			advance();
 			v = incdec_value(v, inc, 1);
+			called = 0;
 		} else break;
 	}
+	last_call = called;
 	return v;
 }
 
@@ -1659,6 +1775,7 @@ Val parse_unary_ex (int top) {
 		advance();
 		v = rv(parse_unary());
 		if (!is_ptrt(v.type)) fail("cannot dereference %s", tstr(v.type));
+		if (is_fnptr(v.type)) return v;		/* *fp is the function, which becomes its address again */
 		if (is_voidp(v.type)) fail("cannot dereference a void pointer");
 		v.kind = V_MEM;
 		v.type = pointee(v.type);
@@ -1669,6 +1786,14 @@ Val parse_unary_ex (int top) {
 		Val r;
 
 		advance();
+		if (cur()->kind == T_IDENT && !tok_is_p(peekn(1), "(")) {
+			Sym *fs = lookup(cur()->text);
+
+			if (fs && fs->kind == S_FUNC) {
+				advance();
+				return func_addr_val(fs);
+			}
+		}
 		v = parse_unary();
 		if (v.kind != V_MEM) fail("cannot take the address of this expression (only variables, a[i], *p and members)");
 		r = reg_val(pointer_to(v.type), v.op);
@@ -1955,8 +2080,7 @@ void parse_agg_body (Agg *a) {
 			char *name;
 			int count = 0;
 
-			parse_stars(&t);
-			name = expect_ident();
+			name = parse_declarator(&t);
 			if (is_voidt(t)) fail("member '%s' cannot be void", name);
 			if (accept_p("[")) {
 				long long n = const_expr();
@@ -2129,12 +2253,92 @@ void parse_stars (Type *t) {
 	}
 }
 
-Type parse_type_full (void) {
+/* a function pointer declarator, after its return type: "(*name)(params)". t holds the return type on the way in
+   and the function pointer type on the way out. *name gets the name, or NULL when there is none: a type in a cast, in
+   sizeof, or in a prototype. named says whether a name is allowed */
+void parse_fnptr_decl (Type *t, char **name, int named) {
+	Sym *sig = xmalloc(sizeof *sig);
+	Type ret = *t, ft = mkt(B_FUNC);
+	int stars = 0, tc = 0;
+
+	memset(sig, 0, sizeof *sig);
+	snprintf(sig->name, sizeof sig->name, "function pointer");
+	sig->kind = S_FUNC;
+	expect_p("(");
+	while (accept_p("*")) {
+		stars++;
+		tc = 0;
+		if (is_kw("const")) { tc = 1; advance(); }
+	}
+	if (!stars) fail("expected '*' in a function pointer");
+	*name = NULL;
+	if (cur()->kind == T_IDENT && !is_reserved(cur()->text)) {
+		if (!named) fail("unexpected '%s' in a type name", cur()->text);
+		*name = expect_ident();
+	}
+	if (is_p("[")) fail("an array of function pointers needs a typedef: typedef %s (*fp_t)(...); fp_t name[N];", tstr(ret));
+	if (!is_p(")")) fail("expected ')' in a function pointer declarator (a function that returns a function pointer needs a typedef)");
+	advance();
+	if (is_aggt(ret)) fail("a function pointer returns a %s; return a pointer to it instead", agg_name(ret.agg));
+	if (!is_p("(")) fail("expected '(' and the parameter types after a function pointer's name");
+	advance();
+	sig->nrets = is_voidt(ret) ? 0 : 1;
+	if (sig->nrets) sig->rets[0] = ret;
+	if (!is_p(")")) {
+		int n = void_param_words();
+
+		while (n-- > 0) advance();
+		if (!is_p(")")) {
+			do {
+				char *pn;
+
+				if (accept_p("...")) { sig->variadic = 1; break; }
+				if (sig->nparams >= MAXPARAM) fail("too many parameters");
+				sig->params[sig->nparams] = parse_type_name(&pn);
+				if (is_voidt(sig->params[sig->nparams])) fail("parameter cannot be void");
+				if (is_aggt(sig->params[sig->nparams]))
+					fail("a parameter is a %s; pass a pointer to it instead", agg_name(sig->params[sig->nparams].agg));
+				if (!pn && cur()->kind == T_IDENT && !is_reserved(cur()->text)) advance();	/* a name, which means nothing here */
+				sig->nparams++;
+			} while (accept_p(","));
+		}
+	}
+	expect_p(")");
+	ft.ptr = stars;
+	ft.tconst = tc;
+	ft.fn = sig;
+	*t = ft;
+}
+
+/* a type, and for a parameter the name that may be inside it, as in word (*cb)(word). name may be NULL when the
+   caller has no use for one */
+Type parse_type_name (char **name) {
 	Type t;
+	char *n = NULL;
 
 	parse_base(&t);
 	parse_stars(&t);
+	if (is_p("(") && tok_is_p(peekn(1), "*")) parse_fnptr_decl(&t, &n, name != NULL);
+	if (name) *name = n;
 	return t;
+}
+
+Type parse_type_full (void) {
+	return parse_type_name(NULL);
+}
+
+/* the rest of a declaration after its base type: the stars and then the name, or a function pointer declarator
+   around the name. t is the base type on the way in and the declared type on the way out */
+char *parse_declarator (Type *t) {
+	parse_stars(t);
+	if (is_p("(") && tok_is_p(peekn(1), "*")) {
+		char *name;
+
+		parse_fnptr_decl(t, &name, 1);
+		if (!name) fail("expected an identifier");
+		return name;
+	}
+	return expect_ident();
 }
 
 void parse_typedef (void) {
@@ -2149,6 +2353,14 @@ void parse_typedef (void) {
 		Sym *old, *s;
 
 		parse_stars(&t);
+		if (is_p("(") && tok_is_p(peekn(1), "*")) {		/* typedef word (*name)(word); */
+			char *fname;
+
+			parse_fnptr_decl(&t, &fname, 1);
+			if (!fname) fail("expected a name for the function pointer type");
+			snprintf(name, sizeof name, "%s", fname);
+			nw = 1;
+		} else
 		/* the name is every plain identifier up to the , or ; : "unsigned long" is one name */
 		while (cur()->kind == T_IDENT && !is_reserved(cur()->text)) {
 			int wl = (int)strlen(cur()->text);
@@ -2246,7 +2458,9 @@ void parse_simple_stmt (void) {
 		return;
 	}
 
+	last_call = 0;
 	lhs = parse_lvalue();
+	if (last_call && (is_p(";") || is_p(")"))) return;		/* fp(...); */
 
 	if (is_p(",") || is_p("=")) {
 		Val lv[MAXRET];
@@ -2918,8 +3132,7 @@ void parse_decl (void) {
 		Type t = base;
 		char *name;
 
-		parse_stars(&t);
-		name = expect_ident();
+		name = parse_declarator(&t);
 		if (is_voidt(t)) fail("variable '%s' cannot be void", name);
 		if (is_p("[")) {
 			parse_array(t, name, 0);
@@ -3021,8 +3234,7 @@ void parse_global_decl (void) {
 	advance();		/* global */
 	parse_base(&base);	/* before the locals are hidden: it may be a typedef made in this function */
 	first = base;
-	parse_stars(&first);
-	name = expect_ident();
+	name = parse_declarator(&first);
 	if (is_p("(")) fail("'global' declares variables, not functions");
 
 	nkeep = nsyms - scopes[0];
@@ -3323,11 +3535,11 @@ void parse_function (Type *rets, int nrets, char *name) {
 		do {
 			if (accept_p("...")) { variadic = 1; break; }
 			if (nparams >= MAXPARAM) fail("too many parameters");
-			params[nparams] = parse_type_full();
+			params[nparams] = parse_type_name(&pnames[nparams]);
 			if (is_voidt(params[nparams])) fail("parameter cannot be void");
 			if (is_aggt(params[nparams]))
 				fail("parameter %d of '%s' is a %s; pass a pointer to it instead", nparams + 1, name, agg_name(params[nparams].agg));
-			pnames[nparams] = (cur()->kind == T_IDENT && !is_reserved(cur()->text)) ? expect_ident() : NULL;
+			if (!pnames[nparams] && cur()->kind == T_IDENT && !is_reserved(cur()->text)) pnames[nparams] = expect_ident();
 			nparams++;
 		} while (accept_p(","));
 	}
@@ -3463,8 +3675,7 @@ void parse_global_var (Type base, Type first, char *name) {
 
 		if (!accept_p(",")) break;
 		t = base;
-		parse_stars(&t);
-		name = expect_ident();
+		name = parse_declarator(&t);
 	}
 	F = saved;
 	expect_p(";");
@@ -3485,6 +3696,12 @@ void parse_top (void) {
 		}
 		first = base;
 		parse_stars(&first);
+		if (is_p("(") && tok_is_p(peekn(1), "*")) {	/* word (*name)(word) ... : a global function pointer */
+			parse_fnptr_decl(&first, &name, 1);
+			if (!name) fail("expected an identifier");
+			parse_global_var(base, first, name);
+			continue;
+		}
 		rets[0] = first;
 		if (is_p(",") && tok_starts_type(peekn(1))) {
 			while (accept_p(",")) {
