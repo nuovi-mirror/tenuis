@@ -15,11 +15,16 @@
 
 /* C types */
 typedef word long;
+typedef word long int;
 typedef dword long long;
+typedef dword long long int;
 typedef word int;
 typedef byte char;
 typedef word short;
+typedef word short int;
 typedef double float;
+/* XXX double is built-in */
+typedef double long double;
 
 /* extras */
 typedef unsigned word size_t;
