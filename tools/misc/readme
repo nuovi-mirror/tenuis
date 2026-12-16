@@ -5,10 +5,29 @@ is written in Assembler with Assembler generated from irtoas.
 compile.sh is a wrapper script and front-end for the compiler suite.
 
 Flags:
-	compile.sh
-		-a		Enable ANSI comparability settings
-		-f		Allow more aggressive optimizations
-		-b <dir>	Specify the base directory with the
-				Tenuis installation
-		-i		Enable lenient conversions
-		-R		Force all data to be held in memory
+
+	faber:
+		-o file			- output to file file
+		-c			- make an object from each C source
+		-E			- stop after preprocessing
+		-R 			- stop after generating IR
+		-S 			- stop after generating assembler
+		-Idir			- include directory dir
+		-Dname[=value]		- define macro name to value (C)
+		-O0			- skip optimizations
+		-O1 / -0s / -Og		- optimize lightly / size optimize
+		-O2			- default optimizations
+		-O3 / -Ofast 		- aggressive optimizations
+		-funroll-loops 		- enable loop unrolling
+		-funroll-level=n	- set the unroll agression
+		-funroll-all-loops	- unroll all loops (equal to -funroll-level 4)
+		-fno-unroll-loops	- never unroll loops (equal to -funroll-level 0)
+		-fmax-unrolled-loops=n	- set the max number of loops to unroll
+		-ansi / -std=...	- enable ANSI mode (default)
+		-fno-ansi / -std=tenuis	- disable ANSI mode
+		-fpermissive 		- allow non-ISO implicit conversions
+		-ffreestanding		- don't link in libt & libsors
+
+		ignored: -g*, -W*, -pedantic*, -pipe, -m*, -fPIC, -fpic
+		rejected: -l, -L, -shared
+		

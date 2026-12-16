@@ -11,7 +11,7 @@ magic='/* tenuis-object 1 */'
 abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 
 out='' stop='' inl=80 reg='' unr_o=2 unr_f='' umax=48 ansi=-ansi lenient=-flenient-convert incs='' compile='' free=''
-: > "$t/defs"; : > "$t/undefs"; : > "$t/body"; : > "$t/srcs"; : > "$t/user.asm"; : > "$t/u.asm"
+: > "$t/defs"; : > "$t/undefs"; : > "$t/body"; : > "$t/srcs"; : > "$t/user.asm"; : > "$t/u.asm"; : > "$t/user.ir"
 
 add_src() {	# record an included source once; returns 1 if already seen
 	if grep -qxF "$1" "$t/srcs"; then
@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
 		-D*)    echo "#define ${a#-D} 1" >> "$t/defs"; echo "#undef ${a#-D}" >> "$t/undefs" ;;
 		-U*)    echo "#undef ${a#-U}" >> "$t/defs" ;;
 		-c)     compile=1 ;;
-		-E|-S)  stop=$a ;;
+		-E|-S|-R) stop=$a ;;
 		-O0)    inl=0 reg=-n unr_o=0 ;;
 		-O1|-Os|-Og) inl=80 unr_o=0 ;;
 		-O3|-Ofast) inl=250 unr_o=3 umax=256 ;;
@@ -68,17 +68,21 @@ while [ $# -gt 0 ]; do
 			add_src "$p" && cat "$a" >> "$t/body"
 			incs="$incs $(sed -n 's|^/\* tenuis-I: \(.*\) \*/$|-I\1|p' "$a" | tr '\n' ' ')"
 			;;
+		*.ir)
+			[ -f "$a" ] || die "$a: no such file"
+			cat "$a" >> "$t/user.ir"
+			;;
 		*.asm|*.s)
 			[ -f "$a" ] || die "$a: no such file"
 			cat "$a" >> "$t/user.asm"
 			;;
 		*)
-			die "usage: $cmd [-c] [-o out] [-I dir] [-D n[=v]] [-U n] [-E|-S] [-O0..3|-Os] [-funroll-loops|-funroll-all-loops|-fno-unroll-loops] [-funroll-level=0..4] [-fmax-unrolled-loops=n] [-fno-ansi] [-fpermissive] [-ffreestanding] file.c|file.o|file.asm|file.s..."
+			die "usage: $cmd [-c] [-o out] [-I dir] [-D n[=v]] [-U n] [-E|-S|-R] [-O0..3|-Os] [-funroll-loops|-funroll-all-loops|-fno-unroll-loops] [-funroll-level=0..4] [-fmax-unrolled-loops=n] [-fno-ansi] [-fpermissive] [-ffreestanding] file.c|file.o|file.ir|file.asm|file.s..."
 			;;
 	esac
 done
 
-[ -s "$t/srcs" ] || [ -s "$t/user.asm" ] || die "no input files"
+[ -s "$t/srcs" ] || [ -s "$t/user.ir" ] || [ -s "$t/user.asm" ] || die "no input files"
 
 cpp() {	# cpp FILE > out
 	# shellcheck disable=SC2086
@@ -118,14 +122,21 @@ emit() {
 	exit 0
 }
 
-if [ -s "$t/srcs" ]; then
-	cat "$t/defs" "$t/body" > "$t/u.c"
-	cpp "$t/u.c" > "$t/u.i"
+[ "$stop" = -E ] && [ ! -s "$t/srcs" ] && die "-E requires at least one C source file"
+[ "$stop" = -R ] && [ ! -s "$t/srcs" ] && [ ! -s "$t/user.ir" ] && die "-R requires a C or IR input"
 
-	[ "$stop" = -E ] && emit "$t/u.i"
+if [ -s "$t/srcs" ] || [ -s "$t/user.ir" ]; then
+	: > "$t/u.ir"
+	if [ -s "$t/srcs" ]; then
+		cat "$t/defs" "$t/body" > "$t/u.c"
+		cpp "$t/u.c" > "$t/u.i"
 
-	# shellcheck disable=SC2086
-	"$b/srctoir" $lenient < "$t/u.i" > "$t/u.ir"
+		[ "$stop" = -E ] && emit "$t/u.i"
+
+		# shellcheck disable=SC2086
+		"$b/srctoir" $lenient < "$t/u.i" > "$t/u.ir"
+	fi
+	cat "$t/user.ir" >> "$t/u.ir"
 
 	unr=${unr_f:-$unr_o}
 	iropf=''
@@ -134,14 +145,13 @@ if [ -s "$t/srcs" ]; then
 	fi
 	# shellcheck disable=SC2086
 	"$b/irop" $iropf < "$t/u.ir" > "$t/o.ir"
+	[ "$stop" = -R ] && emit "$t/o.ir"
 	# shellcheck disable=SC2086
 	"$b/irtoasm" $reg < "$t/o.ir" > "$t/u.asm"
-elif [ "$stop" = -E ]; then
-	die "-E requires at least one C source file"
 fi
 
 # runtime routines, unless freestanding
-if [ -z "$free" ] && [ -s "$t/srcs" ]; then
+if [ -z "$free" ] && [ -s "$t/u.asm" ]; then
 	while read -r f; do
 		case $f in ''|'#'*) continue ;; esac
 		cat "$root/$f"
@@ -160,7 +170,7 @@ else
 	: > "$t/m.asm"
 fi
 
-if [ -s "$t/srcs" ]; then
+if [ -s "$t/u.asm" ]; then
 	"$b/asop" -finline "$inl" < "$t/m.asm" > "$t/f.asm"
 else
 	# asm-only; leave it alone
