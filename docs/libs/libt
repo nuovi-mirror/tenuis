@@ -187,39 +187,31 @@ routines that are generally useful to everyday applications.
 			Functions:
 				bool thread_spawn (thread_fn fn, struct thread_args *args,
 					word *set, word value) - Start a thread that
-					runs fn (args). When fn returns, value is
-					atomically stored to *set and the thread
-					stops, so a thread can wait for it by polling
-					*set with atomic_load. Returns boolean true
-					if the thread started and false if not, in
-					which case *set is not written. The stack is
-					taken from thalloc and is not freed. args must
-					remain valid until the thread has read it.
-					thalloc is not thread safe, so call this from
-					one thread at a time.
+						runs fn (args). When fn returns, value is
+						atomically stored to *set and the thread
+						stops, so a thread can wait for it by polling
+						*set with atomic_load. Returns boolean true
+						if the thread started and false if not, in
+						which case *set is not written. The stack is
+						taken from thalloc and is not freed. args must
+						remain valid until the thread has read it.
+						thalloc is not thread safe, so call this from
+						one thread at a time.
 				bool thread_spawn_stack (word *stack, word words,
 					thread_fn fn, struct thread_args *args,
 					word *set, word value) - As thread_spawn, on
-					a stack of words words that the caller
-					provides, which may be reused or freed once
-					*set has been written.
+						a stack of words words that the caller
+						provides, which may be reused or freed once
+						*set has been written.
 				bool thread_exit (void) - Where fn returns to. It
 					does the store and stops the thread. It is
 					declared so that its address can be taken and
 					must never be called.
 
-			A thread ends by returning from fn. Without the multi
-			flag only the atomics are safe on memory that more than
-			one thread writes.
-
-			The compiler gives each function its own fixed memory for
-			any variable that does not fit in a register, including
-			its return address and arguments, so those are shared by
-			every thread running that function at once. A function
-			run by several threads, and the functions it calls, must
-			be compiled so that all its variables are in registers.
-			At -O0 none are, and the loop counter of a function run
-			by four threads at once is corrupted by the others.
+			-O0 cannot be used on code which uses threads, since in such a case, the
+			compiler allocates all temporaries and such to memory slots, which are
+			overridden by the threads themselves. Any mode which enables register
+			allocation (any mode besides 0) does not have this issue.
 
 		allocators/ - Memory allocators
 			thalloc.h - General-purpose heap allocator
