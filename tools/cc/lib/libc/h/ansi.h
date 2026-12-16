@@ -24,7 +24,7 @@ typedef word short;
 typedef word short int;
 typedef double float;
 /* XXX double is built-in */
-typedef double long double;
+/* typedef double long double; */
 
 /* extras */
 typedef unsigned word size_t;
