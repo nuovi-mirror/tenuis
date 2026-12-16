@@ -5,3 +5,8 @@ providing several useful routines for everyday applications and mappings
 for standard libt, libc and libsors functions onto the language.
 
 As of now, only the runtime has any work on it.
+
+compiled with the faber tool, since the old compiling helper is finally
+deprecated:
+
+	faber -o demo -Ih -Iruntime demos/demo.c
