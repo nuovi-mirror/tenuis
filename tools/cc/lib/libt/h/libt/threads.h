@@ -8,19 +8,43 @@
 #define THREAD_STACKSIZE 256
 #endif
 
-/* what a thread's function is handed */
 struct thread_args {
 	byte **argv;
 	word argc;
 };
 
-typedef void (*thread_fn)(struct thread_args *);
+struct semaphore {
+	word count;
+	word max;
+};
 
-bool thread_exit (void);
+struct mutex {
+	word taken;
+};
+
+typedef void (*thread_fn)(struct thread_args *);
 
 bool thread_spawn (thread_fn fn, struct thread_args *args, word *set, word value);
 bool thread_spawn_stack (word *stack, word words, thread_fn fn, struct thread_args *args, word *set, word value);
+bool thread_exit (void);
+
+/* mutexes */
+bool mutex_init (struct mutex *m);
+bool mutex_free (struct mutex *m);
+void mutex_lock (struct mutex *m);
+bool mutex_trylock (struct mutex *m);
+void mutex_unlock (struct mutex *m);
+
+/* semaphores */
+bool semaphore_init (struct semaphore *s, word initial, word max);
+bool semaphore_free (struct semaphore *s);
+void semaphore_wait (struct semaphore *s);
+bool semaphore_trywait (struct semaphore *s);
+void semaphore_post (struct semaphore *s);
 
 #include <threads/spawn.c>
+
+#include <threads/semaphores.c>
+#include <threads/mutexes.c>
 
 #endif
