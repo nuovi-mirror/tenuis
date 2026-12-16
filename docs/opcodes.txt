@@ -474,10 +474,13 @@ stack manipulation family - Manipulate a stack
 	poph 		- Pop into a memory address
 
 Multiprocessing opcodes - Manipulate processor threads
-	spawnll		- Spawn a new thread with the initial stack pointer
-			  and entry point inline
-	spawnrl		- Spawn a new thread with the initial stack pointer
-			  inside of a register and the entry point inclined
+	spawnll
+	spawnrl
+	spawnrr
+			Spawn a new thread, setting the initial stack
+			pointer and program counter given to it as
+			arguments.
+
 	stop		- Stop the current thread
 
 Interrupts - Perform an interrupt

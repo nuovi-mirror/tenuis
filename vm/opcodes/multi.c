@@ -14,6 +14,17 @@ static inline __attribute__((always_inline)) void opcode_spawnrl (struct vm *vm)
 	vmtnew(vm, sp, addr);
 }
 
+/* spawn thread; sp in reg, pc in reg */
+static inline __attribute__((always_inline)) void opcode_spawnrr (struct vm *vm) {
+	rlockmem(vm);
+	word spp = hload(vm, ++vm->pc);	
+	word pcp = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	word sp = rload(vm, spp);
+	word pc = rload(vm, pcp);
+	vmtnew(vm, sp, pc);
+}
+
 /* spawn thread; sp inline, pc inline */
 static inline __attribute__((always_inline)) void opcode_spawnll (struct vm *vm) {
 	rlockmem(vm);

@@ -193,6 +193,7 @@ OPCODE(INCH, 0x24, inch, "h")
 
 OPCODE(SPAWNLL, 0x2F, spawnll, "ll")
 OPCODE(SPAWNRL, 0x30, spawnrl, "rl")
+OPCODE(SPAWNRR, 0x140, spawnrr, "rr")
 OPCODE(STOP, 0x31, stop, "")
 
 OPCODE(DWLOADLLD, 0xAF, dwloadlld, "lld")
@@ -374,4 +375,4 @@ OPCODE(ASTORERR, 0x13D, astorerr, "rr")
 OPCODE(XCHGRRR, 0x13E, xchgrrr, "rrr")
 OPCODE(FADDRRR, 0x13F, faddrrr, "rrr")
 
-OPCODE(__END, 0x140, __end, "")
+OPCODE(__END, 0x141, __end, "")
