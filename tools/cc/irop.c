@@ -1032,6 +1032,190 @@ int pass_dce (Fn *f) {
 	return changed;
 }
 
+/* operation fusing */
+int same_var (Opd *a, Opd *b) {
+	return !a->lit && !b->lit && a->loc == b->loc && !strcmp(a->text, b->text);
+}
+
+/* a variable whose value is a whole word, so that no step in between narrows it */
+int word_like (Fn *f, Opd *o) {
+	int c;
+
+	if (o->lit) return 0;
+	c = classify(opd_type(f, o));
+	return c == T_WORD || c == T_BPTR || c == T_WPTR;
+}
+
+/* is it "var op literal" (the literal may come first where the operation is commutative)? */
+int const_form (Instr *in, Opd **var, uword *c) {
+	Opd *a = &in->src[0], *b = &in->src[1];
+
+	if (in->kind != K_BIN || in->dead) return 0;
+	switch (in->op) {
+	case BO_ADD: case BO_MUL: case BO_AND: case BO_OR: case BO_XOR:
+		if (a->lit && !b->lit) {
+			Opd *t = a;
+
+			a = b;
+			b = t;
+		}
+		break;
+	case BO_SUB: case BO_OFFSET: case BO_SHL: case BO_SHR: case BO_SAR:
+		break;
+	default:
+		return 0;
+	}
+	if (a->lit || !b->lit) return 0;
+	*var = a;
+	*c = b->val;
+	return 1;
+}
+
+/* "x o1 c1" and then "o2 c2" as a single step */
+int combine (int o1, uword c1, int o2, uword c2, int *op, uword *c) {
+	uword d;
+
+	if ((o1 == BO_ADD || o1 == BO_SUB) && (o2 == BO_ADD || o2 == BO_SUB)) {
+		d = (o1 == BO_ADD ? c1 : 0u - c1) + (o2 == BO_ADD ? c2 : 0u - c2);
+		if (!d) return FU_SAME;
+		if ((sword)d < 0 && d != 0x80000000u) {		/* written as a Subtract, as a person would */
+			*op = BO_SUB;
+			*c = 0u - d;
+		} else {
+			*op = BO_ADD;
+			*c = d;
+		}
+		return FU_OP;
+	}
+	if (o1 != o2) return FU_NO;
+	*op = o1;
+	switch (o1) {
+	case BO_OFFSET:
+		*c = c1 + c2;
+		return *c ? FU_OP : FU_SAME;
+	case BO_MUL:
+		*c = c1 * c2;
+		if (*c == 1) return FU_SAME;
+		return FU_OP;			/* 0 is left for the next pass to see */
+	case BO_AND:
+		*c = c1 & c2;
+		return *c == ONES ? FU_SAME : FU_OP;
+	case BO_OR:
+		*c = c1 | c2;
+		return *c ? FU_OP : FU_SAME;
+	case BO_XOR:
+		*c = c1 ^ c2;
+		return *c ? FU_OP : FU_SAME;
+	case BO_SHL: case BO_SHR: case BO_SAR:
+		if (c1 >= 32 || c2 >= 32) return FU_NO;	/* one of them faults */
+		d = c1 + c2;
+		if (!d) return FU_SAME;
+		if (d < 32) {
+			*c = d;
+			return FU_OP;
+		}
+		if (o1 == BO_SAR) {			/* only the sign is left */
+			*c = 31;
+			return FU_OP;
+		}
+		*c = 0;				/* everything was shifted out */
+		return FU_LIT;
+	}
+	return FU_NO;
+}
+
+/* can something be moved across q? mem: the variable may be seen by calls, faults or other threads */
+int fuse_barrier (Instr *q, int mem) {
+	switch (q->kind) {
+	case K_LABEL: case K_GOTO: case K_BRANCH: case K_RETURN:
+		return 1;
+	case K_CALL: case K_LOAD: case K_STORE: case K_ALLOC:
+		return mem;
+	case K_BIN:
+		return mem && (q->op == BO_DIV || q->op == BO_MOD);
+	}
+	return 0;
+}
+
+int touches (Instr *q, Opd *v, int write) {
+	int k, n = write ? nwrites(q) : nreads(q);
+
+	for (k = 0; k < n; k++)
+		if (same_var(write ? wslot(q, k) : rslot(q, k), v)) return 1;
+	return 0;
+}
+
+int pass_fuse (Fn *f) {
+	int i, j, changed = 0, stale = 0;
+
+	compact(f);
+	count_refs(f);
+	for (i = 1; i < f->n; i++) {
+		Instr *in = f->v[i], *p = NULL;
+		Opd *v, *x, vv, xx;
+		uword c1, c2, c;
+		int op, r, mem, readv = 0, ok = 1;
+
+		if (!const_form(in, &v, &c2) || !word_like(f, v)) continue;
+		vv = *v;
+		mem = vv.loc < 0;
+		for (j = i - 1; j >= 0 && i - j <= FUSE_WINDOW; j--) {	/* what made v */
+			Instr *q = f->v[j];
+
+			if (q->dead || q->kind == K_DEFINE) continue;
+			if (fuse_barrier(q, mem)) break;
+			if (touches(q, &vv, 1)) {
+				p = q;
+				break;
+			}
+			if (touches(q, &vv, 0)) readv = 1;
+		}
+		if (!p || nwrites(p) != 1 || !const_form(p, &x, &c1)) continue;
+		if (!same_var(&p->dst, &vv)) continue;
+		xx = *x;
+		if (xx.loc < 0) mem = 1;
+		/* x has to be what it was, and nothing may stop us from looking past what lies between */
+		for (j++; j < i; j++) {
+			Instr *q = f->v[j];
+
+			if (q->dead || q->kind == K_DEFINE) continue;
+			if (fuse_barrier(q, mem) || touches(q, &xx, 1)) {
+				ok = 0;
+				break;
+			}
+		}
+		if (!ok) continue;
+		r = combine(p->op, c1, in->op, c2, &op, &c);
+		if (r == FU_NO) continue;
+
+		if (same_var(&in->dst, &vv)) {		/* v is overwritten: the first step is not seen by anyone */
+			if (readv) continue;
+			p->dead = 1;
+		} else {				/* v lives on: only worth it if the first step goes away */
+			if (same_var(&xx, &vv)) continue;
+			if (vv.loc < 0) continue;
+			if (stale) {
+				count_refs(f);
+				stale = 0;
+			}
+			if (f->loc[vv.loc].reads != 1) continue;
+		}
+		if (r == FU_OP) {
+			in->op = op;
+			in->src[0] = xx;
+			in->src[1] = mklit(c);
+			in->dirty = 1;
+		} else if (r == FU_SAME) {
+			make_move(in, xx);
+		} else {
+			make_move(in, mklit(c));
+		}
+		stale = 1;
+		changed++;
+	}
+	return changed;
+}
+
 int build_labels (Fn *f, Tab *lt) {
 	int i;
 
@@ -1428,6 +1612,7 @@ void fn_passes (Fn *f) {
 	for (pass = 0; pass < MAXPASSES; pass++) {
 		c = pass_fwd(f);
 		c += pass_coalesce(f);
+		c += pass_fuse(f);
 		c += pass_dce(f);
 		c += pass_cfg(f);
 		if (!c) break;

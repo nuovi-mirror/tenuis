@@ -6,6 +6,8 @@
 
 #define MAXPASSES 128		/* most times the pass loop runs per function */
 
+#define FUSE_WINDOW 64		/* how far back to look for what made a variable */
+
 #define UNROLL_SIM 1048576	/* iterations tried when working out a trip count */
 #define UNROLL_ROUNDS 3		/* a loop whose inner loop went away is tried again */
 
@@ -30,6 +32,13 @@ typedef struct {
 	int n;
 	int cap;
 } Toks;
+
+enum { 
+	FU_NO, 
+	FU_OP, 
+	FU_SAME, 
+	FU_LIT 
+};	
 
 /* instruction kinds */
 enum {
@@ -250,6 +259,7 @@ Fn *fn_parse (char **lines, int n);
 /* the passes; each returns how many changes it made */
 int pass_fwd (Fn *f);
 int pass_coalesce (Fn *f);
+int pass_fuse (Fn *f);
 int pass_dce (Fn *f);
 int pass_cfg (Fn *f);
 int pass_unroll (Fn *f);	/* not part of the pass loop: see fn_optimize */
