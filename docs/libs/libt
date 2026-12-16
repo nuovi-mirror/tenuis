@@ -177,9 +177,19 @@ routines that are generally useful to everyday applications.
 
 			Structs:
 				struct thread_args {
-					byte **argv;
-					word argc;
+					byte **argv;  - argc/argv style
+					word *arb;    - argc/argv style
+					word argc;    - arbitrary data
 				} - What a thread's function is passed.
+
+				struct mutex {
+					word taken;
+				} - A mutex
+
+				struct semaphore {
+					word count;
+					word max;
+				} - A semaphore
 
 			Types:
 				thread_fn - void (*)(struct thread_args *)
@@ -207,6 +217,46 @@ routines that are generally useful to everyday applications.
 					does the store and stops the thread. It is
 					declared so that its address can be taken and
 					must never be called.
+
+
+				bool mutex_init (struct mutex *m) - Initialize a mutex; returns
+					true and false to show succsess and failiure. Initializes
+					the mutex struct so it is safe to use
+
+				bool mutex_free (struct mutex *m) - Free a mutex; returns
+					true and false to show sucsess and failiure. Frees
+					a mutex struct; it cannot be used after this, even if
+					it failed.
+
+				void mutex_lock (struct mutex *m) - Attempt to lock a mutex; once
+					it returns, the mutex is locked by the caller.
+
+				bool mutex_trylock (struct mutex *m) - Attempt to lock a mutex,
+					returning false on fail and true on succsess, with false
+					meaning it is not locked by the caller and succsess meaning
+					it has been locked by the caller.
+
+				void mutex_unlock (struct mutex *m) - Unlock a mutex
+
+				bool semaphore_init (struct semaphore *s, word initial, word max) - 
+					Initialize a semaphore for usage; returns true/false on 
+					succsess/failiure. The semaphore cannot be used if it fails.
+					Sets the initial lock count to initial and the maximum lock
+					count at one time to max.
+
+				bool semaphore_free (struct semaphore *s) - Free a semaphore. Returns
+					true/false on succsess/failiure. The semaphore cannot be used
+					after this returns, even if it returns false.
+
+				void semaphore_wait (struct semaphore *s) - Wait for an opening
+					on a semaphore, claiming one and returning. Once this returns,
+					a lock is held.
+
+				bool semaphore_trywait (struct semaphore *s) - Attempt to grab a lock
+					on a semaphore, returning true/false on succsess/fail. A lock
+					has been aquired if this returns true.
+
+				void semaphore_post (struct semaphore *s) - Free a lock on a semaphore
 
 			-O0 cannot be used on code which uses threads, since in such a case, the
 			compiler allocates all temporaries and such to memory slots, which are
