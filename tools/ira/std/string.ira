@@ -43,14 +43,16 @@ func str.find(s *byte, c int) *byte {
 func str.copy(s *byte, d *byte) int {
 	n := 0
 	for s[n] != '\0' { d[n] = s[n]; n++ }
+	d[n] = '\0'
+	n++
 	return n
 }
 
 func str.concat(s *byte, d *byte) int {
-	l := str.lenof(s)
+	l := str.lenof(d)
 	i := 0
 
-	for d[i] != '\0' {
+	for s[i] != '\0' {
 		d[l] = s[i]
 		i++
 		l++
