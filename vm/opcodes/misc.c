@@ -40,6 +40,7 @@ static inline __attribute__((always_inline)) void opcode_iret (struct vm *vm) {
 	vm->pc = hload(vm, sp) - 1;	/* NEXT() adds one back */
 	spstore(vm, sp - 1);
 	vm->infault = 0;
+	vm->errcode = VMERRNOERR;	/* reset back to no error */
 	psetmode(vm, vm->fmode);	/* back to the mode that faulted */
 }
 

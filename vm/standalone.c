@@ -1,9 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <setjmp.h>
-#include "vm.h"
-#include "vfs.h"
-#include "int.h"
 #include "tenuis.h"
 
 static void _Noreturn usage (const char *name) {
@@ -12,7 +9,7 @@ static void _Noreturn usage (const char *name) {
 }
 
 int main(int argc, char **argv) {
-	tenuis vm = {0};
+	tenuis vm;
 
 	if (argc != 2) usage(argv[0]);
 
