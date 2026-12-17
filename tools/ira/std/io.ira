@@ -1,6 +1,8 @@
 extern func print(s *byte)
 extern func println(s *byte)
 extern func printint(n int)
+extern func read(s *byte, n int)
+extern func readline(s *byte, n int)
 
 func newline() {
 	println("")
