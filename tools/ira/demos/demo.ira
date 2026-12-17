@@ -1,0 +1,43 @@
+func fib(n int) int {
+	if n < 2 {
+		return n
+	}
+	return fib(n-1) + fib(n-2)
+}
+
+func isPrime(n int) int {
+	for d := 2; d*d <= n; d++ {
+		if n%d == 0 {
+			return 0
+		}
+	}
+	return n > 1
+}
+
+func main() {
+	for i := 0; i < 10; i++ {
+		print(fib(i), " ")
+	}
+	println()
+
+	count := 0
+	n := 1
+	for {
+		n++
+		if !isPrime(n) {
+			continue
+		}
+		count += 1
+		if count == 100 {
+			break
+		}
+	}
+	println("100th prime:", n)
+
+	var x int
+	if x != 0 && 1/x > 0 {
+		println("bad")
+	} else if x == 0 || 1/x > 0 {
+		println("short circuit ok", -7/2, -(3 - 10) * 2)
+	}
+}

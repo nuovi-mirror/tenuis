@@ -1,0 +1,86 @@
+#ifndef __iracc_h_
+#define __iracc_h_
+
+#define SRCSIZE 16386
+
+enum { T_EOF, T_ID, T_NUM, T_STR, T_OP };
+enum { Y_INT, Y_WPTR, Y_BPTR, Y_NULL };	/* types of values */
+enum { K_REG, K_MEM, K_ARR };		/* variable: IR variable, memory cell, array */
+enum { L_REG, L_MEM };			/* assignment target: variable or address */
+
+struct sym { byte name[32]; word id; byte type; byte kind; };
+struct fun { byte name[32]; word nparams; bool ret; byte rtype; byte ptypes[8]; };
+struct sym syms[256];
+struct fun funs[64];
+
+word tk;			/* current token */
+word nsyms, nfuns, nvars, nlabels;
+word len, pos, line = 1;
+word rettype;			/* ... and of which type */
+word lvk, lvv, lvt;		/* assignment target: kind, variable, type */
+
+byte vt[32768];			/* the type of each IR variable */
+byte text[256];
+byte src[SRCSIZE];
+
+bool hasret;			/* does the current function return a value? */
+bool semi;			/* would a newline here end the statement? */
+
+void out(byte *s);
+void num(word n);
+void fail(byte *msg);
+bool is(byte *s);
+bool same(byte *a, byte *b);
+byte at(word i);
+byte nextch(void);
+bool alpha(byte c);
+bool digit(byte c);
+void put(word *n);
+void next(void);
+bool accept(byte *s);
+void expect(byte *s);
+byte *irname(word t);
+bool isptr(word t);
+word mkvar(word t);
+void var(word v);
+word newvar(word t);
+word bytevar(void);
+word newlabel(void);
+void label(word l);
+void jump(word l);
+void jumpif(word l, word a, byte *cmp, word b);
+void jumpzero(word l, word a, byte *cmp);
+void set(word d, word n);
+void move(word d, word s);
+word lookup(byte *name);
+void declare(byte *name, word id, word type, word kind);
+bool addrtaken(byte *name);
+word coerce(word e, word t);
+word number(byte *s);
+struct fun *findfun(byte *name);
+word expr(word minprec);
+word index(word a);
+word load(word a);
+void store(word a, word v);
+word rvalue(word s);
+word call(struct fun *f, bool wanted);
+word addrof(void);
+word atom(void);
+word primary(void);
+word prec(void);
+void binop(byte *op, word a, word b, word d);
+void arith(byte *op, word a, word b, word d);
+void compare(word d, word l, byte *op, word a, word b);
+void block(word brk, word cont);
+void define(byte *name, word t, word e, bool init);
+word ptype(void);
+void zero(word a, word n);
+void target(void);
+void simple(void);
+void printstmt(bool newline);
+bool assigns(void);
+void forstmt(void);
+void statement(word brk, word cont);
+void function(void);
+
+#endif

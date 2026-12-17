@@ -43,6 +43,10 @@ the ANSI compatibility libraries pulled in by default as well.
 
 it defaults to output the file a.out, as most people expect.
 
+This repo also includes Ira, a small Go-like programming language
+designed to be flexible and easy-to-use, which compiles to Tenuis
+IR plus a small runtime. Currently it is a basic proof of concept.
+
 To compile the virtual machine and toolset, use the Makefiles included
 at the root of the repo, which use BSD Make syntax.
 

@@ -1,0 +1,14 @@
+Ira is a small language taking aspects from Go and C, designed to be
+easy to use and powerful. Ira compiles down to Tenuis IR plus a small
+runtime. Ira is made for general application development. To compile
+the Ira compiler, install Tenuis, its C compiler and the faber tool and
+a Make build system. To compile an ira program, use the ira compiler
+to compile the source code into Tenuis IR, then use the Tenuis compiler
+pipeline with faber to compile this into Tenuis machine code, eg.
+
+	% make # compile iracc
+	% tenuis bin/iracc <file.ira >file.ir # compile the prograb
+	% faber file.ir runtime/include.c # compile to Tenuis machine code
+	% tenuis a.out # run the compiled program	
+
+currently, this is a basic proof of concept.

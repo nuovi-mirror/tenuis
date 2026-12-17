@@ -1,0 +1,26 @@
+func addone(x int) int {
+	p := &x
+	*p += 1
+	return x
+}
+func fact(n int) int {
+	var scratch [2]int
+	scratch[0] = n
+	if n <= 1 { return 1 }
+	r := n * fact(n-1)
+	return r + scratch[0] - n
+}
+func first(s *byte) *byte { return s }
+func nothing() *int { return null }
+func main() {
+	println(addone(41))
+	println(fact(6))
+	var p *int
+	if p == null { println("p is null") }
+	if !p { println("!p") }
+	if nothing() == null && first("ab") != null { println("ok") }
+	var s *byte = "xyz"
+	println(s[1], first(s))
+	var c = 'q'
+	println(c)
+}

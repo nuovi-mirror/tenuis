@@ -1,0 +1,42 @@
+func length(s *byte) int {
+	n := 0
+	for s[n] != 0 { n++ }
+	return n
+}
+func reverse(s *byte) {
+	i := 0
+	j := length(s) - 1
+	for i < j {
+		t := s[i]
+		s[i] = s[j]
+		s[j] = t
+		i++
+		j--
+	}
+}
+func upper(s *byte) {
+	for p := s; *p != 0; p++ {
+		if *p >= 'a' && *p <= 'z' { *p = *p - 32 }
+	}
+}
+func find(s *byte, c int) *byte {
+	for p := s; *p != 0; p++ {
+		if *p == c { return p }
+	}
+	return null
+}
+func main() {
+	var buf [32]byte
+	msg := "hello, world"
+	for i := 0; i <= length(msg); i++ { buf[i] = msg[i] }
+	println(buf, length(buf))
+	reverse(buf)
+	println(buf)
+	reverse(buf)
+	upper(buf)
+	println(buf)
+	f := find(buf, ',')
+	if f != null { println("found:", f) }
+	if find(buf, 'z') == null { println("no z") }
+	println('A', '\n', "tab\there")
+}
