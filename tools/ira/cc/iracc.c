@@ -86,7 +86,7 @@ void next(void) {
 
 	if (alpha(c)) {
 		tk = T_ID;
-		while (alpha(at(pos)) || digit(at(pos))) put(&n);
+		while (alpha(at(pos)) || digit(at(pos)) || (at(pos) == '.' && alpha(at(pos + 1)))) put(&n);
 	} else if (digit(c)) {
 		tk = T_NUM;
 		while (digit(at(pos))) put(&n);

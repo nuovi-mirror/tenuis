@@ -1,4 +1,4 @@
-func str.lenof(a *byte) {
+func str.lenof(s *byte) int {
 	n := 0
 	for s[n] != 0 { n++ }
 	return n
