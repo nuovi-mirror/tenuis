@@ -44,7 +44,6 @@ func str.copy(s *byte, d *byte) int {
 	n := 0
 	for s[n] != '\0' { d[n] = s[n]; n++ }
 	d[n] = '\0'
-	n++
 	return n
 }
 
