@@ -1,14 +1,34 @@
-extern func print(s *byte)
-extern func println(s *byte)
-extern func printint(n int)
-extern func read(s *byte, n int)
-extern func readline(s *byte, n int)
+extern func _io_print(s *byte)
+extern func _io_println(s *byte)
+extern func _io_printint(n int)
+extern func _io_read(s *byte, n int)
+extern func _io_readline(s *byte, n int)
 
-func newline() {
-	println("")
+func io.print(s *byte) {
+	_io_print(s)
 }
 
-func printlnint(n int) {
-	printint(n)
-	newline()
+func io.println(s *byte) {
+	_io_println(s)
+}
+
+func io.printint(n int) {
+	_io_printint(n)
+}
+
+func io.read(s *byte, n int) {
+	_io_read(s, n)
+}
+
+func io.readline(s *byte, n int) {
+	_io_readline(s, n)
+}
+
+func io.newline() {
+	io.println("")
+}
+
+func io.printlnint(n int) {
+	io.printint(n)
+	io.newline()
 }

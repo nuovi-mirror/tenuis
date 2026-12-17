@@ -2,8 +2,8 @@ import "std/io"
 
 func main() {
 	var buff [16]byte
-	print("Press some stuff: ")
-	readline(buff, 16)
-	print("You pressed: ")
-	println(buff)
+	io.print("Press some stuff: ")
+	io.readline(buff, 16)
+	io.print("You pressed: ")
+	io.println(buff)
 }

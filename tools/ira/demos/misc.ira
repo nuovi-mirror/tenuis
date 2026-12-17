@@ -15,25 +15,25 @@ func fact(n int) int {
 func first(s *byte) *byte { return s }
 func nothing() *int { return null }
 func main() {
-	printint(addone(41))
-	println("")
-	printint(fact(6))
-	println("")
+	io.printint(addone(41))
+	io.println("")
+	io.printint(fact(6))
+	io.println("")
 	var p *int
 	if p == null {
-		println("p is null")
+		io.println("p is null")
 	}
 	if !p {
-		println("!p")
+		io.println("!p")
 	}
 	if nothing() == null && first("ab") != null {
-		println("ok")
+		io.println("ok")
 	}
 	var s *byte = "xyz"
-	printint(s[1])
-	print(" ")
-	println(first(s))
+	io.printint(s[1])
+	io.print(" ")
+	io.println(first(s))
 	var c = 'q'
-	printint(c)
-	println("")
+	io.printint(c)
+	io.println("")
 }

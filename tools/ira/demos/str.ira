@@ -1,57 +1,31 @@
 import "std/io"
+import "std/string"
 
-func length(s *byte) int {
-	n := 0
-	for s[n] != 0 { n++ }
-	return n
-}
-func reverse(s *byte) {
-	i := 0
-	j := length(s) - 1
-	for i < j {
-		t := s[i]
-		s[i] = s[j]
-		s[j] = t
-		i++
-		j--
-	}
-}
-func upper(s *byte) {
-	for p := s; *p != 0; p++ {
-		if *p >= 'a' && *p <= 'z' { *p = *p - 32 }
-	}
-}
-func find(s *byte, c int) *byte {
-	for p := s; *p != 0; p++ {
-		if *p == c { return p }
-	}
-	return null
-}
 func main() {
 	var buf [32]byte
 	msg := "hello, world"
-	for i := 0; i <= length(msg); i++ { buf[i] = msg[i] }
-	print(buf)
-	print(" ")
-	printint(length(buf))
-	println("")
-	reverse(buf)
-	println(buf)
-	reverse(buf)
-	upper(buf)
-	println(buf)
-	f := find(buf, ',')
+	for i := 0; i <= str.lenof(msg); i++ { buf[i] = msg[i] }
+	io.print(buf)
+	io.print(" ")
+	io.printint(str.lenof(buf))
+	io.println("")
+	str.reverse(buf)
+	io.println(buf)
+	str.reverse(buf)
+	str.upper(buf)
+	io.println(buf)
+	f := str.find(buf, ',')
 	if f != null {
-		print("found:")
-		print(" ")
-		println(f)
+		io.print("found:")
+		io.print(" ")
+		io.println(f)
 	}
-	if find(buf, 'z') == null {
-		println("no z")
+	if str.find(buf, 'z') == null {
+		io.println("no z")
 	}
-	printint('A')
-	print(" ")
-	printint('\n')
-	print(" ")
-	println("tab\there")
+	io.printint('A')
+	io.print(" ")
+	io.printint('\n')
+	io.print(" ")
+	io.println("tab\there")
 }
