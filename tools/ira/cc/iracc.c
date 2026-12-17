@@ -14,8 +14,8 @@ void num(word n) {
 
 void fail(byte *msg) {
 	byte b[16];
-	wordtostr(b, 16, line);
-	print(tstderr, "\niracc: line "); print(tstderr, b);
+	wordtostr(b, 16, line > prelines ? line - prelines : line);
+	print(tstderr, line > prelines ? "\niracc: line " : "\niracc: prelude line "); print(tstderr, b);
 	print(tstderr, ": "); print(tstderr, msg);
 	print(tstderr, " near '"); print(tstderr, text); print(tstderr, "'\n");
 	vmhalt();
@@ -555,23 +555,6 @@ void simple(void) {
 	if (lvk == L_REG) move(lvv, r); else store(lvv, r);
 }
 
-void printstmt(bool newline) {
-	word s;
-	bool first = true;
-	expect("(");
-	while (!is(")")) {
-		if (!first && newline) out("\tCall Function rt_space ()\n");
-		first = false;
-		s = expr(1);
-		if (vt[s] == Y_BPTR) { out("\tCall Function rt_str ("); var(s); out(")\n"); }
-		else if (vt[s] == Y_INT) { out("\tCall Function rt_int ("); var(s); out(")\n"); }
-		else fail("cannot print this");
-		if (!accept(",")) break;
-	}
-	expect(")");
-	if (newline) out("\tCall Function rt_newline ()\n");
-}
-
 /* true if the token after the current identifier is := or = */
 bool assigns(void) {
 	word i = pos;
@@ -663,8 +646,6 @@ void statement(word brk, word cont) {
 	else if (accept("break")) { if (brk == 0) fail("break outside a loop"); jump(brk); }
 	else if (accept("continue")) { if (cont == 0) fail("continue outside a loop"); jump(cont); }
 	else if (is("{")) block(brk, cont);
-	else if (accept("println")) printstmt(true);
-	else if (accept("print")) printstmt(false);
 	else simple();
 
 	if (!is("}")) expect(";");
@@ -681,7 +662,7 @@ void block(word brk, word cont) {
 	nsyms = mark;
 }
 
-void function(void) {
+void function(bool ext) {
 	struct fun *f;
 	word i, t, v, c;
 	byte pname[256];
@@ -709,6 +690,8 @@ void function(void) {
 	hasret = f->ret;
 	rettype = (word)f->rtype;
 
+	if (ext) return;
+
 	out("\nFunction ("); out(hasret ? irname(rettype) : "None"); out(") ira_"); out(f->name); out(" (");
 	if (f->nparams == 0) out("None");
 	for (i = 0; i < f->nparams; i++) { if (i) out(", "); out(irname((word)syms[i].type)); out(" "); var(syms[i].id); }
@@ -733,15 +716,23 @@ void function(void) {
 void main(void) {
 	byte c[4];
 	struct fun *m;
+	word n = 0;
 
+	while (prelude[len] != 0) {
+		if (len >= SRCSIZE) fail("prelude too large");
+		if (prelude[len] == '\n') n++;
+		src[len] = prelude[len];
+		len++;
+	}
 	while (ioread(tstdin, c, 1) == 1) {
-		if (len >= 65536) fail("source too large");
+		if (len >= SRCSIZE) fail("source too large");
 		src[len++] = c[0];
 	}
+	prelines = n;
 	nlabels = 1;			/* 0 means "not in a loop" */
 	next();
 	while (tk != T_EOF) {
-		if (!accept(";")) function();
+		if (!accept(";")) function(accept("extern"));
 	}
 	m = findfun("main");
 	if (m == null || m->nparams != 0 || m->ret) fail("need func main()");

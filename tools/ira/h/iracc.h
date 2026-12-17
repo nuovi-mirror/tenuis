@@ -23,6 +23,14 @@ byte vt[32768];			/* the type of each IR variable */
 byte text[256];
 byte src[SRCSIZE];
 
+/* code prepended to the source */
+const byte prelude[] =
+"extern func print(s *byte)\n\
+extern func println(s *byte)\n\
+extern func printint(n int)\n";
+
+word prelines;			/* lines taken up by the prelude */
+
 bool hasret;			/* does the current function return a value? */
 bool semi;			/* would a newline here end the statement? */
 
@@ -77,10 +85,9 @@ word ptype(void);
 void zero(word a, word n);
 void target(void);
 void simple(void);
-void printstmt(bool newline);
 bool assigns(void);
 void forstmt(void);
 void statement(word brk, word cont);
-void function(void);
+void function(bool ext);
 
 #endif

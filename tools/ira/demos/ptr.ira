@@ -14,27 +14,49 @@ func fill(a *int, n int) {
 }
 func main() {
 	var arr [8]int
-	println("zeroed:", arr[0], arr[7])
+	print("zeroed:")
+	print(" ")
+	printint(arr[0])
+	print(" ")
+	printint(arr[7])
+	println("")
 	fill(arr, 8)
-	println(sum(arr, 8))
+	printint(sum(arr, 8))
+	println("")
 	x := 3
 	y := 8
 	swap(&x, &y)
-	println(x, y)
+	printint(x)
+	print(" ")
+	printint(y)
+	println("")
 	inc(&x)
-	println(x)
+	printint(x)
+	println("")
 	p := &arr[2]
 	*p = 100
-	println(arr[2], p[1], *(p + 1))
+	printint(arr[2])
+	print(" ")
+	printint(p[1])
+	print(" ")
+	printint(*(p + 1))
+	println("")
 	p++
-	println(*p)
+	printint(*p)
+	println("")
 	p += 2
-	println(*p)
+	printint(*p)
+	println("")
 	p -= 4
-	println(*p)
+	printint(*p)
+	println("")
 	arr[3] += 5
 	arr[3]++
-	println(arr[3])
+	printint(arr[3])
+	println("")
 	q := arr
-	println(q[7], 2 + q == q + 2)
+	printint(q[7])
+	print(" ")
+	printint(2 + q == q + 2)
+	println("")
 }

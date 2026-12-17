@@ -29,14 +29,27 @@ func main() {
 	var buf [32]byte
 	msg := "hello, world"
 	for i := 0; i <= length(msg); i++ { buf[i] = msg[i] }
-	println(buf, length(buf))
+	print(buf)
+	print(" ")
+	printint(length(buf))
+	println("")
 	reverse(buf)
 	println(buf)
 	reverse(buf)
 	upper(buf)
 	println(buf)
 	f := find(buf, ',')
-	if f != null { println("found:", f) }
-	if find(buf, 'z') == null { println("no z") }
-	println('A', '\n', "tab\there")
+	if f != null {
+		print("found:")
+		print(" ")
+		println(f)
+	}
+	if find(buf, 'z') == null {
+		println("no z")
+	}
+	printint('A')
+	print(" ")
+	printint('\n')
+	print(" ")
+	println("tab\there")
 }

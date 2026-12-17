@@ -16,9 +16,10 @@ func isPrime(n int) int {
 
 func main() {
 	for i := 0; i < 10; i++ {
-		print(fib(i), " ")
+		printint(fib(i))
+		print(" ")
 	}
-	println()
+	println("")
 
 	count := 0
 	n := 1
@@ -32,12 +33,20 @@ func main() {
 			break
 		}
 	}
-	println("100th prime:", n)
+	print("100th prime:")
+	print(" ")
+	printint(n)
+	println("")
 
 	var x int
 	if x != 0 && 1/x > 0 {
 		println("bad")
 	} else if x == 0 || 1/x > 0 {
-		println("short circuit ok", -7/2, -(3 - 10) * 2)
+		print("short circuit ok")
+		print(" ")
+		printint(-7/2)
+		print(" ")
+		printint(-(3 - 10) * 2)
+		println("")
 	}
 }
