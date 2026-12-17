@@ -1,3 +1,5 @@
+include "std/io"
+
 func swap(a *int, b *int) {
 	t := *a
 	*a = *b

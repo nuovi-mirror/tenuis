@@ -56,6 +56,8 @@ or on non-BSD systems
 
 	bmake all
 
+and symlink the source tree into /usr/tenuis
+
 Tenuis compiles into a VM-as-a-library, as most people expect. The
 file vm/standalone.c should be used as an example on how to embed
 Tenuis, and the API is documented in docs/api.txt.

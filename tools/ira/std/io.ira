@@ -1,0 +1,12 @@
+extern func print(s *byte)
+extern func println(s *byte)
+extern func printint(n int)
+
+func newline() {
+	println("")
+}
+
+func printlnint(n int) {
+	printint(n)
+	newline()
+}

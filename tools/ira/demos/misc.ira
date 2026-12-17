@@ -1,3 +1,5 @@
+include "std/io"
+
 func addone(x int) int {
 	p := &x
 	*p += 1

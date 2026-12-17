@@ -1,7 +1,11 @@
 #ifndef __iracc_h_
 #define __iracc_h_
 
-#define SRCSIZE 16386
+#define SRCSIZE 65536
+#define MAXMODS 32
+
+/* stdpath, where import "std/..." is found; written by the Makefile */
+#include "stdpath.h"
 
 enum { T_EOF, T_ID, T_NUM, T_STR, T_OP };
 enum { Y_INT, Y_WPTR, Y_BPTR, Y_NULL };	/* types of values */
@@ -11,7 +15,14 @@ enum { L_REG, L_MEM };			/* assignment target: variable or address */
 struct sym { byte name[32]; word id; byte type; byte kind; };
 struct fun { byte name[32]; word nparams; bool ret; byte rtype; byte ptypes[8]; };
 struct sym syms[256];
-struct fun funs[64];
+struct fun funs[256];
+
+/* one source file: its text is src[start..end). mods[0] is the prelude
+ * and mods[1] is the program read from standard input */
+struct mod { byte name[64]; word start; word end; bool done; };
+struct mod mods[MAXMODS];
+word order[MAXMODS];		/* compile order: imports come first */
+word nmods, norder, cur, used;
 
 word tk;			/* current token */
 word nsyms, nfuns, nvars, nlabels;
@@ -24,12 +35,12 @@ byte text[256];
 byte src[SRCSIZE];
 
 /* code prepended to the source */
-const byte prelude[] =
+const byte prelude[] = "";
+/*
 "extern func print(s *byte)\n\
 extern func println(s *byte)\n\
 extern func printint(n int)\n";
-
-word prelines;			/* lines taken up by the prelude */
+*/
 
 bool hasret;			/* does the current function return a value? */
 bool semi;			/* would a newline here end the statement? */
@@ -89,5 +100,9 @@ bool assigns(void);
 void forstmt(void);
 void statement(word brk, word cont);
 void function(bool ext);
+word addmod(byte *name);
+void readmod(word m);
+void rewindmod(word m);
+void loadmod(word m);
 
 #endif

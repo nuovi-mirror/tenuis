@@ -2,6 +2,7 @@
 #include <libt/numbers.h>
 #include <libt/string.h>
 #include <libt/error.h>
+#include <libt/vfs.h>
 #include "iracc.h"
 
 void out(byte *s) { print(tstdout, s); }
@@ -14,8 +15,9 @@ void num(word n) {
 
 void fail(byte *msg) {
 	byte b[16];
-	wordtostr(b, 16, line > prelines ? line - prelines : line);
-	print(tstderr, line > prelines ? "\niracc: line " : "\niracc: prelude line "); print(tstderr, b);
+	wordtostr(b, 16, line);
+	print(tstderr, "\niracc: "); print(tstderr, mods[cur].name);
+	print(tstderr, ":"); print(tstderr, b);
 	print(tstderr, ": "); print(tstderr, msg);
 	print(tstderr, " near '"); print(tstderr, text); print(tstderr, "'\n");
 	vmhalt();
@@ -668,7 +670,7 @@ void function(bool ext) {
 	byte pname[256];
 
 	expect("func");
-	if (tk != T_ID || nfuns >= 64 || lenofstr(text) > 31 || findfun(text) != null) fail("bad function name");
+	if (tk != T_ID || nfuns >= 256 || lenofstr(text) > 31 || findfun(text) != null) fail("bad function name");
 	f = &funs[nfuns++];
 	copystr(text, f->name);
 	next();
@@ -713,26 +715,139 @@ void function(bool ext) {
 	out("Finish Function ira_"); out(f->name); out("\n");
 }
 
+/* imports */
+
+word addmod(byte *name) {
+	if (nmods >= MAXMODS) fail("too many imports");
+	if (lenofstr(name) > 59) fail("import name too long");
+	copystr(name, mods[nmods].name);
+	return nmods++;
+}
+
+/* append the text of %curr/<name>.ira to src */
+void readmod(word m) {
+	byte path[256];
+	const byte *p;
+	byte *name;
+	bool ok;
+	word fd, n, i, j;
+
+	/* std/ names come from stdpath, everything else from %curr */
+	name = mods[m].name;
+	p = "%curr/";
+	if (name[0] == 's' && name[1] == 't' && name[2] == 'd' && name[3] == '/') {
+		p = stdpath;
+		name = &name[4];
+	}
+	j = 0;
+	for (i = 0; p[i] != 0; i++) path[j++] = p[i];
+	for (i = 0; name[i] != 0; i++) path[j++] = name[i];
+	p = ".ira";
+	for (i = 0; p[i] != 0; i++) path[j++] = p[i];
+	path[j] = (byte)0;
+
+	ok, fd = vfsopen(path, 1);
+	if (!ok) fail("cannot open import");
+	/* the name as imported, plus .ira, for errors and repeat imports */
+	j = lenofstr(mods[m].name);
+	for (i = 0; p[i] != 0; i++) mods[m].name[j++] = p[i];
+	mods[m].name[j] = (byte)0;
+	mods[m].start = used;
+	for (;;) {
+		if (used >= SRCSIZE) fail("source too large");
+		ok, n = vfsread(fd, &src[used], SRCSIZE - used, used - mods[m].start);
+		if (!ok) fail("cannot read import");
+		if (n == 0) break;
+		used += n;
+	}
+	mods[m].end = used;
+	ok, n = vfsclose(fd);
+}
+
+/* point the lexer at the start of a module */
+void rewindmod(word m) {
+	cur = m;
+	pos = mods[m].start;
+	len = mods[m].end;
+	line = 1;
+	semi = false;
+	next();
+}
+
+/* load everything module m imports, then queue m itself */
+void loadmod(word m) {
+	byte file[64];
+	word i, j, p, l, k;
+	bool s, found;
+
+	rewindmod(m);
+	for (;;) {
+		if (accept(";")) continue;
+		if (!accept("import")) break;
+		if (tk != T_STR) fail("expected a quoted name after import");
+		if (lenofstr(text) > 59) fail("import name too long");
+
+		/* loaded modules are named with the .ira suffix */
+		j = 0;
+		for (i = 0; text[i] != 0; i++) file[j++] = text[i];
+		found = false;
+		for (k = 2; k < nmods; k++) {
+			i = 0;
+			while (i < j && mods[k].name[i] == file[i]) i++;
+			if (i == j && same(&mods[k].name[i], ".ira")) {
+				found = true;
+				if (!mods[k].done) fail("import cycle");
+			}
+		}
+
+		p = pos; l = line; s = semi;	/* just past the name */
+		if (!found) {
+			k = addmod(text);
+			readmod(k);
+			loadmod(k);
+		}
+		cur = m;
+		pos = p; line = l; semi = s;
+		len = mods[m].end;
+		next();
+	}
+	order[norder++] = m;
+	mods[m].done = true;
+}
+
 void main(void) {
 	byte c[4];
 	struct fun *m;
-	word n = 0;
+	word i;
 
-	while (prelude[len] != 0) {
-		if (len >= SRCSIZE) fail("prelude too large");
-		if (prelude[len] == '\n') n++;
-		src[len] = prelude[len];
-		len++;
+	i = addmod("prelude");
+	i = addmod("stdin");
+
+	while (prelude[used] != 0) {
+		if (used >= SRCSIZE) fail("prelude too large");
+		src[used] = prelude[used];
+		used++;
 	}
+	mods[0].end = used;
+
+	mods[1].start = used;
 	while (ioread(tstdin, c, 1) == 1) {
-		if (len >= SRCSIZE) fail("source too large");
-		src[len++] = c[0];
+		if (used >= SRCSIZE) fail("source too large");
+		src[used++] = c[0];
 	}
-	prelines = n;
+	mods[1].end = used;
+
+	loadmod(0);
+	loadmod(1);
+
 	nlabels = 1;			/* 0 means "not in a loop" */
-	next();
-	while (tk != T_EOF) {
-		if (!accept(";")) function(accept("extern"));
+	for (i = 0; i < norder; i++) {
+		rewindmod(order[i]);
+		while (tk != T_EOF) {
+			if (accept(";")) continue;
+			if (accept("import")) next();	/* already loaded */
+			else function(accept("extern"));
+		}
 	}
 	m = findfun("main");
 	if (m == null || m->nparams != 0 || m->ret) fail("need func main()");
