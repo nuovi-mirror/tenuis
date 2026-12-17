@@ -1,0 +1,14 @@
+extern func _mem_fill(d *byte, v int, c int)
+extern func _mem_copy(s *byte, d *byte, n int)
+
+func mem.fill(d *byte, v int, c int) {
+	_mem_fill(d, v, c)
+}
+
+func mem.copy(s *byte, d *byte, n int) {
+	_mem_copy(s, d, n)
+}
+
+func mem.zero(d *byte, n int) {
+	mem.fill(d, 0, n)
+}

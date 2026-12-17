@@ -1,0 +1,15 @@
+import "std/io"
+import "std/memory"
+
+func main() {
+	var a [32]byte
+	mem.fill(a, 1, 32)
+	for i := 0; i < 32; i++ { io.printint(a[i]) }
+	io.newline()
+	mem.fill(a, 2, 32)
+	for i := 0; i < 32; i++ { io.printint(a[i]) }
+	io.newline()
+	mem.zero(a, 32)
+	for i := 0; i < 32; i++ { io.printint(a[i]) }
+	io.newline()
+}
