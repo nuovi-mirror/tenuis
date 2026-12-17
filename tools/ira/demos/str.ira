@@ -1,4 +1,4 @@
-include "std/io"
+import "std/io"
 
 func length(s *byte) int {
 	n := 0
