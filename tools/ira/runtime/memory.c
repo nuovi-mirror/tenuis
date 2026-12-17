@@ -1,4 +1,6 @@
 #include <libt/memory.h>
+
+#define THALLOC_HEAPSIZE 32772
 #include <libt/allocators/thalloc.h>
 
 void ira__mem_fill(byte *d, word v, word c) { setmemb(d, v, c); }
