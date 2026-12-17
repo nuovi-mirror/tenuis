@@ -94,6 +94,7 @@ struct vm {
 	unsigned int errcode;
 	const char *errmsg;
 	unsigned int halted;
+	unsigned int inerr;
 
 	/* interrupts */
 	interrupt_handler *interrupts;

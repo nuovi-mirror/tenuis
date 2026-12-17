@@ -16,6 +16,12 @@ void vmprint (struct vm *vm, FILE *stream, const char *format, ...) {
 
 void fatal (struct vm *vm) {
 	vmprint(vm, vmstderr, "Double fault: Fault %u: %s\n", vm->errcode, vm->errmsg);
+	if (vm->inerr == 1) { 
+		vmprint(vm, vmstderr, "Tripe fault!\n");
+		longjmp(vm->exit, 0);
+	}
+
+	vm->inerr = 1;
 	vmdump(vm);
 	longjmp(vm->exit, 0);
 }
@@ -81,6 +87,8 @@ void error (struct vm *vm) {
 
 void vmdump (struct vm *vm) {
 	vmprint(vm, vmstderr, "pc : 0x%08" PRIX32 "\nsp : 0x%08" PRIX32 "\n", vm->pc, vm->registers[63]);
+
+	vm->inerr = 1;
 
 	for (word i = 0; i < 64; i++) {
 		vmprint(vm, vmstderr, "r%02d: 0x%08" PRIX32, i, vm->registers[i]);

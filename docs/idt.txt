@@ -68,3 +68,9 @@ use the iret opcode with no arguments. The top value on the stack must be
 a valid instruction, or else another fault will be raised immediatly after.
 This will not cause a double fault, but will instead cause an invalid opcode
 fault immediatly after the fault handler finishes.
+
+In the case a fault is generated inside of a double fault (eg. the virtual
+machine tries to inspect a region of memory for diagnostic of the double
+fault, but the address is invalid), a triple fault is generated and the
+virtual machine is halted immediatly without regular shutdown being
+performed.
