@@ -42,6 +42,7 @@
 #define VMERRCODEINVALDREG 7
 #define VMERRCODEMEMPERM 8
 #define VMERRCODEINTERNAL 9
+#define VMERRCODEEXECFAIL 10
 
 /* per-word memory permissions, see memmodrrr */
 #define VMPERM_R 1u

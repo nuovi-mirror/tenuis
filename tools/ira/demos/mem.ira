@@ -2,7 +2,7 @@ import "std/io"
 import "std/memory"
 
 func main() {
-	var a [32]byte
+	a := mem.alloc(32)
 	mem.fill(a, 1, 32)
 	for i := 0; i < 32; i++ { io.printint(a[i]) }
 	io.newline()
@@ -12,4 +12,5 @@ func main() {
 	mem.zero(a, 32)
 	for i := 0; i < 32; i++ { io.printint(a[i]) }
 	io.newline()
+	mem.free(a)
 }
