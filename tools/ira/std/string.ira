@@ -51,11 +51,11 @@ func str.find(s *byte, f *byte) *byte {
 	for *p != 0 {
 		i := 0
 		for f[i] != 0 && p[i] == f[i] { i++ }
-		if f[i] == 0 { return null }
+		if f[i] == 0 { return p }
 		p++
 	}
 
-	return p
+	return null
 }
 
 func str.copy(s *byte, d *byte) int {
