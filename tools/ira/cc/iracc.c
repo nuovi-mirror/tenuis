@@ -90,6 +90,17 @@ void next(void) {
 	} else if (digit(c)) {
 		tk = T_NUM;
 		while (digit(at(pos))) put(&n);
+		if (at(pos) == '.' && digit(at(pos + 1))) {		/* 1.5 */
+			tk = T_FLT; put(&n);
+			while (digit(at(pos))) put(&n);
+		}
+		c = at(pos);
+		if ((c == 'e' || c == 'E') && (digit(at(pos + 1)) ||
+		    ((at(pos + 1) == '+' || at(pos + 1) == '-') && digit(at(pos + 2))))) {	/* 1e9, 2.5E-3 */
+			tk = T_FLT; put(&n);
+			if (!digit(at(pos))) put(&n);
+			while (digit(at(pos))) put(&n);
+		}
 	} else if (c == '\'') {		/* character constant: becomes a number */
 		word v;
 		tk = T_NUM; pos++;
@@ -135,10 +146,88 @@ void expect(byte *s) { if (!accept(s)) { print(tstderr, "\niracc: expected "); p
 byte *irname(word t) {
 	if (t == Y_WPTR) return "Word Pointer";
 	if (t == Y_BPTR) return "Byte Pointer";
+	if (t == Y_DPTR) return "DWord Pointer";
+	if (t == Y_FLT) return "Double";
 	return "Word";
 }
 
-bool isptr(word t) { return t == Y_WPTR || t == Y_BPTR; }
+bool isptr(word t) { return t == Y_WPTR || t == Y_BPTR || t == Y_DPTR; }
+
+/* the type of what a pointer points at (as a value) */
+word elemtype(word p) { return p == Y_DPTR ? Y_FLT : Y_INT; }
+
+/* The IR's Offset moves a Byte Pointer by bytes and a Word Pointer by words,
+ * but a DWord Pointer by words too, so an index into floats is doubled first. */
+word scaled(word p, word i) {
+	word t;
+	if (vt[p] != Y_DPTR) return i;
+	t = newvar(Y_INT);
+	out("\tMultiply "); var(i); out(", 2 -> "); var(t); out("\n");
+	return t;
+}
+
+/* eight hex digits of a word */
+void hex32(word w) {
+	byte h[2];
+	word i, d;
+	h[1] = (byte)0;
+	for (i = 0; i < 8; i++) {
+		d = (w >> (28 - i * 4)) & 15;
+		if (d < 10) h[0] = (byte)(48 + d); else h[0] = (byte)(55 + d);
+		out(h);
+	}
+}
+
+void fltlit(byte *s) {
+	dword mant = 0, lim, bits;
+	dword *bp;
+	double d, p;
+	word i = 0, up = 0, dn = 0, em = 0, k, step, hi, lo;
+	bool eneg = false;
+
+	lim = (dword)100000000;
+	lim = lim * (dword)1000000000;
+	while (digit(s[i])) {
+		if (mant < lim) mant = mant * (dword)10 + (dword)((word)s[i] - 48); else up++;
+		i++;
+	}
+	if (s[i] == '.') {
+		i++;
+		while (digit(s[i])) {
+			if (mant < lim) { mant = mant * (dword)10 + (dword)((word)s[i] - 48); dn++; }
+			i++;
+		}
+	}
+	if (s[i] == 'e' || s[i] == 'E') {
+		i++;
+		if (s[i] == '-') { eneg = true; i++; } else if (s[i] == '+') i++;
+		while (digit(s[i])) { if (em < 10000) em = em * 10 + ((word)s[i] - 48); i++; }
+	}
+	if (eneg) dn += em; else up += em;
+	/* the value is mant * 10^up / 10^dn */
+	if (up >= dn) { up -= dn; dn = 0; } else { dn -= up; up = 0; }
+
+	d = (double)mant;
+	if (mant != (dword)0) {
+		k = up > dn ? up : dn;
+		while (k > 0) {
+			step = k > 22 ? 22 : k;
+			p = 1.0;
+			for (i = 0; i < step; i++) p = p * 10.0;
+			if (up > 0) d = d * p; else d = d / p;
+			k -= step;
+		}
+	}
+	bp = (dword *)&d;
+	bits = *bp;
+	hi = (word)(bits >> 32);
+	lo = (word)(bits & (dword)4294967295);
+	if (((hi >> 20) & 2047) == 2047) fail("float literal out of range");
+	out("0x"); hex32(hi); hex32(lo);
+}
+
+/* v = 0.0 */
+void fzero(word v) { out("\tMove 0x0000000000000000 -> "); var(v); out("\n"); }
 
 word mkvar(word t) {
 	word v = nvars++;
@@ -165,11 +254,12 @@ word bytevar(void) {
 	out("\tDefine Byte "); var(v); out("\n");
 	return v;
 }
+
 word newlabel(void) { return nlabels++; }
 void label(word l) { out(".G"); num(l); out(":\n"); }
 void jump(word l) { out("\tGoto .G"); num(l); out("\n"); }
 void jumpif(word l, word a, byte *cmp, word b) { out("\tGoto .G"); num(l); out(" If "); var(a); out(" "); out(cmp); out(" "); var(b); out("\n"); }
-void jumpzero(word l, word a, byte *cmp) { out("\tGoto .G"); num(l); out(" If "); var(a); out(" "); out(cmp); out(vt[a] == Y_INT ? " 0\n" : " Null\n"); }
+void jumpzero(word l, word a, byte *cmp) { out("\tGoto .G"); num(l); out(" If "); var(a); out(" "); out(cmp); out(vt[a] == Y_INT ? " 0\n" : vt[a] == Y_FLT ? " 0x0000000000000000\n" : " Null\n"); }
 void set(word d, word n) { out("\tMove "); num(n); out(" -> "); var(d); out("\n"); }
 void move(word d, word s) { out("\tMove "); var(s); out(" -> "); var(d); out("\n"); }
 
@@ -206,7 +296,26 @@ bool addrtaken(byte *name) {
 word coerce(word e, word t) {
 	if (vt[e] == t) return e;
 	if (vt[e] == Y_NULL && isptr(t)) return e;
+	if ((vt[e] == Y_INT && t == Y_FLT) || (vt[e] == Y_FLT && t == Y_INT)) fail("type mismatch: use float() or int() to convert");
 	fail("type mismatch");
+	return 0;
+}
+
+/* int(x) and float(x): float to int truncates toward zero */
+word convert(word a, word to) {
+	word d;
+	if (vt[a] == to) return a;
+	if (vt[a] == Y_INT && to == Y_FLT) {
+		d = newvar(Y_FLT);
+		out("\tConvert "); var(a); out(" Into Double Signed -> "); var(d); out("\n");
+		return d;
+	}
+	if (vt[a] == Y_FLT && to == Y_INT) {
+		d = newvar(Y_INT);
+		out("\tConvert "); var(a); out(" Into Word Signed -> "); var(d); out("\n");
+		return d;
+	}
+	fail("cannot convert this to a number");
 	return 0;
 }
 
@@ -227,11 +336,12 @@ struct fun *findfun(byte *name) {
 /* the address of element i of the pointer or array a */
 word index(word a) {
 	word i, d;
-	if (!isptr(vt[a])) fail("cannot index an int");
+	if (!isptr(vt[a])) fail("cannot index a number");
 	expect("[");
 	i = coerce(expr(1), Y_INT);
 	expect("]");
 	d = newvar(vt[a]);
+	i = scaled(a, i);
 	out("\tOffset "); var(a); out(" By "); var(i); out(" -> "); var(d); out("\n");
 	return d;
 }
@@ -246,7 +356,7 @@ word load(word a) {
 		out("\tConvert "); var(t); out(" Into Word -> "); var(d); out("\n");
 		return d;
 	}
-	d = newvar(Y_INT);
+	d = newvar(elemtype(vt[a]));
 	out("\tLoad "); var(a); out(" -> "); var(d); out("\n");
 	return d;
 }
@@ -318,6 +428,12 @@ word atom(void) {
 		next();
 		return d;
 	}
+	if (tk == T_FLT) {
+		d = newvar(Y_FLT);
+		out("\tMove "); fltlit(text); out(" -> "); var(d); out("\n");
+		next();
+		return d;
+	}
 	if (tk == T_STR) {
 		d = newvar(Y_BPTR);
 		out("\t\""); out(text); out("\\0\" -> "); var(d); out("\n");
@@ -327,6 +443,14 @@ word atom(void) {
 	if (accept("(")) { d = expr(1); expect(")"); return d; }
 	if (tk != T_ID) fail("expected an expression");
 	if (is("null")) { next(); return mkvar(Y_NULL); }
+	if (is("float") || is("int")) {		/* float(x), int(x) */
+		s = is("float") ? Y_FLT : Y_INT;
+		next();
+		expect("(");
+		d = expr(1);
+		expect(")");
+		return convert(d, s);
+	}
 	copystr(text, name);
 	next();
 	if (is("(")) return call(findfun(name), true);
@@ -338,7 +462,9 @@ word primary(void) {
 	word d, a, l;
 
 	if (accept("-")) {
-		a = coerce(primary(), Y_INT); d = newvar(Y_INT);
+		a = primary();
+		if (vt[a] != Y_FLT) a = coerce(a, Y_INT);
+		d = newvar(vt[a]);
 		out("\tNegate "); var(a); out(" -> "); var(d); out("\n");
 		return d;
 	}
@@ -349,7 +475,7 @@ word primary(void) {
 	}
 	if (accept("*")) {
 		a = primary();
-		if (!isptr(vt[a])) fail("cannot dereference an int");
+		if (!isptr(vt[a])) fail("cannot dereference a number");
 		return load(a);
 	}
 	if (accept("&")) return addrof();
@@ -380,7 +506,14 @@ void binop(byte *op, word a, word b, word d) {
 void arith(byte *op, word a, word b, word d) {
 	word t;
 	if (vt[a] == Y_INT && vt[b] == Y_INT) { binop(op, a, b, d); return; }
+	if (vt[a] == Y_FLT && vt[b] == Y_FLT) {
+		if (same(op, "%")) fail("% does not apply to a float");
+		binop(op, a, b, d);
+		return;
+	}
+	if (vt[a] == Y_FLT || vt[b] == Y_FLT) fail("cannot mix int and float: use float() or int()");
 	if (isptr(vt[a]) && vt[b] == Y_INT && (same(op, "+") || same(op, "-"))) {
+		b = scaled(a, b);
 		if (same(op, "-")) {
 			t = newvar(Y_INT);
 			out("\tNegate "); var(b); out(" -> "); var(t); out("\n");
@@ -399,20 +532,25 @@ void compare(word d, word l, byte *op, word a, word b) {
 		if (!same(op, "==") && !same(op, "!=")) fail("bad comparison");
 		t = a; a = b; b = t;
 	}
-	if (vt[a] == Y_INT || vt[b] == Y_INT) {
+	if (vt[a] == Y_FLT || vt[b] == Y_FLT) {
+		if (vt[a] != vt[b]) fail("cannot compare a float with a different type");
+	} else if (vt[a] == Y_INT || vt[b] == Y_INT) {
 		if (vt[a] != vt[b]) fail("cannot compare an int and a pointer");
 	} else if (vt[a] != vt[b] && vt[b] != Y_NULL) fail("cannot compare these pointers");
 	set(d, 1); jumpif(l, a, op, b); set(d, 0); label(l);
 }
 
 word expr(word minprec) {
-	word a = primary(), b, d, p, l;
+	word a = primary(), b, d, p, l, t;
 	byte op[4];
 
 	for (p = prec(); p >= minprec; p = prec()) {
 		copystr(text, op);
 		next();
-		d = newvar((p == 4 && isptr(vt[a])) ? (word)vt[a] : Y_INT);
+		if (p == 4 && isptr(vt[a])) t = (word)vt[a];
+		else if (p >= 4 && vt[a] == Y_FLT) t = Y_FLT;
+		else t = Y_INT;
+		d = newvar(t);
 		l = newlabel();
 		if (p <= 2) {			/* short circuit */
 			set(d, 2 - p);	/* || starts at 1, && at 0 */
@@ -439,30 +577,33 @@ word expr(word minprec) {
 /* a new variable of type t, set from e (or zero if !init) */
 void define(byte *name, word t, word e, bool init) {
 	word v;
-	if (t == Y_INT && addrtaken(name)) {	/* a memory cell, so that &name works */
-		v = newvar(Y_WPTR);
-		out("\tAllocate Words 1 Aligned Word -> "); var(v); out("\n");
+	if ((t == Y_INT || t == Y_FLT) && addrtaken(name)) {	/* a memory cell, so that &name works */
+		v = newvar(t == Y_FLT ? Y_DPTR : Y_WPTR);
+		out("\tAllocate Words "); out(t == Y_FLT ? "2" : "1"); out(" Aligned Word -> "); var(v); out("\n");
 		out("\tStore ");
-		if (init) var(e); else out("0");
+		if (init) var(e); else out(t == Y_FLT ? "0x0000000000000000" : "0");
 		out(" Into "); var(v); out("\n");
-		declare(name, v, Y_INT, K_MEM);
+		declare(name, v, t, K_MEM);
 		return;
 	}
 	v = newvar(t);
 	if (init) move(v, e);
 	else if (t == Y_INT) set(v, 0);
+	else if (t == Y_FLT) fzero(v);
 	else { out("\tMove Null -> "); var(v); out("\n"); }
 	declare(name, v, t, K_REG);
 }
 
-/* int, *int or *byte */
+/* int, float, *int, *byte or *float */
 word ptype(void) {
 	if (accept("*")) {
 		if (accept("int")) return Y_WPTR;
 		if (accept("byte")) return Y_BPTR;
-		fail("expected int or byte after *");
+		if (accept("float")) return Y_DPTR;
+		fail("expected int, byte or float after *");
 	}
 	if (is("byte")) fail("byte is only used as *byte or [N]byte; use int for a character");
+	if (accept("float")) return Y_FLT;
 	expect("int");
 	return Y_INT;
 }
@@ -470,12 +611,13 @@ word ptype(void) {
 /* clear the n elements of the array a: Allocate does not */
 void zero(word a, word n) {
 	word top = newlabel(), end = newlabel();
-	word i = newvar(Y_INT), p = newvar((word)vt[a]);
+	word i = newvar(Y_INT), p = newvar((word)vt[a]), j;
 	set(i, 0);
 	label(top);
 	out("\tGoto .G"); num(end); out(" If "); var(i); out(" >= "); num(n); out("\n");
-	out("\tOffset "); var(a); out(" By "); var(i); out(" -> "); var(p); out("\n");
-	out("\tStore 0 Into "); var(p); out("\n");
+	j = scaled(a, i);
+	out("\tOffset "); var(a); out(" By "); var(j); out(" -> "); var(p); out("\n");
+	out("\tStore "); out(vt[a] == Y_DPTR ? "0x0000000000000000" : "0"); out(" Into "); var(p); out("\n");
 	out("\tAdd "); var(i); out(", 1 -> "); var(i); out("\n");
 	jump(top);
 	label(end);
@@ -489,7 +631,7 @@ void target(void) {
 
 	if (accept("*")) {
 		a = primary();
-		if (!isptr(vt[a])) fail("cannot dereference an int");
+		if (!isptr(vt[a])) fail("cannot dereference a number");
 		lvk = L_MEM; lvv = a; lvt = vt[a];
 		return;
 	}
@@ -501,7 +643,7 @@ void target(void) {
 		a = index(rvalue(s));
 		lvk = L_MEM; lvv = a; lvt = vt[a];
 	} else if (syms[s].kind == K_ARR) fail("cannot assign to an array");
-	else if (syms[s].kind == K_MEM) { lvk = L_MEM; lvv = syms[s].id; lvt = Y_WPTR; }
+	else if (syms[s].kind == K_MEM) { lvk = L_MEM; lvv = syms[s].id; lvt = vt[syms[s].id]; }
 	else { lvk = L_REG; lvv = syms[s].id; lvt = syms[s].type; }
 }
 
@@ -534,13 +676,16 @@ void simple(void) {
 	if (accept("=")) {
 		e = expr(1);
 		if (lvk == L_REG) move(lvv, coerce(e, lvt));
-		else store(lvv, coerce(e, Y_INT));
+		else store(lvv, coerce(e, elemtype(lvt)));
 		return;
 	}
 	if (is("++") || is("--")) {
 		op[0] = text[0]; op[1] = (byte)0;
 		next();
-		e = newvar(Y_INT); set(e, 1);
+		if ((lvk == L_REG ? lvt : elemtype(lvt)) == Y_FLT) {
+			e = newvar(Y_FLT);
+			out("\tMove 0x3FF0000000000000 -> "); var(e); out("\n");	/* 1.0 */
+		} else { e = newvar(Y_INT); set(e, 1); }
 	} else if (is("+=") || is("-=")) {
 		op[0] = text[0]; op[1] = (byte)0;
 		next();
@@ -552,7 +697,7 @@ void simple(void) {
 		return;
 	}
 	cur = lvk == L_REG ? lvv : load(lvv);
-	r = newvar(lvk == L_REG ? lvt : Y_INT);
+	r = newvar(lvk == L_REG ? lvt : elemtype(lvt));
 	arith(op, cur, e, r);
 	if (lvk == L_REG) move(lvv, r); else store(lvv, r);
 }
@@ -610,17 +755,18 @@ void statement(word brk, word cont) {
 			expect("]");
 			if (accept("int")) t = Y_WPTR;
 			else if (accept("byte")) t = Y_BPTR;
-			else { fail("the elements of an array are int or byte"); t = 0; }
+			else if (accept("float")) t = Y_DPTR;
+			else { fail("the elements of an array are int, byte or float"); t = 0; }
 			if (n < 1) fail("bad array size");
 			if (is("=")) fail("arrays cannot have an initializer");
 			v = newvar(t);
-			out("\tAllocate "); out(t == Y_BPTR ? "Bytes " : "Words "); num(n);
+			out("\tAllocate "); out(t == Y_BPTR ? "Bytes " : "Words "); num(t == Y_DPTR ? n * 2 : n);
 			out(" Aligned Word -> "); var(v); out("\n");
 			zero(v, n);
 			declare(name, v, t, K_ARR);
 		} else {
 			t = Y_INT;
-			if (is("int") || is("byte") || is("*")) { t = ptype(); typed = true; }
+			if (is("int") || is("byte") || is("float") || is("*")) { t = ptype(); typed = true; }
 			if (accept("=")) {
 				e = expr(1);
 				if (!typed) t = vt[e];
@@ -688,7 +834,7 @@ void function(bool ext) {
 		if (!accept(",")) break;
 	}
 	expect(")");
-	if (is("int") || is("*")) { f->ret = true; f->rtype = (byte)ptype(); }
+	if (is("int") || is("float") || is("*")) { f->ret = true; f->rtype = (byte)ptype(); }
 	hasret = f->ret;
 	rettype = (word)f->rtype;
 
@@ -701,9 +847,9 @@ void function(bool ext) {
 
 	/* a parameter whose address is taken is copied into a memory cell */
 	for (i = 0; i < f->nparams; i++) {
-		if (syms[i].type != Y_INT || !addrtaken(syms[i].name)) continue;
-		c = newvar(Y_WPTR);
-		out("\tAllocate Words 1 Aligned Word -> "); var(c); out("\n");
+		if ((syms[i].type != Y_INT && syms[i].type != Y_FLT) || !addrtaken(syms[i].name)) continue;
+		c = newvar(syms[i].type == Y_FLT ? Y_DPTR : Y_WPTR);
+		out("\tAllocate Words "); out(syms[i].type == Y_FLT ? "2" : "1"); out(" Aligned Word -> "); var(c); out("\n");
 		out("\tStore "); var(syms[i].id); out(" Into "); var(c); out("\n");
 		syms[i].id = c;
 		syms[i].kind = K_MEM;
@@ -711,7 +857,7 @@ void function(bool ext) {
 
 	block(0, 0);
 	if (!hasret) out("\tReturn (None)\n");
-	else out(isptr(rettype) ? "\tReturn (Null)\n" : "\tReturn (0)\n");
+	else out(isptr(rettype) ? "\tReturn (Null)\n" : rettype == Y_FLT ? "\tReturn (0x0000000000000000)\n" : "\tReturn (0)\n");
 	out("Finish Function ira_"); out(f->name); out("\n");
 }
 

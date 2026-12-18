@@ -2,6 +2,7 @@ import "std/character"
 
 extern func _str_fromint(o *byte, n int, i int) int
 extern func _str_toint(s *byte) int
+extern func _str_fromfloat(o *byte, n int, i float) int
 
 func str.fromint(o *byte, n int, i int) int {
 	return _str_fromint(o, n, i)
@@ -9,6 +10,10 @@ func str.fromint(o *byte, n int, i int) int {
 
 func str.toint(s *byte) int {
 	return _str_toint(s)
+}
+
+func str.fromfloat(o *byte, n int, i float) int {
+	return _str_fromfloat(o, n, i)
 }
 
 func str.lenof(s *byte) int {

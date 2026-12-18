@@ -8,7 +8,7 @@ pipeline with faber to compile this into Tenuis machine code, eg.
 
 	% make # compile iracc
 	% tenuis bin/iracc <file.ira >file.ir # compile the prograb
-	% faber file.ir runtime/include.c # compile to Tenuis machine code
+	% faber -Ih file.ir runtime/include.c # compile to Tenuis machine code
 	% tenuis a.out # run the compiled program	
 
 currently, this is a basic proof of concept.

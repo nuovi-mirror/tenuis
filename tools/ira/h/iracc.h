@@ -7,8 +7,8 @@
 /* stdpath, where import "std/..." is found; written by the Makefile */
 #include "stdpath.h"
 
-enum { T_EOF, T_ID, T_NUM, T_STR, T_OP };
-enum { Y_INT, Y_WPTR, Y_BPTR, Y_NULL };	/* types of values */
+enum { T_EOF, T_ID, T_NUM, T_STR, T_OP, T_FLT };
+enum { Y_INT, Y_WPTR, Y_BPTR, Y_NULL, Y_FLT, Y_DPTR };	/* types of values; Y_FLT is an IR Double, Y_DPTR a DWord Pointer */
 enum { K_REG, K_MEM, K_ARR };		/* variable: IR variable, memory cell, array */
 enum { L_REG, L_MEM };			/* assignment target: variable or address */
 
@@ -60,6 +60,12 @@ bool accept(byte *s);
 void expect(byte *s);
 byte *irname(word t);
 bool isptr(word t);
+word elemtype(word p);
+word scaled(word p, word i);
+void hex32(word w);
+void fltlit(byte *s);
+void fzero(word v);
+word convert(word a, word to);
 word mkvar(word t);
 void var(word v);
 word newvar(word t);
