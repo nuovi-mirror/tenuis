@@ -35,3 +35,21 @@ dword dwsqrt (dword x) {
 
 	return(ans);
 }
+
+word wsqrt (word x) {
+	word ans;
+	word prev;
+
+	if (x < 0) return(0);
+	if (x == 0) return(0);
+
+	ans = x;
+
+	while (1) {
+		prev = ans;
+		ans = ans / 2 + (x / ans) / 2;
+		if (ans >= prev) break;
+	}
+
+	return(ans);
+}
