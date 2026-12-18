@@ -1,3 +1,5 @@
+import "std/character"
+
 extern func _str_fromint(o *byte, n int, i int) int
 extern func _str_toint(s *byte) int
 
@@ -29,15 +31,26 @@ func str.reverse(s *byte) {
 
 func str.upper(s *byte) {
 	for p := s; *p != 0; p++ {
-		if *p >= 'a' && *p <= 'z' { *p = *p - 32 }
+		*p = char.upper(*p)
 	}
 }
 
-func str.find(s *byte, c int) *byte {
+func str.lower(s *byte) {
 	for p := s; *p != 0; p++ {
-		if *p == c { return p }
+		*p = char.lower(*p)
 	}
-	return null
+}
+
+func str.find(s *byte, f *byte) *byte {
+	p := s
+	for *p != 0 {
+		i := 0
+		for f[i] != 0 && p[i] == f[i] { i++ }
+		if f[i] == 0 { return null }
+		p++
+	}
+
+	return p
 }
 
 func str.copy(s *byte, d *byte) int {

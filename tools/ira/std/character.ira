@@ -1,0 +1,34 @@
+func char.isdigit(c int) int {
+	return c >= '0' && c <= '9'
+}
+
+func char.isalpha(c int) int {
+	return c >= '!' && c <= '~'
+}
+
+func char.isascii(c int) int {
+	return c <= 127
+}
+
+func char.isspace(c int) int {
+	return c == ' '
+}
+
+func char.upper(c int) int {
+	if c < 97 || c > 122 { return c }
+	return c - 32
+}
+
+func char.lower(c int) int {
+	if c < 65 || c > 90 { return c }
+	return c + 32
+}
+
+func char.find(s *byte, c int) *byte {
+	for p := s; *p != 0; p++ {
+		if *p == c { return p }
+	}
+
+	return null
+}
+

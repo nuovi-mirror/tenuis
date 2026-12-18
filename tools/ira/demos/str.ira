@@ -1,5 +1,6 @@
 import "std/io"
 import "std/string"
+import "std/character"
 
 func main() {
 	var buf [32]byte
@@ -14,15 +15,22 @@ func main() {
 	str.reverse(buf)
 	str.upper(buf)
 	io.println(buf)
-	f := str.find(buf, ',')
-	if f != null {
+	f := char.find(buf, ',')
+
+	if f {
 		io.print("found:")
 		io.print(" ")
 		io.println(f)
 	}
-	if str.find(buf, 'z') == null {
+
+	if !char.find(buf, 'z') {
 		io.println("no z")
 	}
+
+	if !str.find(buf, "he") {
+		io.println("no he")
+	}
+
 	io.printint('A')
 	io.print(" ")
 	io.printint('\n')
