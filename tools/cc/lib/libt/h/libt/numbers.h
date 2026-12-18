@@ -7,6 +7,7 @@ typedef struct uint128 {
 
 bool, word wordtostr (byte *buff, word buffsize, word n);
 bool, word strtoword (const byte *ptr);
+bool, word doubletostr (byte *o, word n, double v);
 
 unsigned word __ubadd (unsigned word *r, unsigned word *a, unsigned word *b, word n);
 unsigned word __ubsub (unsigned word *r, unsigned word *a, unsigned word *b, word n);
@@ -16,6 +17,7 @@ unsigned word usub128 (uint128 *r, uint128 *a, uint128 *b);
 
 #include <numbers/strtoword.c>
 #include <numbers/wordtostr.c>
+#include <numbers/doubletostr.c>
 
 #include <numbers/ubigint.c>
 
