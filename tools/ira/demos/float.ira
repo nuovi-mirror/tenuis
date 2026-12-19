@@ -2,8 +2,8 @@ import "std/io"
 import "std/math"
 
 func main() {
-	io.printlnfloat(math.sqrt(2.0))
-	io.printlnfloat(math.sqrt(1e10))
+	io.printlnfloat(math.sqrt(2.0), 52)
+	io.printlnfloat(math.sqrt(1e10), 52)
 
 	// sum of 1/k^2 approaches pi^2/6 = 1.644934
 	s := 0.0
@@ -11,14 +11,14 @@ func main() {
 		f := float(k)
 		s += 1.0 / (f * f)
 	}
-	io.printlnfloat(s)
+	io.printlnfloat(s, 52)
 
 	var v [4]float
 	v[0] = 1.5
 	v[1] = 2.5
 	v[2] = -4.0
 	v[3] = 10.0
-	io.printlnfloat(math.mean(&v[0], 4))
+	io.printlnfloat(math.mean(&v[0], 4), 52)
 
 	// float() and int() convert; int() truncates toward zero
 	io.printint(int(math.sqrt(50.0)))

@@ -3,7 +3,7 @@ extern func _io_println(s *byte)
 extern func _io_printint(n int)
 extern func _io_read(s *byte, n int)
 extern func _io_readline(s *byte, n int)
-extern func _io_printfloat(x float)
+extern func _io_printfloat(x float, p int)
 
 func io.print(s *byte) {
 	_io_print(s)
@@ -34,11 +34,11 @@ func io.printlnint(n int) {
 	io.newline()
 }
 
-func io.printfloat(x float) {
-	_io_printfloat(x)
+func io.printfloat(x float, p int) {
+	_io_printfloat(x, p)
 }
 
-func io.printlnfloat(x float) {
-	io.printfloat(x)
+func io.printlnfloat(x float, p int) {
+	io.printfloat(x, p)
 	io.newline()
 }

@@ -12,7 +12,7 @@ void main (void) {
 	for (word i = MIN; i < MAX; i++) {
 		double sqrt = fpsqrt((double)i);
 		wordtostr(nbuff, 16, i);
-		doubletostr(fbuff, 128, sqrt);
+		doubletostr(fbuff, 128, sqrt, 53);
 		print(tstdout, "Square root of ");
 		print(tstdout, nbuff);
 		print(tstdout, ": ");

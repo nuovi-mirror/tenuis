@@ -6,7 +6,7 @@ void ira__io_println(byte *s);
 void ira__io_printint(word n);
 void ira__io_read(byte *s, word n);
 void ira__io_readline(byte *s, word n);
-void ira__io_printfloat(double x);
+void ira__io_printfloat(double x, word p);
 
 #include "runtime/io.c"
 

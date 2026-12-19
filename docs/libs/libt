@@ -22,7 +22,31 @@ routines that are generally useful to everyday applications.
 						of the function throwing the error,
 						and the message to print.
 
-		numbers.h - Numeric conversion routines
+		math.h - Complex mathematics
+			Functions:
+				double fpsqrt (double x) - Floating-point square root
+				dword dwswrt (dword x) - Double word square root
+				word wsqrt (word x) - Square root
+
+				double fpmax (double *x, word n) - Find the max of array x of size n
+				dword dwmax (dword *x, word n) - Find the max of array x of size n
+				word wmax (word *x, word n) - Find the max of array x of size n
+
+				double fpmin (double *x, word n) - Find the min of array x of size n
+				dword dwmin (dword *x, word n) - Find the min of array x of size n
+				word wmin (word *x, word n) - Find the min of array x of size n
+
+				double fpmean (double *x, word n) - Find the mean of array x of size n
+				dword dwmean (dword *x, word n) - Find the mean of array x of size n
+				word wmean (word *x, word n) - Find the mean of array x of size n
+				
+
+		numbers.h - Advanced numeric operations
+			Structures:
+				typedef struct uint128 {
+					unsigned word w[4];
+				}; - 128bit unsigned int
+
 			Functions:
 				bool, word wordtostr (byte *buff, word buffsize,
 					word n) - Convert word n into a 
@@ -34,10 +58,19 @@ routines that are generally useful to everyday applications.
 						garbage word. The buffer may be
 						garbage in this case.
 				bool, word strtoword (const byte *ptr) - Convert
-						null-terminated string ptr into
-						a word, returning boolean true and
-						the word if success and false with
-						garbage if fail.
+					null-terminated string ptr into
+					a word, returning boolean true and
+					the word if success and false with
+					garbage if fail.
+				bool, word doubletostr (byte *buff, word buffsize, 
+					double d, word p) - Convert a double into a
+					string, writting to buffer buff and using
+					a precision in bits of p for the conversion.
+				unsigned word uadd128 (uint128 *r, uint128 *a, uint128 *b) -
+					Add two 128bit unsigned integers, a and b, writting into
+					r.
+				unsigned word usub128 (uint128 *r, uint128 *a, uint128 *b) -
+					Subtract two 128bit integers, a and b, writting into r.
 
 		memory.h - Memory operations
 			Functions:
@@ -167,6 +200,19 @@ routines that are generally useful to everyday applications.
 					begins running at pc. Returns boolean true
 					if the thread started and false if not.
 					thread_spawn is easier to use.
+		atomics.h - Atomic operations
+			NOTE: These operations are atomic even if the multi flag
+				is disabled
+
+			Functions:
+				word atomic_cas (word *p, word expect, word desire) -
+					Atomic Compare and Swap, returning the old
+					value at the address.
+				word atomic_xchg (word *p, word new) - Atomic exchange,
+					returns the old value at p.
+				word atomic_add (word *p, word by) - Atomic fetch and add
+				void atomic_store (word *p, word v) - Stores v into word p
+				word atomic_load (word *p) - Retruns the data in p
 
 		threads.h - Threads
 			Includes thalloc.h, which supplies thread stacks.

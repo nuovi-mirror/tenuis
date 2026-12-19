@@ -12,6 +12,6 @@ dword dwmean (dword *x, word n) {
 
 word wmean (word *x, word n) {
 	word s = 0;
-	for (word i = 0; i < n, i++) s += x[i];
+	for (word i = 0; i < n; i++) s += x[i];
 	return(s / n);
 }

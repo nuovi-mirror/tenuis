@@ -9,9 +9,9 @@ void ira__io_read(byte *s, word n) { input(s, n); }
 void ira__io_readline(byte *s, word n) { inputl(s, n); }
 
 
-void ira__io_printfloat(double x) {
+void ira__io_printfloat(double x, word p) {
 	byte b[128];
-	ira__str_fromfloat(b, 128, x);
+	ira__str_fromfloat(b, 128, x, p);
 	print(tstdout, b);
 }
 

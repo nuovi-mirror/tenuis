@@ -1,12 +1,12 @@
 #ifndef __libt_math_h_
 #define __libt_math_h_
 
-word fpsqrt (double x);
-word dwsqrt (dword x);
+double fpsqrt (double x);
+dword dwsqrt (dword x);
 word wsqrt (word x);
 
-word fpmean (double *x, word n);
-word dwmean (dword *x, word n);
+double fpmean (double *x, word n);
+dword dwmean (dword *x, word n);
 word wmean (word *x, word n);
 
 double fpmax (double *a, word n);
