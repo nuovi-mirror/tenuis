@@ -23,3 +23,50 @@ h		- Memory address (number or label)
 A double word literal is written as two word literals, high word first:
 
 	dwloadlld 0x01234567, 0x89ABCDEF, d0
+
+Symbol maps
+
+as -s file writes a symbol map next to the binary. It is a text file with
+one label per line, sorted by address, in the form
+
+	ADDRESS TYPE NAME
+
+where ADDRESS is eight hex digits (a word address, the same number a label
+has when it is used as an operand), TYPE is c for a label in the code
+section or d for a label in the .data section, and NAME is the label.
+Lines starting with # are comments. For example
+
+	# tenuis symbol map 1
+	# code 13 data 1
+	00000000 c start
+	0000000C c finish
+	0000000D d msg
+
+The map is a separate file, nothing about it is stored in the program
+binary. faber writes one with -fsymbol-map=file. Every label is listed,
+including the ones the compiler generates and the ones a .define macro
+makes unique with @ (past@ becomes past__N, with N counting expansions).
+
+Disassembling
+
+disas turns a program binary back into assembler source. Given the symbol
+map it writes the label names where they were, uses them for jump targets
+and memory address operands, and writes data as .word lines, collapsing
+runs of equal words into .word xN. Without a map the output uses plain
+numbers, and -l names the jump targets L_xxxxxxxx so the code is easier to
+read.
+
+The output assembles back to the same binary, with two limits. A word in
+the code section that is not a valid instruction cannot be written as
+assembler, so it is left as a comment and a .org keeps the code after it
+at the right address, which turns that word into a zero. Header words that
+are reserved are not kept.
+
+A literal operand that equals a label (loadlr 0xB36, r1) is not rewritten,
+since it may be a plain number. When it is 0x100 or more the label is
+added as a comment (; =name). An address inside a labelled block, like
+buffer+3, is also added as a comment, since the assembler has no
+label+offset form. A symbol that cannot be placed, because it points into
+the middle of an instruction or outside the program, is reported on stderr
+and left out.
+

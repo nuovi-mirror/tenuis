@@ -10,7 +10,7 @@ die() { echo "$cmd: $*" >&2; exit 1; }
 magic='/* tenuis-object 1 */'
 abs() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 
-out='' stop='' inl=80 reg='' unr_o=2 unr_f='' umax=48 ansi=-ansi lenient=-flenient-convert incs='' compile='' free=''
+symmap='' out='' stop='' inl=80 reg='' unr_o=2 unr_f='' umax=48 ansi=-ansi lenient=-flenient-convert incs='' compile='' free=''
 : > "$t/defs"; : > "$t/undefs"; : > "$t/body"; : > "$t/srcs"; : > "$t/user.asm"; : > "$t/u.asm"; : > "$t/user.ir"
 
 add_src() {	# record an included source once; returns 1 if already seen
@@ -53,6 +53,10 @@ while [ $# -gt 0 ]; do
 		-ansi|-std=*) ansi=-ansi; [ -z "$lenient" ] && lenient=-flenient-convert ;;
 		-fpermissive) lenient=-fextra-lenient-convert ;;
 		-ffreestanding) free=1 ;;
+		-fsymbol-map=*)
+			symmap=${a#*=}
+			[ -n "$symmap" ] || die "$a: missing file name"
+			;;
 		-g*|-W*|-w|-pedantic*|-pipe|-m*|-fPIC|-fpic) ;;
 		-l*|-L*|-shared) die "$a: unsupported, Tenuis has no libraries to link" ;;
 		*.c)
@@ -77,7 +81,7 @@ while [ $# -gt 0 ]; do
 			cat "$a" >> "$t/user.asm"
 			;;
 		*)
-			die "usage: $cmd [-c] [-o out] [-I dir] [-D n[=v]] [-U n] [-E|-S|-R] [-O0..3|-Os] [-funroll-loops|-funroll-all-loops|-fno-unroll-loops] [-funroll-level=0..4] [-fmax-unrolled-loops=n] [-fno-ansi] [-fpermissive] [-ffreestanding] file.c|file.o|file.ir|file.asm|file.s..."
+			die "usage: $cmd [-c] [-o out] [-I dir] [-D n[=v]] [-U n] [-E|-S|-R] [-O0..3|-Os] [-funroll-loops|-funroll-all-loops|-fno-unroll-loops] [-funroll-level=0..4] [-fmax-unrolled-loops=n] [-fno-ansi] [-fpermissive] [-ffreestanding] [-fsymbol-map=file] file.c|file.o|file.ir|file.asm|file.s..."
 			;;
 	esac
 done
@@ -179,5 +183,9 @@ fi
 
 [ "$stop" = -S ] && emit "$t/f.asm"
 
-"$b/as" < "$t/f.asm" > "$t/out.bin"
+if [ -n "$symmap" ]; then
+	"$b/as" -s "$symmap" < "$t/f.asm" > "$t/out.bin"
+else
+	"$b/as" < "$t/f.asm" > "$t/out.bin"
+fi
 cp "$t/out.bin" "${out:-a.out}"

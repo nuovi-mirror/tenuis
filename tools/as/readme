@@ -1,2 +1,22 @@
 A simple assembler for Tenuis. This is not an optimizer; input assembler
 is compiled 1:1. reads source from stdin and writes binary to stdout.
+
+	as [-s symbolmap] < program.asm > program.bin
+
+-s writes a symbol map listing every label and its address. See the
+symbol maps section of docs/assembler.txt for the format.
+
+disas is the matching disassembler. It reads a program binary and writes
+assembler source that the assembler accepts, using the symbol map to
+bring back label names.
+
+	disas [-m symbolmap] [-l] [-a] [-o output.asm] program.bin
+
+	-m file		- read the symbol map written by as -s
+	-l		- name jump targets that have no symbol (L_xxxxxxxx)
+	-a		- show each instruction's address and raw words in a
+			  comment
+	-o file		- write to file instead of stdout
+
+A program disassembled with its map and assembled again gives back the
+same binary.

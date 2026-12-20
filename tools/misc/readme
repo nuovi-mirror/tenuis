@@ -27,6 +27,8 @@ Flags:
 		-fno-ansi / -std=tenuis	- disable ANSI mode
 		-fpermissive 		- allow non-ISO implicit conversions
 		-ffreestanding		- don't link in libt & libsors
+		-fsymbol-map=file	- write a symbol map of every label to file
+					  (see docs/assembler.txt)
 
 		ignored: -g*, -W*, -pedantic*, -pipe, -m*, -fPIC, -fpic
 		rejected: -l, -L, -shared

@@ -30,6 +30,7 @@ struct opcode_info {
 typedef struct {
 	char name[MAX_LABEL_LEN];
 	word address;
+	int data;		/* 1 when defined in the .data section */
 } Label;
 
 typedef struct {
@@ -129,5 +130,6 @@ void assemble_instruction(const ParsedLine *line);
 void first_pass(char *src);
 void second_pass(char *src);
 void write_output(FILE *file);
+void write_symbols(const char *path);
 
 #endif

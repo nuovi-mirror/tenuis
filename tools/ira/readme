@@ -7,8 +7,9 @@ to compile the source code into Tenuis IR, then use the Tenuis compiler
 pipeline with faber to compile this into Tenuis machine code, eg.
 
 	% make # compile iracc
-	% tenuis bin/iracc <file.ira >file.ir # compile the prograb
+	% tenuis bin/iracc <file.ira >file.ir # compile the program
 	% faber -Ih file.ir runtime/include.c # compile to Tenuis machine code
 	% tenuis a.out # run the compiled program	
 
-currently, this is a basic proof of concept.
+currently, this is a basic proof of concept, being transitioned into
+something usable

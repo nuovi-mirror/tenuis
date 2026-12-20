@@ -6,8 +6,17 @@ AS_OBJS = \
 AS_SRCS = \
 	tools/as/as.c tools/as/helper.c tools/as/parser.c
 
+DISAS_OBJS = \
+	${OBJDIR}/tools/as/disas.o
+
+DISAS_SRCS = \
+	tools/as/disas.c
+
 as: ${AS_OBJS} ${OBJDIR}/tools/as ${OUT}
 	${CC} ${CFLAGS} ${CFLAGS_AS} ${LDFLAGS} -o bin/as ${AS_OBJS}
+
+disas: ${DISAS_OBJS} ${OBJDIR}/tools/as ${OUT}
+	${CC} ${CFLAGS} ${CFLAGS_AS} ${LDFLAGS} -o bin/disas ${DISAS_OBJS}
 
 ${OBJDIR}/tools/as:
 	mkdir -p ${OBJDIR}/tools/as
@@ -20,6 +29,12 @@ ${OBJDIR}/${src:R}.o: ${src} ${OBJDIR}/tools/as
 	${CC} ${CFLAGS} ${CFLAGS_AS} -c ${src} -o ${.TARGET}
 .endfor
 
+.for src in ${DISAS_SRCS}
+${OBJDIR}/${src:R}.o: ${src} ${OBJDIR}/tools/as
+	${CC} ${CFLAGS} ${CFLAGS_AS} -c ${src} -o ${.TARGET}
+.endfor
+
 ${OBJDIR}/tools/as/as.o: h/vm.h tools/as/as.h
 ${OBJDIR}/tools/as/helper.o: h/vm.h tools/as/as.h
 ${OBJDIR}/tools/as/parser.o: h/vm.h tools/as/as.h
+${OBJDIR}/tools/as/disas.o: h/vm.h h/opcodes.def

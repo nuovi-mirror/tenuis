@@ -621,6 +621,7 @@ void first_pass(char *source) {
 				address = (word)absolute;
 			} else address = code_pc;
 			add_label(parsed.label, address);
+			labels[label_count - 1].data = in_data;
 		}
 
 		if (!parsed.mnemonic[0]) continue;
@@ -855,7 +856,62 @@ void write_output(FILE *file) {
 	for (unsigned long i = 0; i < data_count; i++) write_word(file, data[i]);
 }
 
-int main(void) {
+static int label_order(const void *a, const void *b) {
+	const Label *x = *(const Label *const *)a;
+	const Label *y = *(const Label *const *)b;
+
+	if (x->address != y->address) return x->address < y->address ? -1 : 1;
+	if (x->data != y->data) return x->data - y->data;
+
+	return strcmp(x->name, y->name);
+}
+
+/* symbol map thing */
+void write_symbols(const char *path) {
+	FILE *file = fopen(path, "w");
+
+	if (!file) {
+		perror(path);
+		exit(EXIT_FAILURE);
+	}
+
+	const Label **sorted = malloc((label_count ? label_count : 1) * sizeof(*sorted));
+	if (!sorted) asm_error("out of memory");
+
+	for (size_t i = 0; i < label_count; i++) sorted[i] = &labels[i];
+	qsort(sorted, label_count, sizeof(*sorted), label_order);
+
+	fprintf(file, "# tenuis symbol map 1\n");
+	fprintf(file, "# code %lu data %lu\n", (unsigned long)code_count, (unsigned long)data_count);
+
+	for (size_t i = 0; i < label_count; i++)
+		fprintf(file, "%08X %c %s\n", (unsigned int)sorted[i]->address, sorted[i]->data ? 'd' : 'c', sorted[i]->name);
+
+	free(sorted);
+
+	if (ferror(file) || fclose(file) != 0) {
+		fprintf(stderr, "assembler: failed to write symbol map %s\n", path);
+		exit(EXIT_FAILURE);
+	}
+}
+
+static void usage(const char *name) {
+	fprintf(stderr, "usage: %s [-s symbolmap] < source.asm > program.bin\n", name);
+	exit(EXIT_FAILURE);
+}
+
+int main(int argc, char **argv) {
+	const char *symbols = NULL;
+
+	for (int i = 1; i < argc; i++) {
+		if (strcmp(argv[i], "-s") == 0) {
+			if (++i >= argc) usage(argv[0]);
+			symbols = argv[i];
+		} else if (strncmp(argv[i], "-s", 2) == 0 && argv[i][2]) {
+			symbols = argv[i] + 2;
+		} else usage(argv[0]);
+	}
+
 	char *raw = read_stdin();
 	if (!raw) return EXIT_FAILURE;
 
@@ -876,6 +932,7 @@ int main(void) {
 	first_pass(source);
 	second_pass(source_cpy);
 	write_output(stdout);
+	if (symbols) write_symbols(symbols);
 
 	word entry_address = 0;
 	parse_address(entry_name, &entry_address);
@@ -885,6 +942,7 @@ int main(void) {
 	fprintf(stderr, "Entry point: %u\n", (unsigned int)entry_address);
 	if (multi == 0) fprintf(stderr, "Processor memory locks disabled\n");
 	else if (multi == 1) fprintf(stderr, "Processor memory locks enabled\n");
+	if (symbols) fprintf(stderr, "Wrote %zu symbols to %s\n", label_count, symbols);
 
 	free(code);
 	free(data);
