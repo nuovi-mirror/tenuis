@@ -12,7 +12,7 @@
 #define RA_WEIGHT 3		/* the return address: popped once, jumped to once */
 #define MAXCONSTS 12
 
-#define REG_FIRST 5
+#define REG_FIRST 7
 #define REG_LAST 53		/* 54 - 63 reserved */
 #define DREG_FIRST 4		/* d0 - d3 are scratch, like r1 - r4 */
 #define DREG_LAST 15
