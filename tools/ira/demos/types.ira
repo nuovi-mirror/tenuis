@@ -1,0 +1,55 @@
+import "std/io"
+
+// an enum is a set of named ints; the name can be used as a type
+enum Kind { KInt, KFloat, KText }
+
+struct Point {
+	x, y int
+}
+
+// a union: all fields share the same memory
+union Number {
+	i int
+	f float
+}
+
+struct Value {
+	kind Kind
+	n Number
+	label [16]byte
+	at Point
+}
+
+func show(v *Value) {
+	io.print(v->label)
+	io.print(": ")
+	if v->kind == KInt {
+		io.printint(v->n.i)
+	} else if v->kind == KFloat {
+		io.printfloat(v->n.f, 52)
+	}
+	io.print(" at ")
+	io.printint(v->at.x)
+	io.print(",")
+	io.printint(v.at.y)
+	io.println("")
+}
+
+func main() {
+	var vals [2]Value
+
+	vals[0].kind = KInt
+	vals[0].n.i = 42
+	vals[0].label[0] = 'a'
+	vals[0].at.x = 1
+	vals[0].at.y = 2
+
+	vals[1] = vals[0]		// structs can be assigned
+	vals[1].kind = KFloat
+	vals[1].n.f = 2.5
+	vals[1].label[0] = 'b'
+
+	for i := 0; i < 2; i++ { show(&vals[i]) }
+	io.printint(sizeof(Value))
+	io.println("")
+}

@@ -1,0 +1,100 @@
+import "std/io"
+import "std/memory"
+
+struct Node {
+	val int
+	next *Node
+}
+
+struct Item {
+	id int
+	w float
+}
+
+func push(head *Node, v int) *Node {
+	n := new(Node)
+	if n == null { return head }
+	n->val = v
+	n.next = head
+	return n
+}
+
+func sum(n *Node) int {
+	s := 0
+	for n != null {
+		s += n->val
+		n = n->next
+	}
+	return s
+}
+
+func length(n *Node) int {
+	c := 0
+	for p := n; p != null; p = p.next { c++ }
+	return c
+}
+
+func freeall(n *Node) {
+	for n != null {
+		next := n->next
+		mem.free(n)
+		n = next
+	}
+}
+
+func total(a *Item, n int) float {
+	t := 0.0
+	for i := 0; i < n; i++ { t += a[i].w }
+	return t
+}
+
+func main() {
+	var head *Node
+	for i := 1; i <= 10; i++ { head = push(head, i) }
+	io.printint(sum(head))
+	io.print(" ")
+	io.printint(length(head))
+	io.print(" first=")
+	io.printint(head->val)
+	io.print(" second=")
+	io.printint(head->next->val)
+	io.println("")
+	freeall(head)
+
+	var items [4]Item
+	for i := 0; i < 4; i++ {
+		items[i].id = i * 10
+		items[i].w = float(i) + 0.5
+	}
+	io.printint(items[3].id)
+	io.print(" ")
+	io.printfloat(total(items, 4), 52)
+	io.println("")
+
+	p := &items[1]
+	io.printint(p->id)
+	io.print(" ")
+	io.printint(p[1].id)
+	p = p + 2
+	io.print(" ")
+	io.printint(p->id)
+	p--
+	io.print(" ")
+	io.printint(p->id)
+	io.println("")
+
+	// copy through pointers
+	var a Item
+	var b Item
+	a.id = 5
+	a.w = 6.5
+	q := &b
+	*q = a
+	io.printint(b.id)
+	io.print(" ")
+	io.printfloat(b.w, 52)
+	io.println("")
+	items[0] = a
+	io.printint(items[0].id)
+	io.println("")
+}

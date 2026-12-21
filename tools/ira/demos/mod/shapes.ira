@@ -1,0 +1,33 @@
+// A module is one file. Its functions, structs, unions and enums can be
+// used by whoever imports it, unless they are marked private.
+enum Kind { Square, Rect }
+
+struct Shape {
+	kind Kind
+	w, h int
+}
+
+private func check(n int) int		// forward declaration: defined below
+func area(s *Shape) int {
+	return check(s->w) * check(s->h)
+}
+
+private func check(n int) int {
+	if n < 0 { return 0 }
+	return n
+}
+
+func square(n int) *Shape {
+	s := new(Shape)
+	s->kind = Square
+	s->w = n
+	s->h = n
+	return s
+}
+
+func rect(w int, h int) *Shape {
+	s := square(w)
+	s->kind = Rect
+	s->h = h
+	return s
+}

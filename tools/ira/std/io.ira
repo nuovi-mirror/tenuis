@@ -1,44 +1,44 @@
-extern func _io_print(s *byte)
-extern func _io_println(s *byte)
-extern func _io_printint(n int)
-extern func _io_read(s *byte, n int)
-extern func _io_readline(s *byte, n int)
-extern func _io_printfloat(x float, p int)
+private extern func _io_print(s *byte)
+private extern func _io_println(s *byte)
+private extern func _io_printint(n int)
+private extern func _io_read(s *byte, n int)
+private extern func _io_readline(s *byte, n int)
+private extern func _io_printfloat(x float, p int)
 
-func io.print(s *byte) {
+func print(s *byte) {
 	_io_print(s)
 }
 
-func io.println(s *byte) {
+func println(s *byte) {
 	_io_println(s)
 }
 
-func io.printint(n int) {
+func printint(n int) {
 	_io_printint(n)
 }
 
-func io.read(s *byte, n int) {
+func read(s *byte, n int) {
 	_io_read(s, n)
 }
 
-func io.readline(s *byte, n int) {
+func readline(s *byte, n int) {
 	_io_readline(s, n)
 }
 
-func io.newline() {
-	io.println("")
+func newline() {
+	println("")
 }
 
-func io.printlnint(n int) {
-	io.printint(n)
-	io.newline()
+func printlnint(n int) {
+	printint(n)
+	newline()
 }
 
-func io.printfloat(x float, p int) {
+func printfloat(x float, p int) {
 	_io_printfloat(x, p)
 }
 
-func io.printlnfloat(x float, p int) {
-	io.printfloat(x, p)
-	io.newline()
+func printlnfloat(x float, p int) {
+	printfloat(x, p)
+	newline()
 }

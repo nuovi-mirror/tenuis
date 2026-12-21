@@ -1,0 +1,36 @@
+import "std/io"
+import "std/memory"
+import "demos/mod/shapes"		// imported as shapes, the file's name
+import g "demos/mod/shapes"		// ...and again under another name
+
+// forward declarations let functions call each other
+func even(n int) int
+func odd(n int) int
+
+func even(n int) int {
+	if n == 0 { return 1 }
+	return odd(n - 1)
+}
+
+func odd(n int) int {
+	if n == 0 { return 0 }
+	return even(n - 1)
+}
+
+func main() {
+	s := shapes.square(4)
+	r := g.rect(3, 5)
+	io.printint(shapes.area(s) + g.area(r))
+	io.print(" ")
+	io.printint(r->kind == shapes.Rect)
+	io.print(" ")
+	io.printint(sizeof(g.Shape))
+	io.println("")
+	mem.free(s)
+	mem.free(r)
+
+	io.printint(even(10))
+	io.printint(odd(10))
+	io.println("")
+	// shapes.check(1) would not compile: check is private
+}

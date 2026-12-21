@@ -1,24 +1,26 @@
-extern func _mem_fill(d *byte, v int, c int)
-extern func _mem_copy(s *byte, d *byte, n int)
-extern func _mem_alloc(s int) *byte
-extern func _mem_free(p *byte)
+module mem
 
-func mem.fill(d *byte, v int, c int) {
+private extern func _mem_fill(d *byte, v int, c int)
+private extern func _mem_copy(s *byte, d *byte, n int)
+private extern func _mem_alloc(s int) *byte
+private extern func _mem_free(p *byte)
+
+func fill(d *byte, v int, c int) {
 	_mem_fill(d, v, c)
 }
 
-func mem.copy(s *byte, d *byte, n int) {
+func copy(s *byte, d *byte, n int) {
 	_mem_copy(s, d, n)
 }
 
-func mem.zero(d *byte, n int) {
-	mem.fill(d, 0, n)
+func zero(d *byte, n int) {
+	fill(d, 0, n)
 }
 
-func mem.alloc(s int) *byte {
+func alloc(s int) *byte {
 	return _mem_alloc(s)
 }
 
-func mem.free(p *byte) {
+func free(p *byte) {
 	_mem_free(p)
 }

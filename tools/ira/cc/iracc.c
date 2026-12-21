@@ -86,7 +86,7 @@ void next(void) {
 
 	if (alpha(c)) {
 		tk = T_ID;
-		while (alpha(at(pos)) || digit(at(pos)) || (at(pos) == '.' && alpha(at(pos + 1)))) put(&n);
+		while (alpha(at(pos)) || digit(at(pos))) put(&n);
 	} else if (digit(c)) {
 		tk = T_NUM;
 		while (digit(at(pos))) put(&n);
@@ -130,7 +130,8 @@ void next(void) {
 		tk = T_OP;
 		put(&n);
 		if ((d == '=' && (c == ':' || c == '=' || c == '!' || c == '<' || c == '>' || c == '+' || c == '-'))
-		    || (d == c && (c == '&' || c == '|' || c == '+' || c == '-')))
+		    || (d == c && (c == '&' || c == '|' || c == '+' || c == '-'))
+		    || (c == '-' && d == '>'))
 			put(&n);
 	}
 	text[n] = (byte)0;
@@ -148,21 +149,32 @@ byte *irname(word t) {
 	if (t == Y_BPTR) return "Byte Pointer";
 	if (t == Y_DPTR) return "DWord Pointer";
 	if (t == Y_FLT) return "Double";
+	if (t >= Y_AGG) return "Word Pointer";		/* a struct or union, or a pointer to one */
 	return "Word";
 }
 
-bool isptr(word t) { return t == Y_WPTR || t == Y_BPTR || t == Y_DPTR; }
+/* a struct or union value: the IR only sees its address */
+bool isagg(word t) { return t >= Y_AGG && t < Y_SPTR; }
+bool issptr(word t) { return t >= Y_SPTR && t < Y_SPTR + MAXAGG; }
 
-/* the type of what a pointer points at (as a value) */
-word elemtype(word p) { return p == Y_DPTR ? Y_FLT : Y_INT; }
+bool isptr(word t) { return t == Y_WPTR || t == Y_BPTR || t == Y_DPTR || issptr(t); }
+
+/* the type of what a pointer points at (as a value); for a pointer to a struct that is the struct */
+word elemtype(word p) {
+	if (issptr(p)) return p - Y_SPTR + Y_AGG;
+	return p == Y_DPTR ? Y_FLT : Y_INT;
+}
 
 /* The IR's Offset moves a Byte Pointer by bytes and a Word Pointer by words,
  * but a DWord Pointer by words too, so an index into floats is doubled first. */
 word scaled(word p, word i) {
-	word t;
-	if (vt[p] != Y_DPTR) return i;
+	word t, w = 2;
+	if (issptr(vt[p])) {
+		w = aggs[vt[p] - Y_SPTR].size / 4;
+		if (w == 1) return i;
+	} else if (vt[p] != Y_DPTR) return i;
 	t = newvar(Y_INT);
-	out("\tMultiply "); var(i); out(", 2 -> "); var(t); out("\n");
+	out("\tMultiply "); var(i); out(", "); num(w); out(" -> "); var(t); out("\n");
 	return t;
 }
 
@@ -265,12 +277,147 @@ void move(word d, word s) { out("\tMove "); var(s); out(" -> "); var(d); out("\n
 
 /* symbols */
 
-word lookup(byte *name) {
+/* the symbol called name, or nsyms if there is none */
+word findsym(byte *name) {
 	word i = nsyms;
 	while (i > 0) { i--; if (same(syms[i].name, name)) return i; }
-	fail("undeclared variable");
+	return nsyms;
+}
+
+word lookup(byte *name) {
+	word i = findsym(name);
+	if (i == nsyms) fail("undeclared variable");
+	return i;
+}
+
+/* modules */
+
+/* the module that this module calls name: an import, or itself; NOMOD if none */
+word findalias(byte *name) {
+	word i;
+	for (i = 0; i < nimps; i++) if (imps[i].owner == cur && same(imps[i].alias, name)) return imps[i].mod;
+	if (same(name, mods[cur].modname)) return cur;
+	return NOMOD;
+}
+
+void peekname(void) {
+	word i = pos, n = 0, m;
+	copystr(text, qname);
+	qdot = false; qmod = cur;
+	if (tk != T_ID || nextch() != '.' || findsym(text) != nsyms) return;
+	m = findalias(text);
+	if (m == NOMOD) return;
+	while (at(i) == ' ' || at(i) == '\t') i++;
+	i++;				/* the dot */
+	while (at(i) == ' ' || at(i) == '\t') i++;
+	if (!alpha(at(i))) return;
+	while ((alpha(at(i)) || digit(at(i))) && n < 31) qname[n++] = src[i++];
+	qname[n] = (byte)0;
+	qdot = true; qmod = m;
+}
+
+/* read the name that peekname looked at */
+void eatname(void) {
+	next();
+	if (qdot) { next(); next(); }
+}
+
+/* a name from another module must be public */
+void needpublic(word m, bool priv) {
+	if (m != cur && priv) fail("this name is private to its module");
+}
+
+/* structs, unions and enums */
+
+/* the id of the struct or union called name in module m, or NOAGG */
+word findaggin(word m, byte *name) {
+	word i;
+	for (i = 0; i < naggs; i++) {
+		if (aggs[i].mod != m || !same(aggs[i].name, name)) continue;
+		needpublic(m, aggs[i].priv);
+		return i;
+	}
+	return NOAGG;
+}
+
+/* the id of the struct or union called here, which is read; or NOAGG and nothing is */
+word aggname(void) {
+	word k;
+	if (tk != T_ID) return NOAGG;
+	peekname();
+	k = findaggin(qmod, qname);
+	if (k != NOAGG) eatname();
+	return k;
+}
+
+/* is there an enum type here? if so, read it */
+bool enumname(void) {
+	word i;
+	if (tk != T_ID) return false;
+	peekname();
+	for (i = 0; i < nenums; i++) {
+		if (enames[i].mod != qmod || !same(enames[i].name, qname)) continue;
+		needpublic(qmod, enames[i].priv);
+		eatname();
+		return true;
+	}
+	return false;
+}
+
+/* the index of the enum constant called name in module m, or nconsts */
+word findconstin(word m, byte *name) {
+	word i;
+	for (i = 0; i < nconsts; i++) {
+		if (consts[i].mod != m || !same(consts[i].name, name)) continue;
+		needpublic(m, consts[i].priv);
+		return i;
+	}
+	return nconsts;
+}
+
+/* the index of the field called name of aggregate sid, or nfields */
+word findfield(word sid, byte *name) {
+	word i;
+	for (i = aggs[sid].first; i < aggs[sid].first + aggs[sid].nfields; i++) if (same(fields[i].name, name)) return i;
+	return nfields;
+}
+
+bool isenumin(word m, byte *name) {
+	word i;
+	for (i = 0; i < nenums; i++) if (enames[i].mod == m && same(enames[i].name, name)) return true;
+	return false;
+}
+
+/* does a type name (struct, union or enum) start here? */
+bool namedtype(void) {
+	word i;
+	if (tk != T_ID) return false;
+	peekname();
+	if (findaggin(qmod, qname) != NOAGG) return true;
+	for (i = 0; i < nenums; i++) if (enames[i].mod == qmod && same(enames[i].name, qname)) return true;
+	return false;
+}
+
+/* a number or an enum constant, and the token after it */
+word constnum(void) {
+	word n, k;
+	if (tk == T_NUM) { n = number(text); next(); return n; }
+	if (tk == T_ID) {
+		peekname();
+		k = findconstin(qmod, qname);
+		if (k != nconsts) { n = consts[k].value; eatname(); return n; }
+	}
+	fail("expected a number or an enum constant");
 	return 0;
 }
+
+/* the same address as a, but with type t (the IR does not tell them apart) */
+word retag(word a, word t) {
+	word d = newvar(t);
+	move(d, a);
+	return d;
+}
+
 
 void declare(byte *name, word id, word type, word kind) {
 	if (nsyms >= 256 || lenofstr(name) > 31) fail("too many or too long names");
@@ -294,8 +441,15 @@ bool addrtaken(byte *name) {
 }
 
 word coerce(word e, word t) {
+	word d;
 	if (vt[e] == t) return e;
 	if (vt[e] == Y_NULL && isptr(t)) return e;
+	if (t == Y_BPTR && issptr(vt[e])) {		/* a struct pointer is a *byte as well, as in C's void * */
+		d = newvar(Y_BPTR);
+		out("\tConvert "); var(e); out(" Into Byte Pointer -> "); var(d); out("\n");
+		return d;
+	}
+	if (isagg(vt[e])) fail("a struct or union is not a value here; use & to point to it");
 	if ((vt[e] == Y_INT && t == Y_FLT) || (vt[e] == Y_FLT && t == Y_INT)) fail("type mismatch: use float() or int() to convert");
 	fail("type mismatch");
 	return 0;
@@ -325,11 +479,22 @@ word number(byte *s) {
 	return n;
 }
 
-struct fun *findfun(byte *name) {
+/* the function called name that module m declares, or null */
+struct fun *findfunin(word m, byte *name) {
 	word i;
-	for (i = 0; i < nfuns; i++) if (same(funs[i].name, name)) return &funs[i];
+	for (i = 0; i < nfuns; i++) if (funs[i].mod == m && same(funs[i].name, name)) return &funs[i];
 	return null;
 }
+
+/* ... and one that this module may call: other modules only show their public functions */
+struct fun *funin(word m, byte *name) {
+	struct fun *f = findfunin(m, name);
+	if (f != null) needpublic(m, f->priv);
+	return f;
+}
+
+/* a function of the current module */
+struct fun *findfun(byte *name) { return findfunin(cur, name); }
 
 /* memory stuff */
 
@@ -340,26 +505,31 @@ word index(word a) {
 	expect("[");
 	i = coerce(expr(1), Y_INT);
 	expect("]");
-	d = newvar(vt[a]);
+	d = newvar(issptr(vt[a]) ? elemtype(vt[a]) : vt[a]);
 	i = scaled(a, i);
 	out("\tOffset "); var(a); out(" By "); var(i); out(" -> "); var(d); out("\n");
 	return d;
 }
 
-/* the value at address a; bytes are widened to int */
-word load(word a) {
-	word t, d;
+/* the value of type t at address a; bytes are widened to int. A pointer is
+ * loaded from a Word Pointer as t, so t says what the address holds */
+word loadt(word a, word t) {
+	word b, d;
+	if (isagg(t)) fail("a struct or union is not a value here; use one of its fields or & to point to it");
 	if (vt[a] == Y_BPTR) {
-		t = bytevar();
-		out("\tLoad "); var(a); out(" -> "); var(t); out("\n");
+		b = bytevar();
+		out("\tLoad "); var(a); out(" -> "); var(b); out("\n");
 		d = newvar(Y_INT);
-		out("\tConvert "); var(t); out(" Into Word -> "); var(d); out("\n");
+		out("\tConvert "); var(b); out(" Into Word -> "); var(d); out("\n");
 		return d;
 	}
-	d = newvar(elemtype(vt[a]));
+	d = newvar(t);
 	out("\tLoad "); var(a); out(" -> "); var(d); out("\n");
 	return d;
 }
+
+/* the value at address a */
+word load(word a) { return loadt(a, elemtype(vt[a])); }
 
 void store(word a, word v) {
 	word t;
@@ -377,13 +547,98 @@ word rvalue(word s) {
 	return syms[s].id;
 }
 
+/* structs and unions */
+
+/* n words of zeroed stack memory: a Word Pointer */
+word allocwords(word n) {
+	word v = newvar(Y_WPTR);
+	out("\tAllocate Words "); num(n); out(" Aligned Word -> "); var(v); out("\n");
+	zero(v, n);
+	return v;
+}
+
+/* *d = *s for two structs or unions of the same type, word by word */
+void copyagg(word d, word s) {
+	word top = newlabel(), end = newlabel();
+	word i = newvar(Y_INT), sp = newvar(Y_WPTR), dp = newvar(Y_WPTR), w = newvar(Y_INT);
+	word kd = isagg(vt[d]) ? vt[d] - Y_AGG : vt[d] - Y_SPTR;	/* d may be a pointer, from *p = x */
+	if (kd != vt[s] - Y_AGG) fail("type mismatch: not the same struct or union");
+	set(i, 0);
+	label(top);
+	out("\tGoto .G"); num(end); out(" If "); var(i); out(" >= "); num(aggs[kd].size / 4); out("\n");
+	out("\tOffset "); var(s); out(" By "); var(i); out(" -> "); var(sp); out("\n");
+	out("\tLoad "); var(sp); out(" -> "); var(w); out("\n");
+	out("\tOffset "); var(d); out(" By "); var(i); out(" -> "); var(dp); out("\n");
+	out("\tStore "); var(w); out(" Into "); var(dp); out("\n");
+	out("\tAdd "); var(i); out(", 1 -> "); var(i); out("\n");
+	jump(top);
+	label(end);
+}
+
+word fieldaddr(word a, word fi) {
+	word w = fields[fi].offset / 4, t = fields[fi].type, k = fields[fi].kind;
+	word d, ap;
+
+	plplace = false;
+	if (k == F_VAL || k == F_ARR) {
+		/* reach the field through a Word Pointer, then look at it as what it is */
+		ap = newvar(Y_WPTR);
+		if (w) { out("\tOffset "); var(a); out(" By "); num(w); out(" -> "); var(ap); out("\n"); }
+		else move(ap, a);
+		if (k == F_VAL) {
+			plplace = true; plt = t;
+			if (t != Y_FLT) return ap;
+			d = newvar(Y_DPTR);
+		} else {
+			if (t == Y_WPTR) return ap;
+			d = newvar(t);
+		}
+		out("\tConvert "); var(ap); out(" Into "); out(t == Y_BPTR ? "Byte" : "DWord"); out(" Pointer -> "); var(d); out("\n");
+		return d;
+	}
+	d = newvar(t);			/* a struct, or the first of an array of them */
+	if (w) { out("\tOffset "); var(a); out(" By "); num(w); out(" -> "); var(d); out("\n"); }
+	else move(d, a);
+	return d;
+}
+
+word postfix(word a, bool place) {
+	word sid, fi, t;
+	bool arrow;
+
+	plplace = false;
+	while (is("[") || is(".") || is("->")) {
+		if (plplace) { a = loadt(a, plt); plplace = false; }
+		if (is("[")) {
+			a = index(a);
+			if (isagg(vt[a])) continue;		/* an element that is a struct */
+			plplace = true; plt = elemtype(vt[a]);
+			continue;
+		}
+		arrow = is("->");
+		next();
+		if (tk != T_ID) fail("expected a field name");
+		t = vt[a];
+		if (issptr(t)) sid = t - Y_SPTR;
+		else if (isagg(t) && !arrow) sid = t - Y_AGG;
+		else if (arrow && isagg(t)) fail("use . on a struct, -> is for pointers");
+		else fail("not a struct, union or pointer to one");
+		fi = findfield(sid, text);
+		if (fi == nfields) fail("no such field");
+		next();
+		a = fieldaddr(a, fi);
+	}
+	if (plplace && !place) { a = loadt(a, plt); plplace = false; }
+	return a;
+}
+
 /* expressions */
 
 /* call of f, current token is "("; the result goes to *d if wanted */
 word call(struct fun *f, bool wanted) {
 	word args[8];
 	word n = 0, i, d = 0;
-	if (f == null) fail("unknown function (declare it before use)");
+	if (f == null) fail("unknown function (define it first, or declare it with a forward declaration)");
 	expect("(");
 	while (!is(")")) {
 		if (n >= 8) fail("too many arguments");
@@ -392,9 +647,12 @@ word call(struct fun *f, bool wanted) {
 	}
 	expect(")");
 	if (n != f->nparams) fail("wrong number of arguments");
-	for (i = 0; i < n; i++) args[i] = coerce(args[i], (word)f->ptypes[i]);
+	for (i = 0; i < n; i++) {
+		if (isagg(vt[args[i]])) fail("a struct or union cannot be passed by value; pass &x");
+		args[i] = coerce(args[i], (word)f->ptypes[i]);
+	}
 	if (wanted) { if (!f->ret) fail("function has no result"); d = newvar((word)f->rtype); }
-	out("\tCall Function ira_"); out(f->name); out(" (");
+	out("\tCall Function ira_"); out(f->cname); out(" (");
 	/* a call with no arguments is "()", not "(None)" */
 	for (i = 0; i < n; i++) { if (i) out(", "); var(args[i]); }
 	out(")");
@@ -407,19 +665,30 @@ word call(struct fun *f, bool wanted) {
 /* "&" was just accepted: &x, &a[i], or &a (the same as a) */
 word addrof(void) {
 	byte name[256];
-	word s;
+	word s, a;
 	if (tk != T_ID) fail("cannot take the address of this");
 	copystr(text, name);
 	next();
 	s = lookup(name);
-	if (is("[")) return index(rvalue(s));
+	if (is("[") || is(".") || is("->")) {
+		a = postfix(rvalue(s), true);
+		if (plplace) {
+			if (plt != Y_INT && plt != Y_FLT) fail("cannot take the address of a pointer");
+			return a;
+		}
+		if (isagg(vt[a])) return retag(a, vt[a] - Y_AGG + Y_SPTR);
+		if (isptr(vt[a])) return a;		/* &a.arr is a.arr */
+		fail("cannot take the address of this");
+	}
+	if (syms[s].kind == K_AGG) return retag(syms[s].id, syms[s].type - Y_AGG + Y_SPTR);
 	if (syms[s].kind == K_MEM || syms[s].kind == K_ARR) return syms[s].id;
 	fail("cannot take the address of this variable");
 	return 0;
 }
 
 word atom(void) {
-	word d, s;
+	word d, s, k, n, b, c, w;
+	struct fun *f;
 	byte name[256];
 
 	if (tk == T_NUM) {
@@ -451,10 +720,72 @@ word atom(void) {
 		expect(")");
 		return convert(d, s);
 	}
+	if (is("sizeof")) {			/* sizeof(int), sizeof(Point) ... in bytes */
+		next();
+		expect("(");
+		k = NOAGG;
+		if (accept("int")) n = 4;
+		else if (accept("float")) n = 8;
+		else if (accept("byte")) n = 1;
+		else {
+			k = aggname();
+			if (k == NOAGG) fail("sizeof needs int, float, byte, or the name of a struct or union");
+			if (!aggs[k].done) fail("this struct or union is not complete yet");
+			n = aggs[k].size;
+		}
+		expect(")");
+		d = newvar(Y_INT);
+		set(d, n);
+		return d;
+	}
+	if (is("new")) {			/* new(Point): a zeroed Point on the heap, or null */
+		next();
+		expect("(");
+		k = aggname();
+		if (k == NOAGG) fail("new needs the name of a struct or union");
+		if (!aggs[k].done) fail("this struct or union is not complete yet");
+		expect(")");
+		n = aggs[k].size / 4;
+		b = newvar(Y_BPTR); c = newvar(Y_INT); w = newvar(Y_WPTR); d = newlabel();
+		set(c, (n + 3) / 4);		/* the allocator counts in units of four words */
+		out("\tMove Null -> "); var(w); out("\n");
+		out("\tCall Function ira__mem_alloc ("); var(c); out(") -> "); var(b); out("\n");
+		jumpzero(d, b, "==");
+		out("\tConvert "); var(b); out(" Into Word Pointer Aligned -> "); var(w); out("\n");
+		zero(w, n);
+		label(d);
+		return retag(w, Y_SPTR + k);
+	}
 	copystr(text, name);
 	next();
 	if (is("(")) return call(findfun(name), true);
-	s = lookup(name);
+	s = findsym(name);
+	if (s == nsyms && is(".") && findalias(name) != NOMOD) {	/* module.name */
+		k = findalias(name);
+		next();
+		if (tk != T_ID) fail("expected a name after .");
+		copystr(text, name);
+		next();
+		if (is("(")) {
+			f = funin(k, name);
+			if (f == null) fail("this module has no such function");
+			return call(f, true);
+		}
+		k = findconstin(k, name);
+		if (k == nconsts) fail("this module has no such function or constant");
+		d = newvar(Y_INT);
+		set(d, consts[k].value);
+		return d;
+	}
+	if (s == nsyms) {			/* not a variable: an enum constant? */
+		k = findconstin(cur, name);
+		if (k == nconsts) fail("undeclared variable");
+		d = newvar(Y_INT);
+		set(d, consts[k].value);
+		return d;
+	}
+	if (syms[s].kind == K_AGG && !aggok && !is(".") && !is("->"))
+		fail("a struct or union is not a value here; use one of its fields or & to point to it");
 	return rvalue(s);
 }
 
@@ -476,12 +807,12 @@ word primary(void) {
 	if (accept("*")) {
 		a = primary();
 		if (!isptr(vt[a])) fail("cannot dereference a number");
+		if (issptr(vt[a])) return retag(a, elemtype(vt[a]));	/* only good for *p = *q or .field */
 		return load(a);
 	}
 	if (accept("&")) return addrof();
 	a = atom();
-	if (is("[")) return load(index(a));
-	return a;
+	return postfix(a, false);
 }
 
 word prec(void) {
@@ -577,6 +908,7 @@ word expr(word minprec) {
 /* a new variable of type t, set from e (or zero if !init) */
 void define(byte *name, word t, word e, bool init) {
 	word v;
+	if (isagg(t)) fail("a struct or union cannot be copied into a new variable; declare it with var, then assign it");
 	if ((t == Y_INT || t == Y_FLT) && addrtaken(name)) {	/* a memory cell, so that &name works */
 		v = newvar(t == Y_FLT ? Y_DPTR : Y_WPTR);
 		out("\tAllocate Words "); out(t == Y_FLT ? "2" : "1"); out(" Aligned Word -> "); var(v); out("\n");
@@ -594,16 +926,24 @@ void define(byte *name, word t, word e, bool init) {
 	declare(name, v, t, K_REG);
 }
 
-/* int, float, *int, *byte or *float */
+/* int, float, *int, *byte, *float, or a name: an enum is an int, and a struct
+ * or union is itself (Y_AGG + id), or when after a * the pointer (Y_SPTR + id) */
 word ptype(void) {
+	word k;
 	if (accept("*")) {
 		if (accept("int")) return Y_WPTR;
 		if (accept("byte")) return Y_BPTR;
 		if (accept("float")) return Y_DPTR;
-		fail("expected int, byte or float after *");
+		k = aggname();
+		if (k != NOAGG) return Y_SPTR + k;
+		if (enumname()) return Y_WPTR;
+		fail("expected int, byte, float or a struct or union after *");
 	}
 	if (is("byte")) fail("byte is only used as *byte or [N]byte; use int for a character");
 	if (accept("float")) return Y_FLT;
+	k = aggname();
+	if (k != NOAGG) return Y_AGG + k;
+	if (enumname()) return Y_INT;
 	expect("int");
 	return Y_INT;
 }
@@ -632,18 +972,22 @@ void target(void) {
 	if (accept("*")) {
 		a = primary();
 		if (!isptr(vt[a])) fail("cannot dereference a number");
-		lvk = L_MEM; lvv = a; lvt = vt[a];
+		if (issptr(vt[a])) { lvk = L_AGG; lvv = a; lvt = elemtype(vt[a]); return; }	/* *p = q copies a struct */
+		lvk = L_MEM; lvv = a; lvt = vt[a]; lve = elemtype(lvt);
 		return;
 	}
 	if (tk != T_ID) fail("expected a statement");
 	copystr(text, name);
 	next();
 	s = lookup(name);
-	if (is("[")) {
-		a = index(rvalue(s));
-		lvk = L_MEM; lvv = a; lvt = vt[a];
+	if (is("[") || is(".") || is("->")) {
+		a = postfix(rvalue(s), true);
+		if (plplace) { lvk = L_MEM; lvv = a; lvt = vt[a]; lve = plt; }
+		else if (isagg(vt[a])) { lvk = L_AGG; lvv = a; lvt = vt[a]; }
+		else fail("cannot assign to this");
 	} else if (syms[s].kind == K_ARR) fail("cannot assign to an array");
-	else if (syms[s].kind == K_MEM) { lvk = L_MEM; lvv = syms[s].id; lvt = vt[syms[s].id]; }
+	else if (syms[s].kind == K_AGG) { lvk = L_AGG; lvv = syms[s].id; lvt = syms[s].type; }
+	else if (syms[s].kind == K_MEM) { lvk = L_MEM; lvv = syms[s].id; lvt = vt[syms[s].id]; lve = elemtype(lvt); }
 	else { lvk = L_REG; lvv = syms[s].id; lvt = syms[s].type; }
 }
 
@@ -651,7 +995,8 @@ void target(void) {
 void simple(void) {
 	byte name[256];
 	byte op[4];
-	word e, cur, r;
+	word e, old, r, m;
+	struct fun *f;
 	byte c;
 
 	if (tk == T_ID) {
@@ -660,6 +1005,18 @@ void simple(void) {
 			copystr(text, name);
 			next();
 			call(findfun(name), false);
+			return;
+		}
+		if (c == '.' && findsym(text) == nsyms && findalias(text) != NOMOD) {	/* module.function(...) */
+			m = findalias(text);
+			next();
+			expect(".");
+			if (tk != T_ID) fail("expected a function name");
+			copystr(text, name);
+			next();
+			f = funin(m, name);
+			if (f == null) fail("this module has no such function");
+			call(f, false);
 			return;
 		}
 		if (c == ':') {
@@ -673,16 +1030,25 @@ void simple(void) {
 		}
 	}
 	target();
+	if (lvk == L_AGG) {			/* a = b copies a whole struct or union */
+		expect("=");
+		aggok = true;
+		e = expr(1);
+		aggok = false;
+		if (!isagg(vt[e])) fail("type mismatch: a struct or union can only be assigned another one");
+		copyagg(lvv, e);
+		return;
+	}
 	if (accept("=")) {
 		e = expr(1);
 		if (lvk == L_REG) move(lvv, coerce(e, lvt));
-		else store(lvv, coerce(e, elemtype(lvt)));
+		else store(lvv, coerce(e, lve));
 		return;
 	}
 	if (is("++") || is("--")) {
 		op[0] = text[0]; op[1] = (byte)0;
 		next();
-		if ((lvk == L_REG ? lvt : elemtype(lvt)) == Y_FLT) {
+		if ((lvk == L_REG ? lvt : lve) == Y_FLT) {
 			e = newvar(Y_FLT);
 			out("\tMove 0x3FF0000000000000 -> "); var(e); out("\n");	/* 1.0 */
 		} else { e = newvar(Y_INT); set(e, 1); }
@@ -696,9 +1062,9 @@ void simple(void) {
 		binop(op, lvv, coerce(e, Y_INT), lvv);
 		return;
 	}
-	cur = lvk == L_REG ? lvv : load(lvv);
-	r = newvar(lvk == L_REG ? lvt : elemtype(lvt));
-	arith(op, cur, e, r);
+	old = lvk == L_REG ? lvv : loadt(lvv, lve);
+	r = newvar(lvk == L_REG ? lvt : lve);
+	arith(op, old, e, r);
 	if (lvk == L_REG) move(lvv, r); else store(lvv, r);
 }
 
@@ -746,27 +1112,42 @@ void statement(word brk, word cont) {
 	if (accept("var")) {
 		byte name[256];
 		word v, e, t, n;
-		bool typed = false;
+		bool typed = false, done = false;
 		copystr(text, name); next();
 		if (accept("[")) {		/* var a [N]int  or  [N]byte */
-			if (tk != T_NUM) fail("the size of an array must be a number");
-			n = number(text);
-			next();
+			n = constnum();
 			expect("]");
-			if (accept("int")) t = Y_WPTR;
+			if (n < 1) fail("bad array size");
+			t = aggname();
+			if (t != NOAGG) {		/* an array of structs or unions */
+				if (!aggs[t].done) fail("this struct or union is not complete yet");
+				if (is("=")) fail("arrays cannot have an initializer");
+				v = retag(allocwords(n * (aggs[t].size / 4)), Y_SPTR + t);
+				declare(name, v, Y_SPTR + t, K_ARR);
+				done = true;
+			} else if (enumname()) t = Y_WPTR;
+			else if (accept("int")) t = Y_WPTR;
 			else if (accept("byte")) t = Y_BPTR;
 			else if (accept("float")) t = Y_DPTR;
-			else { fail("the elements of an array are int, byte or float"); t = 0; }
-			if (n < 1) fail("bad array size");
-			if (is("=")) fail("arrays cannot have an initializer");
-			v = newvar(t);
-			out("\tAllocate "); out(t == Y_BPTR ? "Bytes " : "Words "); num(t == Y_DPTR ? n * 2 : n);
-			out(" Aligned Word -> "); var(v); out("\n");
-			zero(v, n);
-			declare(name, v, t, K_ARR);
+			else { fail("the elements of an array are int, byte, float, a struct or a union"); t = 0; }
+			if (!done) {
+				if (is("=")) fail("arrays cannot have an initializer");
+				v = newvar(t);
+				out("\tAllocate "); out(t == Y_BPTR ? "Bytes " : "Words "); num(t == Y_DPTR ? n * 2 : n);
+				out(" Aligned Word -> "); var(v); out("\n");
+				zero(v, n);
+				declare(name, v, t, K_ARR);
+			}
 		} else {
 			t = Y_INT;
-			if (is("int") || is("byte") || is("float") || is("*")) { t = ptype(); typed = true; }
+			if (is("int") || is("byte") || is("float") || is("*") || namedtype()) { t = ptype(); typed = true; }
+			if (isagg(t)) {		/* var p Point */
+				t -= Y_AGG;
+				if (!aggs[t].done) fail("this struct or union is not complete yet");
+				if (is("=")) fail("a struct or union cannot have an initializer; assign its fields");
+				v = retag(allocwords(aggs[t].size / 4), Y_AGG + t);
+				declare(name, v, Y_AGG + t, K_AGG);
+			} else
 			if (accept("=")) {
 				e = expr(1);
 				if (!typed) t = vt[e];
@@ -810,37 +1191,81 @@ void block(word brk, word cont) {
 	nsyms = mark;
 }
 
-void function(bool ext) {
-	struct fun *f;
+/* work out the IR name of f, which was just added as the last function */
+void declfun(struct fun *f, byte *name) {
+	word i, n, j;
+	if (f->ext || cur == 1) copystr(name, f->cname);	/* C's names, and the program's own */
+	else {
+		copystr(mods[cur].prefix, f->cname);
+		n = lenofstr(f->cname);
+		f->cname[n++] = (byte)'.';
+		for (j = 0; name[j] != 0; j++) f->cname[n++] = name[j];
+		f->cname[n] = (byte)0;
+	}
+	for (i = 0; i + 1 < nfuns; i++)
+		if (same(funs[i].cname, f->cname)) fail("another function in the program has this IR name");
+}
+
+void function(bool ext, bool priv) {
+	struct fun sig;
+	struct fun *f, *prev;
 	word i, t, v, c;
-	byte pname[256];
+	byte pname[256], name[32];
+	bool body;
 
 	expect("func");
-	if (tk != T_ID || nfuns >= 256 || lenofstr(text) > 31 || findfun(text) != null) fail("bad function name");
-	f = &funs[nfuns++];
-	copystr(text, f->name);
+	if (tk != T_ID || lenofstr(text) > 31) fail("bad function name");
+	copystr(text, name);
 	next();
+	if (is(".")) fail("a function is declared without a module prefix: its module is its file");
 
+	sig.nparams = 0; sig.ret = false; sig.rtype = (byte)0;
 	nsyms = 0;
 	expect("(");
 	while (!is(")")) {
-		if (tk != T_ID || f->nparams >= 8) fail("bad parameter");
+		if (tk != T_ID || sig.nparams >= 8) fail("bad parameter");
 		copystr(text, pname);
 		next();
 		t = ptype();
+		if (isagg(t)) fail("a struct or union cannot be passed by value; take a pointer to it");
 		v = mkvar(t);
 		declare(pname, v, t, K_REG);
-		f->ptypes[f->nparams++] = (byte)t;
+		sig.ptypes[sig.nparams++] = (byte)t;
 		if (!accept(",")) break;
 	}
 	expect(")");
-	if (is("int") || is("float") || is("*")) { f->ret = true; f->rtype = (byte)ptype(); }
+	if (is("int") || is("float") || is("*") || namedtype()) {
+		sig.ret = true; sig.rtype = (byte)ptype();
+		if (isagg(sig.rtype)) fail("a struct or union cannot be returned by value; return a pointer to it");
+	}
+	body = is("{");
+	if (ext && body) fail("an extern function has no body");
+
+	prev = findfun(name);
+	if (prev != null) {			/* it can only be a forward declaration, now defined */
+		if (!prev->fwd) fail("this function is already defined");
+		if (!body) fail("this function is already declared");
+		if (prev->priv != priv) fail("the definition is not as public or private as the declaration");
+		if (prev->nparams != sig.nparams || prev->ret != sig.ret || prev->rtype != sig.rtype) fail("this does not match the declaration of the function");
+		for (i = 0; i < sig.nparams; i++)
+			if (prev->ptypes[i] != sig.ptypes[i]) fail("this does not match the declaration of the function");
+		f = prev;
+		f->fwd = false;
+	} else {
+		if (nfuns >= MAXFUNS) fail("too many functions");
+		f = &funs[nfuns++];
+		copystr(name, f->name);
+		f->mod = cur; f->priv = priv; f->ext = ext; f->fwd = !ext && !body;
+		f->nparams = sig.nparams; f->ret = sig.ret; f->rtype = sig.rtype;
+		for (i = 0; i < sig.nparams; i++) f->ptypes[i] = sig.ptypes[i];
+		declfun(f, name);
+	}
 	hasret = f->ret;
 	rettype = (word)f->rtype;
 
-	if (ext) return;
+	if (ext || !body) return;
 
-	out("\nFunction ("); out(hasret ? irname(rettype) : "None"); out(") ira_"); out(f->name); out(" (");
+	out("\nFunction ("); out(hasret ? irname(rettype) : "None"); out(") ira_"); out(f->cname); out(" (");
 	if (f->nparams == 0) out("None");
 	for (i = 0; i < f->nparams; i++) { if (i) out(", "); out(irname((word)syms[i].type)); out(" "); var(syms[i].id); }
 	out(")\n");
@@ -858,7 +1283,130 @@ void function(bool ext) {
 	block(0, 0);
 	if (!hasret) out("\tReturn (None)\n");
 	else out(isptr(rettype) ? "\tReturn (Null)\n" : rettype == Y_FLT ? "\tReturn (0x0000000000000000)\n" : "\tReturn (0)\n");
-	out("Finish Function ira_"); out(f->name); out("\n");
+	out("Finish Function ira_"); out(f->cname); out("\n");
+}
+
+/* struct, union and enum declarations */
+
+/* field name of aggregate sid; size is its size in bytes, a multiple of 4 */
+void addfield(word sid, byte *name, word kind, word type, word count, word size) {
+	struct agg *a = &aggs[sid];
+	struct field *f;
+	if (nfields >= MAXFIELDS) fail("too many fields");
+	if (lenofstr(name) > 31) fail("field name too long");
+	if (findfield(sid, name) != nfields) fail("this field is already declared");
+	f = &fields[nfields++];
+	copystr(name, f->name);
+	f->type = (byte)type;
+	f->kind = (byte)kind;
+	f->count = count;
+	f->offset = a->isunion ? 0 : a->size;
+	if (a->isunion) { if (size > a->size) a->size = size; }
+	else a->size += size;
+	a->nfields++;
+}
+
+void aggdecl(bool isunion, bool priv) {
+	struct ename names[8];
+	word sid, nn, i, kind, type, count, size, k;
+
+	if (tk != T_ID || lenofstr(text) > 31) fail("expected a name");
+	if (findaggin(cur, text) != NOAGG || isenumin(cur, text)) fail("this type is already declared");
+	if (naggs >= MAXAGG) fail("too many structs and unions");
+	sid = naggs++;
+	copystr(text, aggs[sid].name);
+	aggs[sid].mod = cur;
+	aggs[sid].priv = priv;
+	aggs[sid].isunion = isunion;
+	aggs[sid].first = nfields;
+	aggs[sid].size = 0;
+	aggs[sid].nfields = 0;
+	aggs[sid].done = false;
+	next();
+	expect("{");
+	while (!is("}")) {
+		if (tk == T_EOF) fail("missing }");
+		if (accept(";")) continue;
+		nn = 0;
+		for (;;) {			/* a, b, c */
+			if (tk != T_ID) fail("expected a field name");
+			if (nn >= 8) fail("too many names in one field declaration");
+			if (lenofstr(text) > 31) fail("field name too long");
+			copystr(text, names[nn++].name);
+			next();
+			if (!accept(",")) break;
+		}
+		count = 0;
+		if (accept("[")) {		/* [N]int, [N]byte, [N]float, [N]Name */
+			count = constnum();
+			if (count < 1) fail("bad array size");
+			expect("]");
+			k = aggname();
+			if (k != NOAGG) {
+				if (!aggs[k].done) fail("a struct or union cannot contain itself; use a pointer");
+				kind = F_AARR; type = Y_SPTR + k; size = count * aggs[k].size;
+			} else {
+				kind = F_ARR;
+				if (enumname()) type = Y_WPTR;
+				else if (accept("int")) type = Y_WPTR;
+				else if (accept("byte")) type = Y_BPTR;
+				else if (accept("float")) type = Y_DPTR;
+				else { fail("the elements of an array are int, byte, float, a struct or a union"); type = 0; }
+				if (type == Y_BPTR) size = (count + 3) / 4 * 4;
+				else size = count * (type == Y_DPTR ? 8 : 4);
+			}
+		} else {
+			type = ptype();
+			if (isagg(type)) {
+				k = type - Y_AGG;
+				if (!aggs[k].done) fail("a struct or union cannot contain itself; use a pointer");
+				kind = F_AGG; size = aggs[k].size;
+			} else {
+				kind = F_VAL; size = type == Y_FLT ? 8 : 4;
+			}
+		}
+		for (i = 0; i < nn; i++) addfield(sid, names[i].name, kind, type, count, size);
+		if (!is("}")) expect(";");
+	}
+	next();
+	if (aggs[sid].nfields == 0) fail("a struct or union needs at least one field");
+	aggs[sid].done = true;
+}
+
+void enumdecl(bool priv) {
+	word v = 0, k;
+	bool neg;
+
+	if (tk == T_ID) {
+		if (lenofstr(text) > 31) fail("name too long");
+		if (findaggin(cur, text) != NOAGG || isenumin(cur, text)) fail("this type is already declared");
+		if (nenums >= MAXENUMS) fail("too many enums");
+		copystr(text, enames[nenums].name);
+		enames[nenums].mod = cur;
+		enames[nenums++].priv = priv;
+		next();
+	}
+	expect("{");
+	while (!is("}")) {
+		if (tk == T_EOF) fail("missing }");
+		if (accept(";") || accept(",")) continue;
+		if (tk != T_ID || lenofstr(text) > 31) fail("expected a constant name");
+		if (findconstin(cur, text) != nconsts) fail("this constant is already declared");
+		if (nconsts >= MAXCONSTS) fail("too many enum constants");
+		copystr(text, consts[nconsts].name);
+		consts[nconsts].mod = cur;
+		consts[nconsts].priv = priv;
+		next();
+		if (accept("=")) {
+			neg = accept("-");
+			v = constnum();
+			if (neg) v = 0 - v;
+		}
+		consts[nconsts++].value = v;
+		v++;
+		if (!is("}") && !is(",") && !is(";")) fail("expected , or } after an enum constant");
+	}
+	next();
 }
 
 /* imports */
@@ -917,54 +1465,148 @@ void rewindmod(word m) {
 	len = mods[m].end;
 	line = 1;
 	semi = false;
+	defpriv = false;
 	next();
+}
+
+/* the name a module has unless it says "module name": its file name without
+ * the directories and .ira. The program is main. */
+void defaultname(word m) {
+	byte *n = mods[m].name;
+	word i, j = 0, last = 0;
+	if (m == 1) { copystr("main", mods[m].modname); return; }
+	if (m == 0) { copystr("prelude", mods[m].modname); return; }
+	for (i = 0; n[i] != 0; i++) if (n[i] == '/') last = i + 1;
+	for (i = last; n[i] != 0 && !same(&n[i], ".ira"); i++) if (j < 31) mods[m].modname[j++] = n[i];
+	mods[m].modname[j] = (byte)0;
+}
+
+bool isident(byte *n) {
+	word i;
+	if (!alpha(n[0])) return false;
+	for (i = 1; n[i] != 0; i++) if (!alpha(n[i]) && !digit(n[i])) return false;
+	return true;
+}
+
+/* the start of the IR names of a module's functions: its name, but if another
+ * module already has that, with the module number added */
+void setprefix(word m) {
+	byte b[16];
+	word j, n, i;
+	copystr(mods[m].modname, mods[m].prefix);
+	for (j = 2; j < nmods; j++) {
+		if (j == m || !mods[j].done || !same(mods[j].prefix, mods[m].prefix)) continue;
+		wordtostr(b, 16, m);
+		n = lenofstr(mods[m].prefix);
+		if (n > 24) n = 24;
+		mods[m].prefix[n++] = (byte)'_';
+		for (i = 0; b[i] != 0; i++) mods[m].prefix[n++] = b[i];
+		mods[m].prefix[n] = (byte)0;
+		return;
+	}
+}
+
+/* module m calls module k by the name alias */
+void addimp(word m, byte *alias, word k) {
+	word i;
+	for (i = 0; i < nimps; i++) {
+		if (imps[i].owner != m || !same(imps[i].alias, alias)) continue;
+		if (imps[i].mod == k) return;
+		fail("two imports have the same name: give one of them another with import name \"path\"");
+	}
+	if (nimps >= MAXIMPS) fail("too many imports");
+	copystr(alias, imps[nimps].alias);
+	imps[nimps].owner = m;
+	imps[nimps++].mod = k;
 }
 
 /* load everything module m imports, then queue m itself */
 void loadmod(word m) {
-	byte file[64];
-	word i, j, p, l, k;
+	byte file[64], alias[32];
+	word i, j, p, l, k, fk;
 	bool s, found;
 
 	rewindmod(m);
+	defaultname(m);
 	for (;;) {
 		if (accept(";")) continue;
+		if (accept("module")) {
+			if (tk != T_ID || lenofstr(text) > 31) fail("expected a module name");
+			copystr(text, mods[m].modname);
+			next();
+			continue;
+		}
 		if (!accept("import")) break;
+		alias[0] = (byte)0;
+		if (tk == T_ID) {		/* import name "path" */
+			if (lenofstr(text) > 31) fail("name too long");
+			copystr(text, alias);
+			next();
+		}
 		if (tk != T_STR) fail("expected a quoted name after import");
 		if (lenofstr(text) > 59) fail("import name too long");
 
 		/* loaded modules are named with the .ira suffix */
 		j = 0;
 		for (i = 0; text[i] != 0; i++) file[j++] = text[i];
-		found = false;
+		found = false; fk = 0;
 		for (k = 2; k < nmods; k++) {
 			i = 0;
 			while (i < j && mods[k].name[i] == file[i]) i++;
 			if (i == j && same(&mods[k].name[i], ".ira")) {
-				found = true;
+				found = true; fk = k;
 				if (!mods[k].done) fail("import cycle");
 			}
 		}
 
 		p = pos; l = line; s = semi;	/* just past the name */
 		if (!found) {
-			k = addmod(text);
-			readmod(k);
-			loadmod(k);
+			fk = addmod(text);
+			readmod(fk);
+			loadmod(fk);
 		}
 		cur = m;
 		pos = p; line = l; semi = s;
 		len = mods[m].end;
 		next();
+		if (alias[0] == 0) copystr(mods[fk].modname, alias);
+		if (!isident(alias)) fail("this module's name is not a name you can use: write import name \"path\"");
+		addimp(m, alias, fk);
 	}
 	order[norder++] = m;
 	mods[m].done = true;
+	setprefix(m);
+}
+
+void skipimport(void) {
+	if (tk == T_ID) next();		/* the name */
+	next();				/* the path */
+}
+
+/* [private|public] [extern] func ..., struct, union or enum. On a line of its
+ * own, private or public sets the default for the declarations after it. */
+void decl(void) {
+	bool priv = defpriv, ext = false;
+
+	if (is("private") || is("public")) {
+		priv = is("private");
+		next();
+		if (is(";") || tk == T_EOF) { defpriv = priv; return; }
+	}
+	if (accept("extern")) {
+		ext = true;
+		if (!is("func")) fail("expected func after extern");
+	}
+	if (accept("struct")) aggdecl(false, priv);
+	else if (accept("union")) aggdecl(true, priv);
+	else if (accept("enum")) enumdecl(priv);
+	else function(ext, priv);
 }
 
 void main(void) {
 	byte c[4];
 	struct fun *m;
-	word i;
+	word i, j;
 
 	i = addmod("prelude");
 	i = addmod("stdin");
@@ -991,10 +1633,16 @@ void main(void) {
 		rewindmod(order[i]);
 		while (tk != T_EOF) {
 			if (accept(";")) continue;
-			if (accept("import")) next();	/* already loaded */
-			else function(accept("extern"));
+			if (accept("import")) skipimport();	/* already loaded */
+			else if (accept("module")) next();
+			else decl();
+		}
+		for (j = 0; j < nfuns; j++) {
+			if (funs[j].mod != order[i] || !funs[j].fwd) continue;
+			copystr(funs[j].name, text);
+			fail("this function is declared but never defined");
 		}
 	}
-	m = findfun("main");
+	m = findfunin(1, "main");
 	if (m == null || m->nparams != 0 || m->ret) fail("need func main()");
 }
