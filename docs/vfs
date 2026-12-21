@@ -26,6 +26,7 @@ The valid base paths include
 	home - used to represent the user's home folder
 	temp - used to represent a place for temporary files
 	real - raw file access to the host; described later
+	curr - the current directory; set with the enter flag, described below
 
 eg. if I wish to create a temporary file, I may create
 
@@ -64,9 +65,100 @@ bit position 31 (the high area, since the VM is big endian),
 
 	0 : Read enable
 	1 : Write enable
+	2 : Directory
+	3 : Create
+	4 : Enter
+	5 : Remove
+	8 : Anonymous
 
 This should be pretty simple, eg. if it 31 is set, the file can be read.
 If bit 30 is set, the file can be written to.
+
+If the directory flag (bit 29) is set, the path names a directory rather
+than a file, and opening a path of the other kind fails as restricted. A
+directory cannot be written, so combining it with the write flag is an
+invalid flag combination. Read is optional for a directory.
+
+If the create flag (bit 28) is set and the path does not exist, it is
+created when opened: as a directory if the directory flag is set, and as
+a regular file otherwise. If the path already exists, it is opened as
+usual; an existing file is not truncated or replaced, so create never
+destroys anything. Creation has some rules:
+
+	- the parent directory must already exist; parents are not created
+	- the new path goes through the same checks as an existing one: it must
+	  stay inside its base and not match the no-open list
+	- a path ending in '/' can only be created as a directory
+	- the final name cannot be '.' or '..'
+	- new files get mode 0600 and new directories 0700 on UNIX
+	- if the open fails after the path was created, it is removed again
+
+If the enter flag (bit 27) is set together with the directory flag, the
+directory becomes the current directory when it is opened. From then on
+paths starting with %curr are resolved from it, so %curr/notes.txt is the
+file notes.txt inside the directory that was entered. Before any directory
+has been entered, %curr is the directory the host started the virtual
+machine in. The enter flag can be combined with create, which makes the
+directory first and then enters it. Some rules:
+
+	- enter needs the directory flag; without it the flags are invalid.
+	  It also cannot be combined with remove, as the directory would be
+	  entered and deleted at once
+	- the directory goes through the same checks as for any other open, so
+	  it must be inside its base and not on the no-open list
+	- if the open fails for any reason the current directory is unchanged
+	- the VFS is shared by all threads, so entering a directory changes the
+	  current directory for all of them
+	- closing the VFD does not leave the directory. Only entering another
+	  one changes it
+	- only the VFS's idea of the current directory changes. The host
+	  process never changes directory
+	- %curr paths must stay inside the current directory, so %curr cannot
+	  name its parent. If the current directory is removed or renamed, %curr
+	  fails as an invalid path until another directory is entered
+
+If the remove flag (bit 26) is set, the path is removed from the host when
+it is opened. The open still returns a VFD for it, which the program should
+close like any other; a removed file can still be read and written through
+that VFD until it is closed. Removal has some rules:
+
+	- a directory is only removed if both the directory and remove flags
+	  are set. A directory opened with remove but without the directory flag
+	  fails as restricted, and so does a file opened with both
+	- only empty directories can be removed; a directory with anything in it
+	  fails as a generic error
+	- read and write are not needed, remove can be used on its own
+	- the path goes through the same checks as for any open, so it must be
+	  inside its base and not on the no-open list. The base itself can never
+	  be removed
+	- if the path is a link on the host, the file it points to is the one
+	  removed, as the VFS follows links when it opens
+	- if the removal fails the open fails too, and nothing is changed
+
+Remove can be combined with create: a path that does not exist is created
+and then removed again, leaving an open VFD for a file with no name, which
+is useful as scratch space.
+
+If the anonymous flag (bit 23) is set together with the create flag, an
+anonymous file is created in %temp and opened. It has no name that the
+program can see or use, and it is deleted when it is closed. This is for
+scratch space: unlike a file made with create, there is nothing to name
+it or to clean up afterwards. Some rules:
+
+	- the path is ignored, and may be empty or anything at all. Where the
+	  file goes is decided by %temp, not by the program
+	- anonymous needs create, and also needs read or write
+	- it is not valid with the directory or remove flags, which fail as an
+	  invalid flag combination; only files can be anonymous
+	- it is subject to the same rules as any file in %temp, so it fails as
+	  invalid if there is no %temp base, and as restricted if %temp is on
+	  the no-open list
+	- the file is unlinked from the host as soon as it is made, so it is
+	  also cleaned up if the virtual machine dies while it is open; the
+	  storage is freed when it is closed, or when the VM is destroyed
+
+The remaining flags (status, error) are defined but are not accepted by
+the open interrupt yet.
 
 The error codes include
 

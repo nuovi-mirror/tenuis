@@ -56,7 +56,7 @@ void error (struct vm *vm) {
 
 	word idt  = vm->registers[62];
 	word sp   = vm->registers[63];
-	word code = vm->errcode;
+	word code = vm->errcode - 1; /* XXX hotpatch */
 
 	/* the IDT and the stack are virtual addresses, like the rest */
 	if (vm->infault || idt == 0 || code >= VMNFAULTS ||

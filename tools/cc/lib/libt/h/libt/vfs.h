@@ -12,6 +12,11 @@
 #define VFSFLAGS_R 0x1
 #define VFSFLAGS_W 0x2
 #define VFSFLAGS_RW 0x3
+#define VFSFLAGS_DIR 0x4	/* the path is a directory */
+#define VFSFLAGS_CREAT 0x8	/* create the path if it does not exist */
+#define VFSFLAGS_ENTER 0x10	/* with DIR: make it the current directory (%curr) */
+#define VFSFLAGS_DEL 0x20	/* remove the path when it is opened */
+#define VFSFLAGS_ANON 0x100	/* with CREAT: nameless file in %temp, gone on close */
 
 word, word rvfsopen (const byte *path, word pathlen, word flags);
 word, word rvfsread (word vfd, byte *buff, word lenhi, word lenlo, word offsethi, word offsetlo);

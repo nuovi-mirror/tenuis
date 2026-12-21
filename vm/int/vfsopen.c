@@ -15,21 +15,30 @@ void int_vfsopen (struct vm *vm) {
 	unsigned int status = 0;
 	word vfd = 0;
 
+	/* an anonymous file has no path, so there is none to read */
+	int anon = (flagsmap & 0x100u) != 0;
+
 	if (vm->vfs == NULL) { status = VFSERRINTERNAL; goto done; }
-	if (len == 0 || len > VFSNAMEMAX) { status = VFSERRINVALPATH; goto done; }
-	if (flagsmap & ~3u) { status = VFSERRFLAGS; goto done; }
+	if (!anon && (len == 0 || len > VFSNAMEMAX)) { status = VFSERRINVALPATH; goto done; }
+	/* read, write, dir, creat, enter, del and anon; stat and err aren't
+	 * wired up yet */
+	if (flagsmap & ~0x13Fu) { status = VFSERRFLAGS; goto done; }
 
-	checkbrange(vm, baddr, len);
+	if (anon) {
+		name[0] = '\0';
+	} else {
+		checkbrange(vm, baddr, len);
 
-	rlockmem(vm);
-	for (word i = 0; i < len; i++)
-		name[i] = (char)breads(vm, baddr + i);
-	frlockmem(vm);
-	name[len] = '\0';
+		rlockmem(vm);
+		for (word i = 0; i < len; i++)
+			name[i] = (char)breads(vm, baddr + i);
+		frlockmem(vm);
+		name[len] = '\0';
 
-	if (memchr(name, '\0', len) != NULL) {	/* embedded NUL */
-		status = VFSERRINVALPATH;
-		goto done;
+		if (memchr(name, '\0', len) != NULL) {	/* embedded NUL */
+			status = VFSERRINVALPATH;
+			goto done;
+		}
 	}
 
 	vfsmaptoflags(vm->vfs, &flags, flagsmap);

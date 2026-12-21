@@ -31,6 +31,7 @@ struct fsflags {
 	bool del;		/* delete */
 	bool stat;		/* get status word */
 	bool err;		/* error on op-fail path */
+	bool anon;		/* with creat: anonymous file in %temp, gone on close */
 };
 
 struct fsstat {
@@ -59,9 +60,7 @@ const char *resolver_temp (struct vfs *vfs, struct file *file);
 const char *resolver_curr (struct vfs *vfs, struct file *file);
 const char *resolver_real (struct vfs *vfs, struct file *file);
 
-/* table management, see vm/init/vfsinit.c. each takes the vfs lock and
- * copies its strings, so the caller keeps ownership of its arguments.
- * return 0 on success, -1 on failure (bad argument or out of memory) */
+/* table management */
 int vfsaddbase (struct vfs *vfs, const char *prefix, vfs_resolver resolver);
 int vfsaddrestrict (struct vfs *vfs, const char *path);
 int vfsdefbases (struct vfs *vfs);
