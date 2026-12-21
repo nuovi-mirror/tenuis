@@ -14,12 +14,27 @@ int snprintf (char *out, size_t size, const char *fmt, ...);
 typedef struct FILE {
 	dword offset;		/* current offset into the file */
 	word vfd;		/* the virtual file descriptor */
+	int eof;
+	int err;
 } FILE;
 
 FILE *fopen (const char *path, const char *mode);
 int fclose (FILE *file);
 
 word fmodetomap (const char *mode);
+void fvpath (const char *path, byte *out);
+
+#define SEEK_SET 0
+#define SEEK_CUR 1
+
+size_t fread (void *ptr, size_t size, size_t n, FILE *file);
+size_t fwrite (const void *ptr, size_t size, size_t n, FILE *file);
+int fseek (FILE *file, long off, int whence);
+long ftell (FILE *file);
+void rewind (FILE *file);
+int feof (FILE *file);
+int ferror (FILE *file);
+int remove (const char *path);
 
 #include <stdio/puts.c>
 #include <stdio/putchar.c>
@@ -27,7 +42,9 @@ word fmodetomap (const char *mode);
 #include <stdio/printf.c>
 #include <stdio/snprintf.c>
 
+#include <stdio/fpath.c>
 #include <stdio/fopen.c>
+#include <stdio/fio.c>
 #include <stdio/fclose.c>
 
 #include <stdio/fmodetomap.c>

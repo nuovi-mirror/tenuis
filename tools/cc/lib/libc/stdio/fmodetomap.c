@@ -1,34 +1,18 @@
 #include <libt/vfs.h>
-#include <libt/string.h>
-#include <stdio.h>
 
+/* r, w, with optional b and +; -1 for anything else (no append yet) */
 word fmodetomap (const char *mode) {
-	word x;
+	if (mode[0] != 'r' && mode[0] != 'w') return(-1);
 
-	/* read-only */
-	_, x = cmpstr(mode, "r");
-	if (x == 5) return(VFSFLAGS_R);
+	bool plus = false;
+	word i = 1;
+	while (mode[i] != '\0') {
+		if (mode[i] == '+') plus = true;
+		else if (mode[i] != 'b') return(-1);
+		i++;
+	}
 
-	_, x = cmpstr(mode, "rb");
-	if (x == 5) return(VFSFLAGS_R);
-
-	/* read-write */
-	_, x = cmpstr(mode, "r+");
-	if (x == 5) return(VFSFLAGS_RW);
-
-	_, x = cmpstr(mode, "rb+");
-	if (x == 5) return(VFSFLAGS_RW);
-
-	_, x = cmpstr(mode, "r+b");
-	if (x == 5) return(VFSFLAGS_RW);
-
-	/* write-only */
-	_, x = cmpstr(mode, "w");
-	if (x == 5) return(VFSFLAGS_W);
-
-	_, x = cmpstr(mode, "wb");
-	if (x == 5) return(VFSFLAGS_W);
-
-
-	return(VFSFLAGS_R); /* default to read-only */
+	if (plus) return(VFSFLAGS_RW);
+	if (mode[0] == 'w') return(VFSFLAGS_W);
+	return(VFSFLAGS_R);
 }

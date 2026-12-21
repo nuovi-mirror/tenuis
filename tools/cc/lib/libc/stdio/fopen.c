@@ -17,26 +17,26 @@ FILE *fopen (const char *path, const char *mode) {
 
 	struct FILE *file = (struct FILE *)calloc(1, sizeof(struct FILE));
 	if (file == NULL) {
-		errno = EINTERNAL;	/* XXX this behavior is not ISO */
+		errno = ENOMEM;
 		return(NULL);
 	}
+
+	byte buff[lenofstr(path) + 8];
+	fvpath(path, buff);
 
 	bool b;
 	word vfd;
 
-	word psize = lenofstr(path) + 1;
-	word npsize = psize + sizeof("%real");
-	byte buff[npsize];
+	/* no truncate flag, so "w" removes any old file first */
+	if (mode[0] == 'w') {
+		b, vfd = vfsopen(buff, VFSFLAGS_DEL);
+		if (b) vfsclose(vfd);
+		map = map | VFSFLAGS_CREAT;
+	}
 
-	copystr("%real", buff);
-	appendstr(buff, path);
-
-	/* XXX opens the real path; mostly bypasses the VFS
-	 * but not entirly, so behavior may differ from ISO
-	 * fopen() */
 	b, vfd = vfsopen(buff, map);
 	if (!b) {
-		errno = EINTERNAL;	/* XXX this behavior is not ISO */
+		errno = EIO;
 		free((void *)file);
 		return(NULL);
 	}
