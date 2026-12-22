@@ -15,5 +15,6 @@ void int_vfsread	(struct vm *vm);
 void int_vfswrite	(struct vm *vm);
 void int_vfsclose	(struct vm *vm);
 void int_timer		(struct vm *vm);
+void int_args		(struct vm *vm);
 
 #endif

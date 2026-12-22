@@ -19,6 +19,9 @@ int tenuis_destroy (tenuis *vm);
 
 int tenuis_start (tenuis *vm);
 
+/* argv must stay valid while the VM runs */
+int tenuis_setargs (tenuis *vm, int argc, const char *const *argv);
+
 int tenuis_intadd (tenuis *vm, int interrupt, tenuis_interrupt function);
 int tenuis_intdel (tenuis *vm, int interrupt);
 

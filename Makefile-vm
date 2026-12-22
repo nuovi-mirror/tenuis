@@ -25,7 +25,8 @@ VM_LIB_OBJS = \
 	${OBJDIR}/vm/int/vfsread.o \
 	${OBJDIR}/vm/int/vfswrite.o \
 	${OBJDIR}/vm/int/vfsclose.o \
-	${OBJDIR}/vm/int/timer.o
+	${OBJDIR}/vm/int/timer.o \
+	${OBJDIR}/vm/int/args.o
 
 VM_OBJS = ${OBJDIR}/vm/standalone.o
 
@@ -34,7 +35,7 @@ VM_LIB_SRCS = \
 	locks.c memmap.c lockdefs.c vfs.c api.c timer.c \
 	init/vfsinit.c init/proginit.c init/intinit.c \
 	int/print.c int/rand.c int/wordtostr.c int/input.c int/inputb.c \
-	int/printb.c int/sha256.c int/vfsopen.c int/vfsread.c int/vfswrite.c int/vfsclose.c int/timer.c
+	int/printb.c int/sha256.c int/vfsopen.c int/vfsread.c int/vfswrite.c int/vfsclose.c int/timer.c int/args.c
 
 VM_SRCS = ${VM_LIB_SRCS} standalone.c
 

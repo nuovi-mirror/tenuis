@@ -96,3 +96,8 @@ affected, although starting a timer (interrupt 11) is.
 	- A timer started in user mode only fires in user mode, and
 	  stays pending while staff code runs. Its handler is in user
 	  mode and returns with jmps.
+
+12 - Get a program argument
+	r0 is the index, r1 a buffer (word address), r2 its size in words.
+	Sets r0 to the words needed, including the NUL, or to all ones if
+	there is no such argument. Writes nothing if the buffer is too small.

@@ -26,6 +26,14 @@ int tenuis_start (tenuis *vm) {
 	return vm->errcode;
 }
 
+int tenuis_setargs (tenuis *vm, int argc, const char *const *argv) {
+	if (vm == NULL || argc < 0 || (argc > 0 && argv == NULL))
+		return TENUIS_ERRCODE_INVALUSE;
+	vm->nargs = argc;
+	vm->args = argv;
+	return TENUIS_ERRCODE_NOERR;
+}
+
 int tenuis_destroy (tenuis *vm) {
 	if (vm == NULL) return TENUIS_ERRCODE_INVALUSE;
 	vfsfree(vm->vfs);

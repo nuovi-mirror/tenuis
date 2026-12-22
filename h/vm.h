@@ -100,6 +100,10 @@ struct vm {
 	interrupt_handler *interrupts;
 	dword *intdeny;			/* one bit per interrupt: set = user mode may not call it. shared by threads */
 
+	/* program arguments, owned by the host */
+	word nargs;
+	const char *const *args;
+
 	/* vfs */
 	struct vfs *vfs;
 
