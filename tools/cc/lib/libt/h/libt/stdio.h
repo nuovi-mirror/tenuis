@@ -7,6 +7,7 @@
 
 bool riowrite (const byte *data, word bytes);
 bool riostdoutwrite (const byte *data, word bytes);
+bool rioerrwrite (const byte *data, word bytes);
 word rioread (byte *data, word bytes);
 
 bool iowrite (word stream, const byte *data, word bytes);

@@ -9,7 +9,7 @@
 #else
 #define assert(statement) \
 	if (!(statement)) { \
-		printf("assert failed: %s\n", #statement); \
+		fprintf(stderr, "assert failed: %s\n", #statement); \
 		abort(); \
 	}
 #endif

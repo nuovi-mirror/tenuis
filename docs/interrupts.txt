@@ -101,3 +101,7 @@ affected, although starting a timer (interrupt 11) is.
 	r0 is the index, r1 a buffer (word address), r2 its size in words.
 	Sets r0 to the words needed, including the NUL, or to all ones if
 	there is no such argument. Writes nothing if the buffer is too small.
+
+13 - Print a string of bytes to stderr (printstderrb)
+	The same as interrupt 5, taking a byte address and a byte
+	count, but prints onto stderr.
