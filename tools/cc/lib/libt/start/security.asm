@@ -17,6 +17,11 @@ __libt_init_security:		; for security stuff
 	loadlr 1, r2		; read-only
 	memmodrrr r0, r1, r2	; protected
 
+	loadlr __libt_idt_data_ro_start, r0
+	subllr __libt_idt_data_ro_start, __libt_idt_data_ro_end, r1
+	loadlr 1, r1		; read-only
+	memmodrrr r0, r1, r2	; protected
+
 	popr r2
 	popr r1
 	popr r0

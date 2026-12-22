@@ -66,6 +66,7 @@ __fault_handler_2:		; divide by zero
 __fault_handler_3:		; modulo by zero
 __fault_handler_4:		; invalid interrupt
 __fault_handler_5:		; invalid register
+__fault_handler_6:		; invalid register
 __fault_handler_7:		; memory permission violation
 	jmps			; just return
 
@@ -100,6 +101,8 @@ __ridt_4:	.word 0		; invalid interrupt
 __ridt_5:	.word 0		; invalid register
 __ridt_6:	.word 0		; invalid double register
 __ridt_7:	.word 0		; memory permission
+
+__libt_idt_data_ro_start:.word 0
 
 __idt_msg_0:	.word 0
 __idt_msg_1:	.word 0
@@ -136,3 +139,5 @@ __idt_ban_len:	.word 2
 
 __idt_0_msg:	.word x5 "Malformed Bytecode!\n"
 __idt_0_msg_len:.word 5
+
+__libt_idt_data_ro_end:.word 0
