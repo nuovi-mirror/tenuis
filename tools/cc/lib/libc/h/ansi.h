@@ -13,6 +13,12 @@
 #define NULL null
 #define EOF -1
 
+#define static global
+/* XXX global is kinda like static but not really
+ * it bootstraps definitions to program scope, but
+ * does not make things private */
+
+
 /* C types */
 typedef word long;
 typedef word long int;

@@ -8,7 +8,10 @@ int fclose (FILE *file) {
 		return(EOF);
 	}
 
-	vfsclose(file->vfd);
+	/* the standard streams are static; there is nothing to close or free */
+	if (file == stdin || file == stdout || file == stderr) return(0);
+
+	if (!file->is_stream) vfsclose(file->vfd);
 	free((void *)file);
 	return(0);
 }

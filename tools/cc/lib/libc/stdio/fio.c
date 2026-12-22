@@ -1,12 +1,40 @@
 #include <libt/vfs.h>
 #include <libt/string.h>
+#include <libt/stdio.h>
+#include <libt/memory.h>
 #include <stdio.h>
+
+/* the input interrupt zero pads to a multiple of 4 bytes, so read through
+ * a buffer whose size is one, rather than straight into the caller's */
+size_t fstreamread (byte *ptr, size_t total, FILE *file) {
+	byte chunk[256];
+	size_t done = 0;
+
+	while (done < total) {
+		size_t want = total - done;
+		if (want > 256) want = 256;
+
+		word got = ioread(file->stream, chunk, want);
+		if (got > 0) copymemb(chunk, ptr + done, got);
+		done += got;
+
+		if (got < want) { file->eof = 1; break; }
+	}
+
+	return(done);
+}
 
 size_t fread (void *ptr, size_t size, size_t n, FILE *file) {
 	if (file == NULL || size == 0 || n == 0) return(0);
 	if (n > 0xFFFFFFFF / size) { file->err = 1; errno = EINVAL; return(0); }
 
 	size_t total = size * n;
+
+	if (file->is_stream) {
+		if (file->stream != tstdin) { file->err = 1; errno = EBADF; return(0); }
+		return(fstreamread((byte *)ptr, total, file) / size);
+	}
+
 	bool b;
 	word got;
 	b, got = vfsread(file->vfd, (byte *)ptr, total, file->offset);
@@ -21,6 +49,12 @@ size_t fwrite (const void *ptr, size_t size, size_t n, FILE *file) {
 	if (file == NULL || size == 0 || n == 0) return(0);
 	if (n > 0xFFFFFFFF / size) { file->err = 1; errno = EINVAL; return(0); }
 
+	if (file->is_stream) {
+		if (file->stream == tstdin) { file->err = 1; errno = EBADF; return(0); }
+		if (!iowrite(file->stream, (const byte *)ptr, size * n)) { file->err = 1; errno = EIO; return(0); }
+		return(n);
+	}
+
 	bool b;
 	word put;
 	b, put = vfswrite(file->vfd, (byte *)ptr, size * n, file->offset);
@@ -33,6 +67,8 @@ size_t fwrite (const void *ptr, size_t size, size_t n, FILE *file) {
 /* SEEK_END is not supported: the VM can't report a file's size */
 int fseek (FILE *file, long off, int whence) {
 	if (file == NULL) { errno = EBADF; return(-1); }
+
+	if (file->is_stream) { errno = EINVAL; return(-1); }	/* not seekable */
 
 	long base = 0;
 	if (whence == SEEK_CUR) base = (long)file->offset;
@@ -47,12 +83,13 @@ int fseek (FILE *file, long off, int whence) {
 
 long ftell (FILE *file) {
 	if (file == NULL) { errno = EBADF; return(-1); }
+	if (file->is_stream) { errno = EINVAL; return(-1); }
 	return((long)file->offset);
 }
 
 void rewind (FILE *file) {
 	if (file == NULL) return;
-	fseek(file, 0, SEEK_SET);
+	if (!file->is_stream) fseek(file, 0, SEEK_SET);
 	file->err = 0;
 }
 

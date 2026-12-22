@@ -16,7 +16,13 @@ typedef struct FILE {
 	word vfd;		/* the virtual file descriptor */
 	int eof;
 	int err;
+	int is_stream;		/* set if this is a stream, not a file */
+	word stream;		/* tstdin, tstdout or tstderr */
 } FILE;
+
+#define stdin (&__stdin)
+#define stdout (&__stdout)
+#define stderr (&__stderr)
 
 FILE *fopen (const char *path, const char *mode);
 int fclose (FILE *file);
@@ -34,6 +40,9 @@ long ftell (FILE *file);
 void rewind (FILE *file);
 int feof (FILE *file);
 int ferror (FILE *file);
+int fprintf (FILE *file, const char *fmt, ...);
+int fputs (const char *str, FILE *file);
+int fputc (int c, FILE *file);
 int remove (const char *path);
 
 #include <stdio/puts.c>
@@ -42,9 +51,13 @@ int remove (const char *path);
 #include <stdio/printf.c>
 #include <stdio/snprintf.c>
 
+#include <stdio/streams.c>
 #include <stdio/fpath.c>
 #include <stdio/fopen.c>
 #include <stdio/fio.c>
+#include <stdio/fprintf.c>
+#include <stdio/fputs.c>
+#include <stdio/fputc.c>
 #include <stdio/fclose.c>
 
 #include <stdio/fmodetomap.c>

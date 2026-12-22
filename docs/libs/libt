@@ -142,6 +142,11 @@ routines that are generally useful to everyday applications.
 					- Raw write to tstdout from buff for
 					bytes bytes. Returns boolean true
 					on success and false on fail
+				bool riostdoutwrite (const byte *buff,
+					word bytes) - Raw write to tstdout
+					from buff for bytes bytes using the
+					byte print interrupt. Returns boolean
+					true
 				word rioread (byte *buff, word bytes)
 					Blocking read of bytes bytes from
 					tstdin into buff. Returns the

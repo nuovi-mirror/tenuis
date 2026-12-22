@@ -21,6 +21,14 @@ FILE *fopen (const char *path, const char *mode) {
 		return(NULL);
 	}
 
+	/* streams never touch the VFS, so "w" must not delete anything */
+	word stream = fstreamname(path);
+	if (stream != -1) {
+		file->is_stream = 1;
+		file->stream = stream;
+		return(file);
+	}
+
 	byte buff[lenofstr(path) + 8];
 	fvpath(path, buff);
 

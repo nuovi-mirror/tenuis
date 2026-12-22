@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <ctype.h>
 #include <float.h>
 #include <stdarg.h>
@@ -994,11 +995,42 @@ Val ptr_offset (Val p, Val i, int neg, const char *dest) {
 	return reg_val(p.type, d);
 }
 
+/* Work out an integer operation on two constants, as the machine would. 0 if it has to be left
+   to run time: division by zero or overflow, and shifts by the width or more */
+static int fold (const char *op, Val l, Val r, Type rt, Val *out) {
+	int wide = rt.base == B_DWORD, bits = wide ? 64 : 32, uns = rt.uns;
+	unsigned long long mask = wide ? ~0ULL : 0xFFFFFFFFULL;
+	unsigned long long a = (unsigned long long)l.lit & mask, b = (unsigned long long)r.lit & mask, x;
+	long long sa = wide ? (long long)a : (int32_t)a, sb = wide ? (long long)b : (int32_t)b;
+
+	if (!strcmp(op, "+")) x = a + b;
+	else if (!strcmp(op, "-")) x = a - b;
+	else if (!strcmp(op, "*")) x = a * b;
+	else if (!strcmp(op, "&")) x = a & b;
+	else if (!strcmp(op, "|")) x = a | b;
+	else if (!strcmp(op, "^")) x = a ^ b;
+	else if (!strcmp(op, "<<") || !strcmp(op, ">>")) {
+		if (b >= (unsigned)bits) return 0;
+		x = op[0] == '<' ? a << b : a >> b;
+	} else if (!strcmp(op, "/") || !strcmp(op, "%")) {
+		if (b == 0 || (!uns && sb == -1 && sa == (wide ? INT64_MIN : INT32_MIN))) return 0;
+		if (uns) x = op[0] == '/' ? a / b : a % b;
+		else x = (unsigned long long)(op[0] == '/' ? sa / sb : sa % sb);
+	} else return 0;
+
+	x &= mask;
+	*out = lit_int((long long)x);	/* a word zero extends, as one in a register does */
+	out->type = rt;
+	if (wide) out->big = uns && x > 0x7FFFFFFFFFFFFFFFULL;
+	return 1;
+}
+
 Val do_arith (const char *op, Val l, Val r, const char *dest) {
 	const char *kind = op;
 	char *d;
 	Type wt = mkt(B_WORD), rt;
 	int shift = !strcmp(op, "<<") || !strcmp(op, ">>");
+	int untyped = l.type.base == B_INT && r.type.base == B_INT;
 
 	if (is_fnptr(l.type) || is_fnptr(r.type))
 		fail("invalid arithmetic on a function pointer: %s %s %s", tstr(l.type), op, tstr(r.type));
@@ -1042,6 +1074,14 @@ Val do_arith (const char *op, Val l, Val r, const char *dest) {
 		r = to_word(r);
 		rt = wt;
 		rt.uns = type_uns(l.type) || type_uns(r.type);
+	}
+	if (!dest && l.kind == V_LIT && r.kind == V_LIT) {
+		Val v;
+
+		/* two plain constants stay a plain constant, which converts as freely as they did */
+		if (untyped && rt.base == B_WORD) rt = mkt(B_INT);
+		if (fold(kind, l, r, rt, &v)) return v;
+		if (rt.base == B_INT) rt = wt;
 	}
 	if (!strcmp(kind, "/") || !strcmp(kind, "%")) {
 		l = uns_lit(l, r);
@@ -1942,8 +1982,45 @@ Val parse_ternary (void) {
 	return reg_val(rt, res);
 }
 
-Val parse_expr (void) { 
-	return parse_ternary();
+/* assignment is right associative, and has the value that was stored */
+Val parse_expr (void) {
+	Val v = parse_ternary(), r;
+	Type t;
+	char op[4] = "", *tmp;
+	unsigned long n;
+
+	if (cur()->kind != T_PUNCT) return v;
+	if (!is_p("=")) {
+		if (!is_p("+=") && !is_p("-=") && !is_p("*=") && !is_p("/=") && !is_p("%=") &&
+		    !is_p("&=") && !is_p("|=") && !is_p("^=") && !is_p("<<=") && !is_p(">>="))
+			return v;
+		n = strlen(cur()->text) - 1;
+		memcpy(op, cur()->text, n);
+		op[n] = 0;
+	}
+	advance();
+	if (!(v.kind == V_REG && v.isvar) && v.kind != V_MEM && v.kind != V_ARR)
+		fail("expression is not assignable");
+	r = parse_expr();
+
+	if (!*op && v.kind == V_MEM && is_aggt(v.type)) {
+		agg_copy(v, r);
+		return v;
+	}
+	t = v.type;
+	t.tconst = 0;
+	if (*op) {
+		compound_assign(v, op, r);
+		r = mat(v);
+	} else {
+		r = mat(implicit(r, v.type, "assignment"));
+	}
+	/* a copy, so that a later assignment in the same expression cannot change it */
+	tmp = new_temp(t);
+	emit("Move %s -> %s", r.op, tmp);
+	r = reg_val(t, tmp);
+	if (!*op) store_lvalue(v, r);
+	return r;
 }
 
 long long const_primary (void) {
@@ -2269,9 +2346,6 @@ void parse_stars (Type *t) {
 	}
 }
 
-/* a function pointer declarator, after its return type: "(*name)(params)". t holds the return type on the way in
-   and the function pointer type on the way out. *name gets the name, or NULL when there is none: a type in a cast, in
-   sizeof, or in a prototype. named says whether a name is allowed */
 void parse_fnptr_decl (Type *t, char **name, int named) {
 	Sym *sig = xmalloc(sizeof *sig);
 	Type ret = *t, ft = mkt(B_FUNC);
@@ -2938,7 +3012,7 @@ void parse_array (Type et, const char *name, int file) {
 		}
 	}
 
-	if (sized && n.kind == V_LIT && n.lit < 0) fail("array '%s' has a negative size", name);
+	if (sized && n.kind == V_LIT && (int32_t)n.lit < 0) fail("array '%s' has a negative size", name);
 	if (kind) {
 		if (sized) {
 			if (n.kind != V_LIT) fail("array '%s' has an initializer, so its size must be a constant", name);

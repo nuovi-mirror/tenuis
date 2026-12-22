@@ -8,6 +8,7 @@ tools/cc/lib/libt/memory/copymem.asm
 tools/cc/lib/libt/memory/cmpmem.asm
 
 tools/cc/lib/libt/stdio/riowrite.asm
+tools/cc/lib/libt/stdio/riostdoutwrite.asm
 tools/cc/lib/libt/stdio/rioread.asm
 
 tools/cc/lib/libt/error/vmhalt.asm
