@@ -43,8 +43,11 @@ __fault_handler_central_l0:
 	addlrr __idt_msg_0_len, r55, r58
 	pushr r0
 	pushr r1
-	loadrr r57, r0
-	loadrr r58, r1
+	loadfhirr r57, r0
+	loadfhirr r58, r1
+	intl 0
+	loadlr __idt_endmsg, r0
+	loadhr __idt_endmsg_len, r1
 	intl 0
 	popr r1
 	popr r0
@@ -115,6 +118,9 @@ __idt_msg_4_data:.word x5 "invalid interrupt"
 __idt_msg_5_data:.word x4 "invalid register"
 __idt_msg_6_data:.word x6 "invalid double register"
 __idt_msg_7_data:.word x7 "memory permission violation"
+
+__idt_endmsg:	.word "!\n\0\0"
+__idt_endmsg_len:.word 1
 
 __idt_msg_0_len:.word 5
 __idt_msg_1_len:.word 3
