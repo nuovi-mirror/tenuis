@@ -16,7 +16,7 @@ __libt_init_idt:		; libt IDT init entry
 	loadlh __fault_handler_3, __ridt_3
 	loadlh __fault_handler_4, __ridt_4
 	loadlh __fault_handler_5, __ridt_5
-	loadlh __fault_handler_5, __ridt_6
+	loadlh __fault_handler_6, __ridt_6
 	loadlh __fault_handler_7, __ridt_7
 				; IDT message dispatch table
 	loadlh __idt_msg_0_data, __idt_msg_0
