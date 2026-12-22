@@ -23,6 +23,9 @@ int starts_float (const char *p) {
 	return *p == '.' || *p == 'e' || *p == 'E';
 }
 
+#define SUF_U 1
+#define SUF_LL 2
+
 unsigned long long lex_float (const char **pp) {
 	const char *p = *pp, *q = p;
 	char buf[400];
@@ -105,6 +108,14 @@ Tok *lex (const char *src, int *count) {
 				if (val > (~0ULL - dg) / (unsigned)base) fail("integer constant does not fit in 64 bits");
 				val = val * (unsigned)base + dg;
 			}
+			/* suffixes: u, l, ll, and u with either, in either order */
+			t.suf = 0;
+			if (*p == 'u' || *p == 'U') { t.suf |= SUF_U; p++; }
+			if (*p == 'l' || *p == 'L') {
+				if (p[1] == *p) { t.suf |= SUF_LL; p += 2; }
+				else p++;	/* long is a word */
+			}
+			if (!(t.suf & SUF_U) && (*p == 'u' || *p == 'U')) { t.suf |= SUF_U; p++; }
 			if (isalnum((unsigned char)*p) || *p == '_') fail("malformed number");
 			t.kind = T_NUM;
 			t.num = val;
@@ -119,6 +130,7 @@ Tok *lex (const char *src, int *count) {
 			p++;
 			t.kind = T_NUM;
 			t.num = (unsigned)c & 0xFF;
+			t.suf = 0;
 		} else if (*p == '"') {
 			Buf b = {0};
 
@@ -1538,6 +1550,10 @@ Val parse_primary (void) {
 		v = lit_int((long long)t->num);
 		if (t->num > 0xFFFFFFFFULL) v.wide = 1;	/* 0xFFFFFFFFFFFFFFFF reads as -1 here, but is not a word */
 		if (t->num > 0x7FFFFFFFFFFFFFFFULL) v.big = 1;	/* ... and it is really 2^64 more than that */
+		if (t->suf) {
+			v.type = mkt((t->suf & SUF_LL) || v.wide ? B_DWORD : B_WORD);
+			v.type.uns = (t->suf & SUF_U) != 0;
+		}
 		return v;
 	}
 	if ((!strcmp(t->text, "__sext") || !strcmp(t->text, "__sar")) && t->kind == T_IDENT && tok_is_p(peekn(1), "("))

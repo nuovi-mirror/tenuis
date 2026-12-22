@@ -21,6 +21,7 @@ typedef struct {
 	TokKind kind;
 	char text[80];			/* identifier, punctuation or include name */
 	unsigned long long num;
+	int suf;			/* SUF_* on an integer constant */
 	char *str;			/* string literal bytes */
 	unsigned long slen;
 	int line;
