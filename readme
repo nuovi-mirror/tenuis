@@ -16,6 +16,10 @@ a native library for C (libt, Library Tenuis), an ANSI compatibility
 library (Library C / Library ANSI), a native library for cryptographic
 routines (libsors, LIBrary SORS), and a few other miscellaneous tools.
 
+However, a more recent milestone, zlib's puff (puff.c & pufftest.c)
+is now able to compile and produce correct results on the test without
+modifcation, so we have at least some ANSI support
+
 Tenuis is mostly made as a portable foundation for managed runtimes and
 programming languages, designed as a decently fast virtual machine
 providing the primitives most everyday processors do, but with much

@@ -206,6 +206,7 @@ Tok *toks;
 void parse_top (void);
 Sym *lookup (const char *name);
 Val parse_expr (void);
+Val parse_full (void);
 Val parse_ternary (void);
 Val parse_unary (void);
 Val parse_binary (int minprec);

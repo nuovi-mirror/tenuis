@@ -1629,7 +1629,7 @@ Val parse_primary (void) {
 			expect_p(")");
 			return do_cast(parse_unary(), to);
 		}
-		v = parse_expr();
+		v = parse_full();
 		expect_p(")");
 		return v;
 	}
@@ -1737,7 +1737,7 @@ Val parse_postfix (int top) {
 			Val idx;
 
 			advance();
-			idx = parse_expr();
+			idx = parse_full();
 			expect_p("]");
 			v = parse_index(v, idx);
 			called = 0;
@@ -2021,6 +2021,14 @@ Val parse_expr (void) {
 	r = reg_val(t, tmp);
 	if (!*op) store_lvalue(v, r);
 	return r;
+}
+
+/* a full expression, where ',' is the comma operator (not an argument separator) */
+Val parse_full (void) {
+	Val v = parse_expr();
+
+	while (accept_p(",")) v = parse_expr();
+	return v;
 }
 
 long long const_primary (void) {
@@ -3310,7 +3318,7 @@ Val parse_paren_cond (void) {
 	Val c;
 
 	expect_p("(");
-	c = rv(parse_expr());
+	c = rv(parse_full());
 	expect_p(")");
 	return c;
 }
@@ -3356,7 +3364,7 @@ void parse_switch (void) {
 
 	advance();
 	expect_p("(");
-	v = mat(parse_expr());
+	v = mat(parse_full());
 	if (val_is_d(v)) fail("switch needs a word or a byte, not a dword");
 	v = implicit(v, mkt(B_WORD), "switch expression");
 	expect_p(")");
@@ -3443,6 +3451,10 @@ void check_labels (void) {
 			cur_line = F->lab[i].line;
 			fail("label '%s' is used but never defined in '%s'", F->lab[i].name, F->name);
 		}
+}
+
+static void parse_comma_stmts (void) {
+	do parse_simple_stmt(); while (accept_p(","));
 }
 
 void parse_stmt (void) {
@@ -3537,12 +3549,12 @@ void parse_stmt (void) {
 		scope_push();
 		if (!is_p(";")) {
 			if (tok_starts_type(cur())) parse_decl();
-			else { parse_simple_stmt(); expect_p(";"); }
+			else { parse_comma_stmts(); expect_p(";"); }
 		} else {
 			advance();
 		}
 		place_label(lcond);
-		if (!is_p(";")) branch(rv(parse_expr()), 0, lend);
+		if (!is_p(";")) branch(rv(parse_full()), 0, lend);
 		expect_p(";");
 		step_pos = tp;
 		for (;;) {
@@ -3559,7 +3571,7 @@ void parse_stmt (void) {
 		place_label(lcont);
 		tp = step_pos;
 		cur_line = toks[tp].line;
-		if (!is_p(")")) parse_simple_stmt();
+		if (!is_p(")")) parse_comma_stmts();
 		tp = after;
 		cur_line = toks[tp].line;
 		emit("Goto %s", lcond);
@@ -3583,7 +3595,7 @@ void parse_stmt (void) {
 	if (is_kw("return")) { parse_return(); return; }
 	if (is_kw("typedef")) { parse_typedef(); return; }
 	if (tok_starts_type(cur())) { parse_decl(); return; }
-	parse_simple_stmt();
+	parse_comma_stmts();
 	expect_p(";");
 }
 

@@ -25,6 +25,8 @@ uint32_t arc4random_uniform (uint32_t upper);
 void exit (int code);
 void abort (void);
 
+int atoi (const char *nptr);
+
 #include <stdlib/malloc.c>
 #include <stdlib/realloc.c>
 #include <stdlib/calloc.c>
@@ -32,5 +34,6 @@ void abort (void);
 #include <stdlib/random.c> /* *rand, *random, arc4random* */
 #include <stdlib/exit.c>
 #include <stdlib/abort.c>
+#include <stdlib/numbers.c>
 
 #endif
