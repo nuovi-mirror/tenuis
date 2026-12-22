@@ -1,4 +1,8 @@
 tools/cc/lib/libt/start/start2.asm
+tools/cc/lib/libt/start/start3.asm
+tools/cc/lib/libt/start/idt.asm
+tools/cc/lib/libt/start/cent.asm
+tools/cc/lib/libt/start/security.asm
 
 tools/cc/lib/libt/memory/copymem.asm
 tools/cc/lib/libt/memory/cmpmem.asm
