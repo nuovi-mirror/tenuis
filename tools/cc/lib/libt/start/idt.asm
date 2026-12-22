@@ -82,6 +82,7 @@ __fault_pban:			; print a lil banner
 	jmpr r54		; return
 
 .data
+__libt_idt_data_rs_start:.word 0
 				; the fake IDT table
 __idt_0:	.word 0		; malformed bytecode
 __idt_1:	.word 0		; heap overrun
@@ -101,8 +102,6 @@ __ridt_4:	.word 0		; invalid interrupt
 __ridt_5:	.word 0		; invalid register
 __ridt_6:	.word 0		; invalid double register
 __ridt_7:	.word 0		; memory permission
-
-__libt_idt_data_ro_start:.word 0
 
 __idt_msg_0:	.word 0
 __idt_msg_1:	.word 0
@@ -140,4 +139,4 @@ __idt_ban_len:	.word 2
 __idt_0_msg:	.word x5 "Malformed Bytecode!\n"
 __idt_0_msg_len:.word 5
 
-__libt_idt_data_ro_end:.word 0
+__libt_idt_data_rs_end:.word 0
