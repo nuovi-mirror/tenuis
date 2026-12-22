@@ -13,7 +13,7 @@ __libt_init_security:		; for security stuff
 	memmodrrr r0, r1, r2	; protected
 
 	loadlr __libt_zero, r0	; libt zero region
-	loadlr __libt_zero_size, r1
+	loadhr __libt_zero_size, r1
 	loadlr 1, r2		; read-only
 	memmodrrr r0, r1, r2	; protected
 

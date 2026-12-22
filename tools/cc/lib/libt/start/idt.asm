@@ -1,9 +1,4 @@
 __libt_init_idt:		; libt IDT init entry
-	popr r0			; return address
-	poph __libt_garbage	; not needed
-	poph __libt_garbage	; not needed
-	pushr r0		; so it is on the stack for later
-
 	loadlr __idt_0, r62	; the IDT base pointer
 				; the fake IDT
 	loadlh __fault_handler_central, __idt_0
@@ -23,6 +18,15 @@ __libt_init_idt:		; libt IDT init entry
 	loadlh __fault_handler_5, __ridt_5
 	loadlh __fault_handler_5, __ridt_6
 	loadlh __fault_handler_7, __ridt_7
+				; IDT message dispatch table
+	loadlh __idt_msg_0_data, __idt_msg_0
+	loadlh __idt_msg_1_data, __idt_msg_1
+	loadlh __idt_msg_2_data, __idt_msg_2
+	loadlh __idt_msg_3_data, __idt_msg_3
+	loadlh __idt_msg_4_data, __idt_msg_4
+	loadlh __idt_msg_5_data, __idt_msg_5
+	loadlh __idt_msg_6_data, __idt_msg_6
+	loadlh __idt_msg_7_data, __idt_msg_7
 
 	jmps			; since we got it on the stack earlier
 
@@ -31,88 +35,36 @@ __fault_handler_central:	; central entry for handlers
 	pushl __fault_handler_central_l0
 	jmpl __fault_pban
 __fault_handler_central_l0:
-	popr r54		; return address
-	popr r55		; fault code
-	pushr r54		; so the return is on the stack for later
-	addlrr __ridt_0, r45, r56
+	popr r55		; fault code (top of stack)
+	popr r54		; faulting address
+	pushr r54		; kept for iret
+	addlrr __ridt_0, r55, r56
+	addlrr __idt_msg_0, r55, r57
+	addlrr __idt_msg_0_len, r55, r58
+	pushr r0
+	pushr r1
+	loadrr r57, r0
+	loadrr r58, r1
+	intl 0
+	popr r1
+	popr r0
+	loadfhirr r56, r56	; read the handler address
 	pushl __fault_handler_central_l1
 	jmpr r56		; dispatch
 __fault_handler_central_l1:
+	halt
 	iret			; since we got the return onto
 				; the stack earlier
 
 
 __fault_handler_0:		; malformed bytecode
-	printl "malf"
-	printl "orme"
-	printl "d by"
-	printl "teco"
-	printl "de\n\0"
-
-	halt
-
 __fault_handler_1:		; heap overrun
-	printl "heap"
-	printl " ove"
-	printl "rrun"
-	printl "\n\0\0\0"
-
-	halt
-
 __fault_handler_2:		; divide by zero
-	printl "divi"
-	printl "de b"
-	printl "y ze"
-	printl "ro\n\0"
-
-	halt
-
 __fault_handler_3:		; modulo by zero
-	pushl __fault_handler_3_ret_0
-	jmpl __fault_pban	; print a lil banner
-__fault_handler_3_ret_0:
-	printl "modu"
-	printl "lo b"
-	printl "y ze"
-	printl "ro\n\0"
-
-	halt
-
 __fault_handler_4:		; invalid interrupt
-	pushl __fault_handler_4_ret_0
-	jmpl __fault_pban	; print a lil banner
-__fault_handler_4_ret_0:
-	printl "inva"
-	printl "lid "
-	printl "inte"
-	printl "rrup"
-	printl "t\n\0\0"
-
-	halt
-
 __fault_handler_5:		; invalid register
-	pushl __fault_handler_5_ret_0
-	jmpl __fault_pban	; print a lil banner
-__fault_handler_5_ret_0:
-	printl "inva"
-	printl "lid "
-	printl "regi"
-	printl "ster"
-	printl "\n\0\0\0"
-
-	halt
-
 __fault_handler_7:		; memory permission violation
-	pushl __fault_handler_7_ret_0
-	jmpl __fault_pban	; print a lil banner
-__fault_handler_7_ret_0:
-	printl "memo"
-	printl "ry p"
-	printl "ermi"
-	printl "ssio"
-	printl "n\n\0\0"
-
-	halt
+	jmps			; just return
 
 __fault_pban:			; print a lil banner
 	popr r54		; return address
@@ -120,7 +72,7 @@ __fault_pban:			; print a lil banner
 	pushr r1
 	loadlr __idt_ban, r0
 	loadhr __idt_ban_len, r1
-	intl 5
+	intl 0
 	popr r1			; restore stuff
 	popr r0
 	jmpr r54		; return
@@ -146,7 +98,32 @@ __ridt_5:	.word 0		; invalid register
 __ridt_6:	.word 0		; invalid double register
 __ridt_7:	.word 0		; memory permission
 
+__idt_msg_0:	.word 0
+__idt_msg_1:	.word 0
+__idt_msg_2:	.word 0
+__idt_msg_3:	.word 0
+__idt_msg_4:	.word 0
+__idt_msg_5:	.word 0
+__idt_msg_6:	.word 0
+__idt_msg_7:	.word 0
 
+__idt_msg_0_data:.word x5 "malformed bytecode"
+__idt_msg_1_data:.word x3 "heap overrun"
+__idt_msg_2_data:.word x4 "divide by zero"
+__idt_msg_3_data:.word x4 "modulo by zero"
+__idt_msg_4_data:.word x5 "invalid interrupt"
+__idt_msg_5_data:.word x4 "invalid register"
+__idt_msg_6_data:.word x6 "invalid double register"
+__idt_msg_7_data:.word x7 "memory permission violation"
+
+__idt_msg_0_len:.word 5
+__idt_msg_1_len:.word 3
+__idt_msg_2_len:.word 4
+__idt_msg_3_len:.word 4
+__idt_msg_4_len:.word 5
+__idt_msg_5_len:.word 4
+__idt_msg_6_len:.word 6
+__idt_msg_7_len:.word 7
 
 __idt_ban:	.word x2 "Fault: "
 __idt_ban_len:	.word 2
