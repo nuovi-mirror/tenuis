@@ -228,7 +228,8 @@ int lex (char *s, Lex *x) {
 
 int is_directive (const char *op) {
 	return op[0] == '.' || !strcmp(op, "heap") || !strcmp(op, "entry") ||
-	       !strcmp(op, "stack") || !strcmp(op, "multi");
+	       !strcmp(op, "stack") || !strcmp(op, "multi") ||
+	       !strcmp(op, "zeromove") || !strcmp(op, "zerokeep");
 }
 
 void set_args (Ln *l, Lex *x) {

@@ -12,6 +12,10 @@ stack		- Set initial stack pointer (defaults to the first
 		  address after the code and data regions)
 heap		- Set how many word addresses of memory to initialize
 multi		- Enable thread-safe memory access
+zeromove	- Move zero data into the end of the file and into the
+		  zero section of the binary (so it does not make the
+		  binary larger)
+zerokeep	- Do not apply zeromove (default)
 
 Operand kinds
 

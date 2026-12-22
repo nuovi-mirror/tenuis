@@ -11,5 +11,6 @@ main(void) {
 
 	void *r = realloc(p, 48);
 	printf("%s\n", r);
+	free(p);
 	return 0;
 }

@@ -66,6 +66,13 @@ void proginit (struct vm *vm, const char *program, unsigned long long programsiz
 		error(vm);
 	}
 
+	/* zero words following the data: not in the file, calloc provides them */
+	if (header[11] > heapsize - codesize - datasize) {
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		vm->errmsg = "Malformed bytecode!";
+		error(vm);
+	}
+
 	/* validate the file size */
 	dword expected_words = (dword)VMHEADERWORDS + codesize + datasize;
 	dword expected_bytes = expected_words * 4;

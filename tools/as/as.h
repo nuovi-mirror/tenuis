@@ -27,6 +27,14 @@ struct opcode_info {
 	const char *operands;
 };
 
+struct block { 
+	word start;
+	word len;
+	word moved; 
+	int movable;
+	int zero; 
+};
+
 typedef struct {
 	char name[MAX_LABEL_LEN];
 	word address;

@@ -2,8 +2,9 @@
 #define __libt_allocators_thalloc_h_
 
 #ifndef THALLOC_HEAPSIZE
-#define THALLOC_HEAPSIZE 4096
+#define THALLOC_HEAPSIZE 32768
 #endif
+
 #define __libt_allocators_thalloc_bsize THALLOC_HEAPSIZE
 
 

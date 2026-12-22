@@ -4,6 +4,8 @@
 #include <ctype.h>
 #include <stdarg.h>
 #include "vm.h"
+
+static word stored_count;	/* data words held in the file */
 #include "disas.h"
 
 void die (const char *format, ...) {
@@ -243,6 +245,19 @@ void read_program (const char *path) {
 		die("%s: truncated, the header wants %llu words but the file has %zu", path,
 			(unsigned long long)VMHEADERWORDS + code_count + data_count, nwords);
 
+	/* put the zero region back after the stored data */
+	stored_count = data_count;
+	if (words[11] > words[8]) die("%s: zero region is larger than the program memory", path);
+	if (words[11]) {
+		size_t used = (size_t)VMHEADERWORDS + code_count + data_count;
+		word *full = xalloc((used + words[11]) * sizeof(word));
+		memset(full, 0, (used + words[11]) * sizeof(word));
+		memcpy(full, words, used * sizeof(word));
+		free(words);
+		words = full;
+		data_count += words[11];
+	}
+
 	code = words + VMHEADERWORDS;
 	data = code + code_count;
 }
@@ -338,7 +353,7 @@ void print_header (FILE *out, const char *path, word entry) {
 	fprintf(out, "; disassembled from %s\n", strcmp(path, "-") == 0 ? "stdin" : path);
 
 	for (int i = 3; i < (int)VMHEADERWORDS; i++)
-		if ((i == 3 || i == 7 || i >= 11) && words[i] != 0)
+		if ((i == 3 || i == 7 || i >= 12) && words[i] != 0)
 			fprintf(stderr, "%s: warning: reserved header word %d is 0x%X, not kept\n", prog, i, (unsigned)words[i]);
 
 	if (e) fprintf(out, "entry %s\n", e->name);
@@ -478,16 +493,18 @@ void print_data (FILE *out) {
 	if (data_count == 0 && !any_label) return;
 
 	fprintf(out, "\n.data\n");
+	if (words[11]) fprintf(out, "zerokeep\n");
 
 	for (word i = 0; i < data_count;) {
 		word abs = code_count + i;
 		word run = 1;
 		char text[64];
 
+		if (words[11] && i == stored_count) fprintf(out, "zeromove\n");
 		print_labels(out, abs, 1);
 
 		/* a run of equal words with no label inside collapses to one line */
-		while (i + run < data_count && data[i + run] == data[i] && !find_sym(abs + run, 1)) run++;
+		while (i + run < data_count && i + run != stored_count && data[i + run] == data[i] && !find_sym(abs + run, 1)) run++;
 
 		if (run >= 4) {
 			char lit[32];

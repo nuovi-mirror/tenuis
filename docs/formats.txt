@@ -14,7 +14,7 @@ the program, and so on. This header follows the format of
 	8  : total size of memory to allocate for the program
 	9  : address to initialize the stack pointer to
 	10 : set to 1 if multithredding is allowed
-	11 : [RESERVED]
+	11 : zero section (like .bss)
 	12 : [RESERVED]
 	13 : [RESERVED]
 	14 : [RESERVED]
@@ -33,3 +33,6 @@ Instructions are encoded as words; one word is used for the instruction
 itself, followed by one word per operand. The instruction itself is used
 to determine how many operands there should be, as well as what the
 operands represent.
+
+Header word 11 is the number of zero words that follow the data in memory.
+They are not stored in the file.

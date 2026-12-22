@@ -78,6 +78,7 @@ while [ $# -gt 0 ]; do
 			;;
 		*.asm|*.s)
 			[ -f "$a" ] || die "$a: no such file"
+			printf '\nzerokeep\n' >> "$t/user.asm"
 			cat "$a" >> "$t/user.asm"
 			;;
 		*)
@@ -169,7 +170,7 @@ if [ -s "$t/u.asm" ] || [ -s "$t/rt.asm" ] || [ -s "$t/user.asm" ]; then
 	[ -s "$t/rt.asm" ]   && parts="$parts $t/rt.asm"
 	[ -s "$t/user.asm" ] && parts="$parts $t/user.asm"
 	# shellcheck disable=SC2086
-	cat $parts | "$b/asappnd" > "$t/m.asm"
+	"$b/asappnd" $parts > "$t/m.asm"
 else
 	: > "$t/m.asm"
 fi

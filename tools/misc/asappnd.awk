@@ -7,6 +7,17 @@ BEGIN {
 	entry_seen = 0
 	data_seen = 0
 	failed = 0
+	mode = "zerokeep"
+}
+
+FNR == 1 {
+	want = "zerokeep"
+}
+
+/^[[:space:]]*zero(move|keep)[[:space:]]*(;.*)?$/ {
+	want = $1
+	sub(/;.*/, "", want)
+	next
 }
 
 /^[[:space:]]*heap[[:space:]]+/ {
@@ -39,15 +50,12 @@ BEGIN {
 {
 	is_data = 0
 
-	# Recognize data declarations.
 	if ($0 ~ /^[[:space:]]*\.(word|byte|half|long|quad|space|zero|ascii|asciz)([[:space:]]|$)/)
 		is_data = 1
 
-	# Recognize labels with inline data declarations.
 	if ($0 ~ /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*:[[:space:]]*\.(word|byte|half|long|quad|space|zero|ascii|asciz)([[:space:]]|$)/)
 		is_data = 1
 
-	# Check labels in both code and data.
 	if (match($0, /^[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*:/)) {
 		label = substr($0, RSTART, RLENGTH)
 		sub(/^[[:space:]]*/, "", label)
@@ -64,6 +72,10 @@ BEGIN {
 	}
 
 	if (is_data) {
+		if (want != mode) {
+			mode = want
+			data = data mode "\n"
+		}
 		data = data $0 "\n"
 		data_seen = 1
 	} else {

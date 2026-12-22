@@ -7,6 +7,10 @@
 #include "as.h"
 #include "helper.h"
 
+static struct block *blocks;
+static size_t nblocks, blockcap;
+static word zero_words;
+
 int mnemonic_matches(const char *name, const char *mnemonic) {
 	for (; *name && *mnemonic; name++, mnemonic++)
 		if (tolower((unsigned char)*name) != (unsigned char)*mnemonic) return 0;
@@ -163,7 +167,7 @@ void expand_defines(const char *s, struct sbuf *out) {
 }
 
 void check_name(const char *name, const char *what) {
-	const char *reserved[] = { "entry", "heap", "stack", "multi", NULL };
+	const char *reserved[] = { "entry", "heap", "stack", "multi", "zeromove", "zerokeep", NULL };
 	char lower[MAX_LABEL_LEN];
 	char msg[128];
 	word n;
@@ -582,6 +586,57 @@ word resolve_org(const char *operand, word pos, word base) {
 	return n - base;
 }
 
+static void new_block(word start, int movable) {
+	/* reuse an empty block, so that stacked labels stay together */
+	if (nblocks && blocks[nblocks - 1].len == 0) {
+		blocks[nblocks - 1].movable = movable;
+		return;
+	}
+
+	if (nblocks == blockcap) {
+		blockcap = blockcap ? blockcap * 2 : 64;
+		blocks = realloc(blocks, blockcap * sizeof(*blocks));
+		if (!blocks) asm_error("out of memory");
+	}
+
+	blocks[nblocks++] = (struct block){ start, 0, start, movable, 1 };
+}
+
+static int moves(const struct block *b) {
+	return b->movable && b->zero && b->len > 0;
+}
+
+/* give every block its final place and move the data labels with it */
+static void place_blocks(word code_size, word data_size) {
+	word next = 0;
+
+	for (size_t i = 0; i < nblocks; i++)
+		if (!moves(&blocks[i])) {
+			blocks[i].moved = next;
+			next += blocks[i].len;
+		}
+
+	for (size_t i = 0; i < nblocks; i++)
+		if (moves(&blocks[i])) {
+			blocks[i].moved = next;
+			next += blocks[i].len;
+			zero_words += blocks[i].len;
+		}
+
+	for (size_t i = 0; i < label_count; i++) {
+		if (!labels[i].data) continue;
+
+		word off = labels[i].address - code_size;
+		if (off >= data_size) continue;	/* end markers stay at the end */
+
+		for (size_t j = 0; j < nblocks; j++)
+			if (off >= blocks[j].start && off - blocks[j].start < blocks[j].len) {
+				labels[i].address = code_size + blocks[j].moved + (off - blocks[j].start);
+				break;
+			}
+	}
+}
+
 void first_pass(char *source) {
 	char *cursor = source;
 	char *line;
@@ -593,6 +648,8 @@ void first_pass(char *source) {
 	word data_max = 0;
 
 	int in_data = 0;
+	int movable = 0;
+	int data_org = 0;
 
 	while ((line = next_line(&cursor)) != NULL) {
 		ParsedLine parsed;
@@ -602,6 +659,7 @@ void first_pass(char *source) {
 			if (parsed.operand_count != 1) asm_error(".org requires one operand");
 
 			if (in_data) {
+				data_org = 1;
 				data_pc = resolve_org(parsed.operands[0], data_pc, code_max);
 				if (data_pc > data_max) data_max = data_pc;
 			} else {
@@ -619,6 +677,7 @@ void first_pass(char *source) {
 					asm_error("data address overflow");
 
 				address = (word)absolute;
+				new_block(data_pc, movable);
 			} else address = code_pc;
 			add_label(parsed.label, address);
 			labels[label_count - 1].data = in_data;
@@ -628,6 +687,13 @@ void first_pass(char *source) {
 		if (strcmp(parsed.mnemonic, ".org") == 0) continue;
 
 		/* directives */
+
+		if (strcmp(parsed.mnemonic, "zeromove") == 0 || strcmp(parsed.mnemonic, "zerokeep") == 0) {
+			if (parsed.operand_count != 0) asm_error("zeromove and zerokeep take no operands");
+			movable = parsed.mnemonic[4] == 'm';
+			if (in_data) new_block(data_pc, movable);
+			continue;
+		}
 
 		if (strcmp(parsed.mnemonic, "entry") == 0) {
 			if (in_data) asm_error("entry directive must be before .data");
@@ -682,12 +748,20 @@ void first_pass(char *source) {
 
 			struct word_operand operand;
 			parse_word_operand(parsed.operands[0], &operand);
+			int zero = 1;
+			if (!operand.words) zero = operand.value == 0;
+			else for (unsigned long i = 0; i < operand.nwords; i++)
+				if (operand.words[i]) zero = 0;
 			free(operand.words);
 
 			unsigned long count = operand.count;
 
 			if (count > (unsigned long)((word)~(word)0 - data_pc))
 				asm_error("data segment is too large");
+
+			if (!nblocks) new_block(data_pc, movable);
+			blocks[nblocks - 1].len += (word)count;
+			if (!zero) blocks[nblocks - 1].zero = 0;
 
 			data_pc += (word)count;
 			if (data_pc > data_max) data_max = data_pc;
@@ -707,6 +781,10 @@ void first_pass(char *source) {
 	}
 
 	if (code_max == 0) asm_error("program contains no instructions");
+
+	/* .org fixes data positions, so nothing moves then */
+	if (!data_org) place_blocks(code_max, data_max);
+	else nblocks = 0;
 
 	code_capacity = (unsigned long)code_max;
 	data_capacity = (unsigned long)data_max;
@@ -751,6 +829,7 @@ void assemble_instruction(const ParsedLine *line) {
 
 void second_pass(char *source) {
 	int in_data = 0;
+	size_t block = 0;
 	char *cursor = source;
 	char *line;
 
@@ -764,7 +843,9 @@ void second_pass(char *source) {
 		if (strcmp(parsed.mnemonic, "entry") == 0 ||
 			strcmp(parsed.mnemonic, "heap") == 0 ||
 			strcmp(parsed.mnemonic, "stack") == 0 ||
-			strcmp(parsed.mnemonic, "multi") == 0)
+			strcmp(parsed.mnemonic, "multi") == 0 ||
+			strcmp(parsed.mnemonic, "zeromove") == 0 ||
+			strcmp(parsed.mnemonic, "zerokeep") == 0)
 			continue;
 
 		if (strcmp(parsed.mnemonic, ".data") == 0) {
@@ -792,6 +873,14 @@ void second_pass(char *source) {
 
 			struct word_operand operand;
 			parse_word_operand(parsed.operands[0], &operand);
+
+			/* lines arrive in their original order: find the block and follow it */
+			if (nblocks) {
+				static word pos = 0;
+				while (block + 1 < nblocks && pos >= blocks[block].start + blocks[block].len) block++;
+				data_pos = blocks[block].moved + (pos - blocks[block].start);
+				pos += (word)operand.count;
+			}
 
 			for (unsigned long i = 0; i < operand.count; i++) {
 				if (!operand.words) emit_data(operand.value);
@@ -843,17 +932,18 @@ void write_output(FILE *file) {
 	header[2 ] = VMHEADERWORDS;
 
 	header[4 ] = (word)code_count;
-	header[5 ] = (word)data_count;
+	header[5 ] = (word)data_count - zero_words;
 	header[6 ] = entry;
 
 	header[8 ] = heap_size;
 	header[9 ] = stackptr;
 	header[10] = multi;
+	header[11] = zero_words;
 
 	/* write the header */
 	for (unsigned int i = 0; i < VMHEADERWORDS; i++) write_word(file, header[i]);
 	for (unsigned long i = 0; i < code_count; i++) write_word(file, code[i]);
-	for (unsigned long i = 0; i < data_count; i++) write_word(file, data[i]);
+	for (unsigned long i = 0; i < data_count - zero_words; i++) write_word(file, data[i]);
 }
 
 static int label_order(const void *a, const void *b) {
