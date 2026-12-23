@@ -2,12 +2,14 @@
 #include <libt/numbers.h>
 #include <libt/error.h>
 
-void error (word code, word severity, const byte *function, const byte *msg) {
+void __error (word code, word severity, const byte *msg, const char *func, const char *file, word line) {
 	byte codestr[6];
 	byte sevstr[6];
+	byte linestr[6];
 
 	wordtostr(codestr, 6, code);
 	wordtostr(sevstr, 6, severity);
+	wordtostr(linestr, 6, line);
 
 	print(tstderr, "Error: ");
 
@@ -21,13 +23,20 @@ void error (word code, word severity, const byte *function, const byte *msg) {
 		case terrcode_ioerr: print(tstderr, "I/O"); break;
 		case terrcode_dividebyzero: print(tstderr, "Divide by zero"); break;
 		case terrcode_modulobyzero: print(tstderr, "Modulo by zero"); break;
+		case terrcode_declarationfail: print(tstderr, "Declaration failure"); break;
 		default: print(tstderr, "Unknown"); break;
 	}
 
-	print(tstderr, " error from function ");
-	print(tstderr, function);
-	print(tstderr, ": ");
+	print(tstderr, "\nMessage: ");
 	print(tstderr, msg);
+	print(tstderr, "\n");
+
+	print(tstderr, "Line ");
+	print(tstderr, linestr);
+	print(tstderr, ", Function ");
+	print(tstderr, func);
+	print(tstderr, ", File ");
+	print(tstderr, file);
 	print(tstderr, "\n");
 
 	if (severity == terrclass_fatal) vmhalt();

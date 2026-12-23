@@ -5,12 +5,45 @@
 #define terrcode_ioerr 1
 #define terrcode_dividebyzero 2
 #define terrcode_modulobyzero 3
+#define terrcode_declarationfail 4
 
 #define terrclass_fatal 0
 #define terrclass_warning 1
 
 void vmhalt (void);
-void error (word code, word class, const byte *func, const byte *msg);
+void __error (word code, word class, const byte *msg, const char *func, const char *file, word line);
+
+#define error(code, class, msg) \
+	__error(code, class, msg, __func__, __FILE__, __LINE__); 
+
+#include <libt/stdio.h>
+#include <libt/string.h>
+
+#define __declare1(statement, message) \
+	if (!(statement)) { \
+		byte buff[4096]; \
+		appendstr(buff, "Statement \""); \
+		appendstr(buff, #statement); \
+		appendstr(buff, "\" is false; "); \
+		appendstr(buff, message); \
+		error(terrcode_declarationfail, terrclass_fatal, (const byte *)buff); \
+	}
+
+#define __declare2(statement) \
+	if (!(statement)) { \
+		byte buff[4096]; \
+		appendstr(buff, "Statement \""); \
+		appendstr(buff, #statement); \
+		appendstr(buff, "\" is false"); \
+		error(terrcode_declarationfail, terrclass_fatal, (const byte *)buff); \
+	}
+
+
+#define __declares(_1, _2, name, ...) name
+
+#define declare(...) \
+	__declares(__VA_ARGS__, __declare1, __declare2)(__VA_ARGS__)
+
 
 #include <error/error.c>
 
