@@ -12,6 +12,12 @@ routines that are generally useful to everyday applications.
 				terrclass_fatal       - Fatal error class
 				terrclass_warning     - Warning error class
 
+				__declare_buffsize    - The buffer size of the
+							declare macro; define
+							before including error.h
+							to set manually; defaults
+							to something reasonable
+
 			Function-like Macros:
 				declare(...)	      -
 						Takes either a condition or a

@@ -1,6 +1,10 @@
 #ifndef __libt_error_h_
 #define __libt_error_h_
 
+#ifndef __declare_buffsize
+#define __declare_buffsize 4096
+#endif
+
 #define terrcode_generic 1
 #define terrcode_ioerr 2
 #define terrcode_dividebyzero 3
@@ -22,7 +26,7 @@ void __error (word code, word class, const byte *msg, const char *func, const by
 #define __declare1(statement, message) \
 	do { \
 		if (!(statement)) { \
-			byte buff[4096]; \
+			byte buff[__declare_buffsize]; \
 			appendstr(buff, "Statement \""); \
 			appendstr(buff, #statement); \
 			appendstr(buff, "\" is false; "); \
@@ -34,7 +38,7 @@ void __error (word code, word class, const byte *msg, const char *func, const by
 #define __declare2(statement) \
 	do { \
 		if (!(statement)) { \
-			byte buff[4096]; \
+			byte buff[__declare_buffsize]; \
 			appendstr(buff, "Statement \""); \
 			appendstr(buff, #statement); \
 			appendstr(buff, "\" is false"); \
