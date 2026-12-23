@@ -18,6 +18,9 @@ routines that are generally useful to everyday applications.
 						condition and a string; aborts if
 						the condition is false and prints the
 						string alongside it if one was given.
+						Unlike assert, this is to be used for
+						general validation and usage of it is
+						heavily encouraged.
 
 			Functions:
 				void vmhalt (void) - Halt the virtual processor
