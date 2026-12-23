@@ -1,6 +1,7 @@
 #include <libt/stdio.h>
 #include <libt/numbers.h>
 #include <libt/error.h>
+#include <libt/exit.h>
 
 void __error (word code, word severity, const byte *msg, const char *func, const char *file, word line) {
 	byte codestr[6];
@@ -39,5 +40,10 @@ void __error (word code, word severity, const byte *msg, const char *func, const
 	print(tstderr, file);
 	print(tstderr, "\n");
 
-	if (severity == terrclass_fatal) vmhalt();
+	if (severity == terrclass_fatal) {
+		struct tresult r;
+		r.data = (const byte *)&code;
+		r.len = sizeof(word);
+		vmexitr(&r, 1);
+	}
 }
