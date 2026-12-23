@@ -25,7 +25,11 @@ CFLAGS += -DUNSAFE_REGS
 ${OUT}:
 	mkdir -p ${OUT}
 
-all: lib vm as disas cc
+all: lib static shared vm as disas cc extra
+	mkdir -p ${OUT}
+
+extra:
+	mkdir -p ${OUT}
 	cp tools/misc/asappnd.awk bin/asappnd
 	cp tools/misc/faber.sh bin/faber
 clean:

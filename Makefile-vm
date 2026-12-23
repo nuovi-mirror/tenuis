@@ -42,7 +42,7 @@ VM_LIB_SRCS = \
 
 VM_SRCS = ${VM_LIB_SRCS} standalone.c
 
-TENUIS_LIB = ${LIBDIR}/tenuis.o
+TENUIS_LIB = ${LIBDIR}/libtenuis.o
 
 lib: ${TENUIS_LIB}
 
@@ -92,3 +92,33 @@ ${OBJDIR}/vm/timer.o: h/vm.h h/timer.h
 
 ${OBJDIR}/vm/vm_single.o \
 ${OBJDIR}/vm/vm_multi.o: vm/fparith.c vm/opcodes/fp.c
+
+STATICLIB = ${LIBDIR}/libtenuis.a
+SHAREDLIB = ${LIBDIR}/libtenuis.so
+PICDIR = ${OBJDIR}/pic
+
+AR != if ${CC} --version | grep -q clang; then \
+	command -v llvm-ar || echo ar; \
+	else command -v gcc-ar || echo ar; fi
+
+PIC_DEPS != ls ${.CURDIR}/h/* ${.CURDIR}/vm/*.c ${.CURDIR}/vm/opcodes/*.c
+
+static: ${STATICLIB}
+shared: ${SHAREDLIB}
+
+${STATICLIB}: ${VM_LIB_OBJS}
+	mkdir -p ${LIBDIR}
+	rm -f ${.TARGET}
+	${AR} rcs ${.TARGET} ${VM_LIB_OBJS}
+
+PIC_OBJS =
+.for src in ${VM_LIB_SRCS}
+PIC_OBJS += ${PICDIR}/${src:R}.o
+${PICDIR}/${src:R}.o: ${.CURDIR}/vm/${src} ${PIC_DEPS}
+	mkdir -p ${PICDIR}/${src:H}
+	${CC} ${CFLAGS} ${CFLAGS_VM} -fPIC -c ${.CURDIR}/vm/${src} -o ${.TARGET}
+.endfor
+
+${SHAREDLIB}: ${PIC_OBJS}
+	mkdir -p ${LIBDIR}
+	${CC} ${CFLAGS} ${CFLAGS_VM} ${LDFLAGS} -shared -o ${.TARGET} ${PIC_OBJS} ${LIBS_VM}

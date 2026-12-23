@@ -66,6 +66,19 @@ Tenuis compiles into a VM-as-a-library, as most people expect. The
 file vm/standalone.c should be used as an example on how to embed
 Tenuis, and the API is documented in docs/api.txt.
 
+Options for compiling include
+
+	vm: compile bin/vm and lib/libtenuis.o
+	cc: compile asop, cpp, irop, irtoasm and srctoir to bin/
+	as: compile bin/as
+	disas: compile bin/disas
+	lib: compile lib/libtenuis.o
+	shared: compile lib/libtenuis.so
+	static: compile lib/libtenuis.a
+	extra: compile bin/asappnd and bin/faber
+
+	all: compile everything
+
 The macro UNSAFE_REGS will disable runtime register validation,
 which is known to speed up most programs significantly, but can
 allow a segmentation fault to occur on the host system if the
