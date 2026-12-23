@@ -20,24 +20,27 @@ void __error (word code, word class, const byte *msg, const char *func, const by
 #include <libt/string.h>
 
 #define __declare1(statement, message) \
-	if (!(statement)) { \
-		byte buff[4096]; \
-		appendstr(buff, "Statement \""); \
-		appendstr(buff, #statement); \
-		appendstr(buff, "\" is false; "); \
-		appendstr(buff, message); \
-		error(terrcode_declarationfail, terrclass_fatal, (const byte *)buff); \
-	}
+	do { \
+		if (!(statement)) { \
+			byte buff[4096]; \
+			appendstr(buff, "Statement \""); \
+			appendstr(buff, #statement); \
+			appendstr(buff, "\" is false; "); \
+			appendstr(buff, message); \
+			error(terrcode_declarationfail, terrclass_fatal, (const byte *)buff); \
+		} \
+	} while (false)
 
 #define __declare2(statement) \
-	if (!(statement)) { \
-		byte buff[4096]; \
-		appendstr(buff, "Statement \""); \
-		appendstr(buff, #statement); \
-		appendstr(buff, "\" is false"); \
-		error(terrcode_declarationfail, terrclass_fatal, (const byte *)buff); \
-	}
-
+	do { \
+		if (!(statement)) { \
+			byte buff[4096]; \
+			appendstr(buff, "Statement \""); \
+			appendstr(buff, #statement); \
+			appendstr(buff, "\" is false"); \
+			error(terrcode_declarationfail, terrclass_fatal, (const byte *)buff); \
+		} \
+	} while (false)
 
 #define __declares(_1, _2, name, ...) name
 
