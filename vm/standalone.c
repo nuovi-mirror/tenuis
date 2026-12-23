@@ -10,7 +10,8 @@ static void _Noreturn usage (const char *name) {
 }
 
 int main(int argc, char **argv) {
-	tenuis vm;
+	tenuis *vm = tenuis_new();
+	if (vm == NULL) return 1;
 
 	if (argc < 2) usage(argv[0]);
 
@@ -33,24 +34,25 @@ int main(int argc, char **argv) {
 	}
 	fclose(f);
 
-	tenuis_init(&vm, program, programsize);
-	tenuis_intadd_default(&vm);
+	tenuis_init(vm, program, programsize);
+	tenuis_intadd_default(vm);
 	/* argv[0] of the program is its own path */
-	tenuis_setargs(&vm, argc - 1, (const char *const *)(argv + 1));
-	tenuis_vfsinit(&vm);
-	tenuis_vfsadd_default(&vm);
-	tenuis_vfsrestrict_default(&vm);
-	int ret = tenuis_start(&vm);
+	tenuis_setargs(vm, argc - 1, (const char *const *)(argv + 1));
+	tenuis_vfsinit(vm);
+	tenuis_vfsadd_default(vm);
+	tenuis_vfsrestrict_default(vm);
+	int ret = tenuis_start(vm);
 
 	/* exit status: the first word of the first result, unless the VM failed */
 	if (ret == 0) {
 		size_t len;
-		const unsigned char *p = tenuis_results_get(tenuis_getresults(&vm), 0, &len);
+		const unsigned char *p = tenuis_results_get(tenuis_getresults(vm), 0, &len);
 		if (p != NULL && len < 4) ret = 1;
 		else if (p != NULL)
 			ret = (int)((uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]);
 	}
-	tenuis_destroy(&vm);
+	tenuis_destroy(vm);
+	tenuis_free(vm);
 
 	return ret;
 }

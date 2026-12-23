@@ -5,6 +5,15 @@
 #include "tenuis.h"
 #include "results.h"
 
+tenuis *tenuis_new (void) {
+	return calloc(1, sizeof(tenuis));
+}
+
+/* for a VM that was never initialized, or already destroyed */
+void tenuis_free (tenuis *vm) {
+	free(vm);
+}
+
 int tenuis_init (tenuis *vm, const char *program, unsigned long long programsize) {
 	if (vm == NULL) return TENUIS_ERRCODE_INVALUSE;
 	if (program == NULL) return TENUIS_ERRCODE_INVALUSE;

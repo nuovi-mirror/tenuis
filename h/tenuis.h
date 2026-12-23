@@ -4,16 +4,22 @@
 /* the public API */
 
 #include <stddef.h>
-#include "vm.h"
 
 #define TENUIS_ERRCODE_NOERR 0
 #define TENUIS_ERRCODE_INVALUSE 1
 #define TENUIS_ERRCODE_INTERNAL 2
 
+struct vm;
+struct vfs;
+struct file;
 typedef struct vm tenuis;
 
-typedef interrupt_handler tenuis_interrupt;
-typedef vfs_resolver tenuis_vfsresolver;
+typedef void (*tenuis_interrupt)(struct vm *);
+typedef const char *(*tenuis_vfsresolver)(struct vfs *, struct file *);
+
+/* NULL if out of memory; release with tenuis_free */
+tenuis *tenuis_new (void);
+void tenuis_free (tenuis *vm);
 
 int tenuis_init (tenuis *vm, const char *program, unsigned long long programsize);
 int tenuis_destroy (tenuis *vm);
