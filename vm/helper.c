@@ -17,7 +17,7 @@ void vmprint (struct vm *vm, FILE *stream, const char *format, ...) {
 void fatal (struct vm *vm) {
 	vmprint(vm, vmstderr, "Double fault: Fault %u: %s\n", vm->errcode, vm->errmsg);
 	if (vm->inerr == 1) { 
-		vmprint(vm, vmstderr, "Tripe fault!\n");
+		vmprint(vm, vmstderr, "Triple fault!\n");
 		longjmp(vm->exit, 0);
 	}
 
