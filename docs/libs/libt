@@ -12,15 +12,20 @@ routines that are generally useful to everyday applications.
 				terrclass_fatal       - Fatal error class
 				terrclass_warning     - Warning error class
 
+			Function-like Macros:
+				declare(...)	      -
+						Takes either a condition or a
+						condition and a string; aborts if
+						the condition is false and prints the
+						string alongside it if one was given.
+
 			Functions:
 				void vmhalt (void) - Halt the virtual processor
-				void error (word code, word class, 
-					const byte *func, const byte *msg) - 
-						Generic error handler; provide
-						the error code, the error class,
-						as defined in the header, the name
-						of the function throwing the error,
-						and the message to print.
+				void error (word code, word class, const byte *msg) - 
+					Generic error handler; provide
+					the error code, the error class,
+					as defined in the header
+					and the message to print.
 
 		math.h - Complex mathematics
 			Functions:
