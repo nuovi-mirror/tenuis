@@ -3,6 +3,7 @@
 #include "vm.h"
 #include "vfs.h"
 #include "tenuis.h"
+#include "results.h"
 
 int tenuis_init (tenuis *vm, const char *program, unsigned long long programsize) {
 	if (vm == NULL) return TENUIS_ERRCODE_INVALUSE;
@@ -14,6 +15,8 @@ int tenuis_init (tenuis *vm, const char *program, unsigned long long programsize
 	int jret = setjmp(vm->exit);
 	if (jret == 0) proginit(vm, program, programsize);
 	else return TENUIS_ERRCODE_INTERNAL;
+	vm->results = results_new();
+	if (vm->results == NULL) return TENUIS_ERRCODE_INTERNAL;
 	return TENUIS_ERRCODE_NOERR;
 }
 
@@ -21,6 +24,7 @@ int tenuis_start (tenuis *vm) {
 	if (vm == NULL) return TENUIS_ERRCODE_INVALUSE;
 	if (vm->heap == NULL) return TENUIS_ERRCODE_INVALUSE;
 	if (vm->interrupts == NULL || vm->intdeny == NULL) return TENUIS_ERRCODE_INVALUSE;
+	if (vm->results != NULL) results_clear(vm->results);
 	int jret = setjmp(vm->exit);
 	if (jret == 0) interpret(vm);
 	return vm->errcode;
@@ -36,6 +40,8 @@ int tenuis_setargs (tenuis *vm, int argc, const char *const *argv) {
 
 int tenuis_destroy (tenuis *vm) {
 	if (vm == NULL) return TENUIS_ERRCODE_INVALUSE;
+	results_free(vm->results);
+	vm->results = NULL;
 	vfsfree(vm->vfs);
 	vm->vfs = NULL;
 	free(vm->heap);

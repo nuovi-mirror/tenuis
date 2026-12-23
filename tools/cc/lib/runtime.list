@@ -16,6 +16,7 @@ tools/cc/lib/libt/error/vmhalt.asm
 
 tools/cc/lib/libt/vm/readword.asm
 tools/cc/lib/libt/vm/writeword.asm
+tools/cc/lib/libt/vm/vmexitr.asm
 tools/cc/lib/libt/vm/fgoto.asm
 tools/cc/lib/libt/vm/readpc.asm
 tools/cc/lib/libt/vm/vmpush.asm

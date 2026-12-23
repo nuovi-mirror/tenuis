@@ -1,7 +1,10 @@
-#include <libt/error.h>
+#include <libt/exit.h>
 #include <stdlib.h>
 
 void exit (int code) {
-	vmhalt();
-	return; /* XXX never hit */
+	int status = code;
+	struct tresult r;
+	r.data = (const byte *)&status;
+	r.len = 4;
+	vmexitr(&r, 1);
 }

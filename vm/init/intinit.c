@@ -21,6 +21,7 @@ void intinit(struct vm *vm) {
 	vm->interrupts[11] = int_timer;
 	vm->interrupts[12] = int_args;
 	vm->interrupts[13] = int_printstderrb;
+	vm->interrupts[14] = int_exitr;
 
 	/* nothing is denied to user mode until intdis* says so */
 	vm->intdeny = calloc(VMNINTERRUPTS / 64, sizeof(*vm->intdeny));

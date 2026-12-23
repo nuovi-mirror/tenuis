@@ -104,6 +104,9 @@ struct vm {
 	word nargs;
 	const char *const *args;
 
+	/* values handed back to the host, shared by threads */
+	struct tenuis_results *results;
+
 	/* vfs */
 	struct vfs *vfs;
 

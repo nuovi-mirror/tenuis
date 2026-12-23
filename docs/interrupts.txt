@@ -105,3 +105,11 @@ affected, although starting a timer (interrupt 11) is.
 13 - Print a string of bytes to stderr (printstderrb)
 	The same as interrupt 5, taking a byte address and a byte
 	count, but prints onto stderr.
+
+14 - Hand results to the host and halt (exitr)
+	r0 is the word address of an array of pairs, each a byte
+	address followed by a length in bytes. r1 is the number of
+	pairs. Every buffer is copied out for the host, which reads
+	them with tenuis_getresults(). Multi-byte values are
+	big-endian. The vm program exits with the first word of the
+	first result.

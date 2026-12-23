@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <setjmp.h>
+#include <stdint.h>
 #include "tenuis.h"
 
 static void _Noreturn usage (const char *name) {
@@ -40,6 +41,15 @@ int main(int argc, char **argv) {
 	tenuis_vfsadd_default(&vm);
 	tenuis_vfsrestrict_default(&vm);
 	int ret = tenuis_start(&vm);
+
+	/* exit status: the first word of the first result, unless the VM failed */
+	if (ret == 0) {
+		size_t len;
+		const unsigned char *p = tenuis_results_get(tenuis_getresults(&vm), 0, &len);
+		if (p != NULL && len < 4) ret = 1;
+		else if (p != NULL)
+			ret = (int)((uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3]);
+	}
 	tenuis_destroy(&vm);
 
 	return ret;

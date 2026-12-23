@@ -2167,6 +2167,31 @@ char *emit_start (void) {
 			ins("printl \"\\n\\0\\0\\0\"");
 		}
 	}
+	/* each word main returns is one 4 byte result: a {byte address, length} pair */
+	if (!report && m->nrets > 0) {
+		char *pairs = mklabel("", "res_p"), *vals = mklabel("", "res_v");
+		/* one block, so that the pairs stay contiguous */
+		bprintf(&data, "%s: .word x%d 0\n", pairs, 2 * m->nrets);
+		ndata += 2 * m->nrets;
+		for (k = 0; k < m->nrets; k++) {
+			bprintf(&data, "%s%d: .word 0\n", vals, k);
+			ndata++;
+			ins("popr r0");
+			ins("loadrh r0, %s%d", vals, k);
+			ins("loadlr %s%d, r1", vals, k);
+			ins("addrrr r1, r1, r1");		/* word to byte address */
+			ins("addrrr r1, r1, r1");
+			ins("loadlr %s, r2", pairs);
+			ins("addlrr %d, r2, r2", 2 * k);
+			ins("loadrfhir r1, r2");
+			ins("addlrr 1, r2, r2");
+			ins("loadlr 4, r1");
+			ins("loadrfhir r1, r2");
+		}
+		ins("loadlr %s, r0", pairs);
+		ins("loadlr %d, r1", m->nrets);
+		ins("intl 14");
+	}
 	ins("halt");
 	return l0;
 }
