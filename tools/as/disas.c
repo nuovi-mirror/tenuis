@@ -45,6 +45,15 @@ int target_index (const struct opinfo *op) {
 	return -1;
 }
 
+/* calls name two places: the return address, and before it the target */
+int is_target (const struct opinfo *op, int i) {
+	int t = target_index(op);
+
+	if (i == t) return 1;
+	return t > 0 && i == t - 1 && op->operands[i] == 'l' &&
+		strncmp(op->name, "CALL", 4) == 0 && isdigit((unsigned char)op->name[4]);
+}
+
 int sym_rank (const struct sym *s) {
 	return strstr(s->name, "__") != NULL;
 }
@@ -300,9 +309,9 @@ void add_target_labels (word entry) {
 		}
 
 		const struct opinfo *op = byopcode[code[pc]];
-		int t = target_index(op);
+		for (int t = 0; op->operands[t]; t++) {
+			if (!is_target(op, t)) continue;
 
-		if (t >= 0) {
 			word dest = code[pc + 1 + (word)t];
 
 			if (dest < code_count && kind[dest] == 1) seen[dest] = 1;
@@ -369,9 +378,8 @@ void print_header (FILE *out, const char *path, word entry) {
 
 void print_instruction (FILE *out, word pc) {
 	const struct opinfo *op = byopcode[code[pc]];
-	int target = target_index(op);
 	size_t nops = strlen(op->operands);
-	char line[2048];
+	char line[4096];
 	char notes[512];
 	size_t len = 0;
 	size_t nlen = 0;
@@ -415,12 +423,12 @@ void print_instruction (FILE *out, word pc) {
 			break;
 
 		default:	/* 'l' */
-			if ((int)i == target && (s = find_sym(v, 0)) != NULL) snprintf(text, sizeof(text), "%s", s->name);
+			if (is_target(op, (int)i) && (s = find_sym(v, 0)) != NULL) snprintf(text, sizeof(text), "%s", s->name);
 			else {
 				fmt_literal(v, text, sizeof(text));
 
 				/* a literal that equals a label is probably that label's address */
-				if ((int)i != target && v >= 0x100 && (s = find_sym(v, v >= code_count)) != NULL)
+				if (!is_target(op, (int)i) && v >= 0x100 && (s = find_sym(v, v >= code_count)) != NULL)
 					nlen += (size_t)snprintf(notes + nlen, sizeof(notes) - nlen, " =%s", s->name);
 			}
 			break;

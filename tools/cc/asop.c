@@ -558,7 +558,8 @@ const char *analyze (Unit *u) {
 
 		if (l[i]->kind != K_INSN || mark[i] == 1) continue;
 		if (!strncmp(l[i]->op, "spawn", 5) || !strcmp(l[i]->op, "jmpr") ||
-		    !strcmp(l[i]->op, "jmph") || !strcmp(l[i]->op, "retr")) NO("spawns or jumps");
+		    !strcmp(l[i]->op, "jmph") || !strcmp(l[i]->op, "retr") ||
+		    (!strncmp(l[i]->op, "call", 4) && isdigit((unsigned char)l[i]->op[4]))) NO("spawns or jumps");
 		for (a = 0; a < l[i]->nargs; a++) {
 			char *t = l[i]->arg[a];
 

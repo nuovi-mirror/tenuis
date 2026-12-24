@@ -32,5 +32,6 @@
 #include "../vm/opcodes/extra.c"
 #include "../vm/opcodes/fused.c"
 #include "../vm/opcodes/regsave.c"
+#include "../vm/opcodes/call.c"
 
 #endif

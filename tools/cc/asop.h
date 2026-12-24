@@ -7,7 +7,7 @@
 #include <string.h>
 #include "helper.h"
 
-#define MAXARGS		8
+#define MAXARGS		10
 #define MAXP		32		/* parameters of an inlined function */
 #define MAXRET		16		/* values it returns */
 #define MAX_LABEL_LEN	64		/* the assembler's limits */
