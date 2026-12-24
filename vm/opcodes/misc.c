@@ -249,12 +249,7 @@ static inline __attribute__((always_inline)) void opcode_intenr (struct vm *vm) 
 	intsetdeny(vm, rload(vm, reg), 0);
 }
 
-/* interrupt inline */
-static inline __attribute__((always_inline)) void opcode_intl (struct vm *vm) {
-	rlockmem(vm);
-	word value = hload(vm, ++vm->pc);
-	frlockmem(vm);
-
+static inline __attribute__((always_inline)) void interrupt (struct vm *vm, word value) {
 	if (value >= VMNINTERRUPTS || vm->interrupts[value] == NULL) {
 		vm->error = VMERRFATAL,
 		vm->errcode = VMERRCODEINVALINT,
@@ -275,3 +270,18 @@ static inline __attribute__((always_inline)) void opcode_intl (struct vm *vm) {
 	vm->timers.countdown = 1;
 }
 
+/* interrupt inline */
+static inline __attribute__((always_inline)) void opcode_intl (struct vm *vm) {
+	rlockmem(vm);
+	word value = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	interrupt(vm, value);
+}
+
+/* interrupt, number in register */
+static inline __attribute__((always_inline)) void opcode_intr (struct vm *vm) {
+	rlockmem(vm);
+	word reg = hload(vm, ++vm->pc);
+	frlockmem(vm);
+	interrupt(vm, rload(vm, reg));
+}

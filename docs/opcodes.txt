@@ -121,7 +121,7 @@ add family - Add two values
 			  to a memory address
 	addhrr		- Add data in a memory address to data in a
 			  register and store to a register
-	addrhh		- Add data in a register and a memory address and
+	addrrh		- Add two registers and
 			  store to a memory address
 
 dwadd family - Add two double words (64 bits)
@@ -554,3 +554,34 @@ Security
 	jmps
 		Pop an address from the stack and jump to it, needing no
 		temporary registers
+
+Further operand forms - sources are l (literal), r (register) or h (memory),
+in the order written; the last letter is the destination (r or h)
+	add sub mul div udiv mod umod and or xor lshift rshift arshift,
+	each with: rlr rlh rhr rhh hlr hlh hrr hrh
+	(addhrr is listed with the add family)
+
+Compare with a literal - same packed result as cmprrr and ucmprrr
+	cmplrr, cmprlr, ucmplrr, ucmprlr
+
+Fused compare and jump to a literal address
+	fjmpnzrl	- jump if the register is not zero
+	fjmpgrrl/rll	- jump if first > second, signed
+	fjmpgerrl/rll	- jump if first >= second, signed
+	fjmpugrrl/rll	- jump if first > second, unsigned
+	fjmpugerrl/rll	- jump if first >= second, unsigned
+
+Other
+	intr		- raise the interrupt numbered by a register
+	jmph		- jump to the address held in memory
+	spawnlr		- spawn with a literal stack pointer and pc in a register
+	dwpushd		- push a double register (two words)
+	dwpopd		- pop two words into a double register
+	bloadlr		- load the low byte of a literal into a register's low byte
+	bloadrr		- copy the low byte of a register into another's low byte
+
+Bulk - pointers are held in registers, the count is in a register
+	floopfillrfhirr		- value, dst, count: fill words
+	floopbfillrfhirr	- value, byte dst, count: fill bytes
+	floopbcopyfhirfhirr	- byte src, byte dst, count: copy, overlap safe
+	floopbeqlfhirfhirrr	- byte a, byte b, count, result: 1 if equal

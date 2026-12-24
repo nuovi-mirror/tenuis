@@ -28,5 +28,7 @@
 #include "../vm/opcodes/fp.c"
 #include "../vm/opcodes/memmap.c"
 #include "../vm/opcodes/atomic.c"
+#include "../vm/opcodes/mixed.c"
+#include "../vm/opcodes/extra.c"
 
 #endif

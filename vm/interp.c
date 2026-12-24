@@ -56,6 +56,10 @@ static inline __attribute__((always_inline)) int may_jump (word op) {
 	case VMOPCODE_LOOPNZRL:
 	case VMOPCODE_DROPL: case VMOPCODE_DROPR: case VMOPCODE_IRET: case VMOPCODE_TRET:
 	case VMOPCODE_INTL:
+	case VMOPCODE_JMPH: case VMOPCODE_INTR: case VMOPCODE_FJMPNZRL:
+	case VMOPCODE_FJMPGRRL: case VMOPCODE_FJMPGRLL: case VMOPCODE_FJMPGERRL:
+	case VMOPCODE_FJMPGERLL: case VMOPCODE_FJMPUGRRL: case VMOPCODE_FJMPUGRLL:
+	case VMOPCODE_FJMPUGERRL: case VMOPCODE_FJMPUGERLL:
 		return 1;
 	default:
 		return 0;
