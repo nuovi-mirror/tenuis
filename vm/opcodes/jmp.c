@@ -217,7 +217,7 @@ static inline __attribute__((always_inline)) void opcode_loopnzrl (struct vm *vm
 	else __asm__ volatile ("");
 }
 
-/* while (i < max) dst[i] = src[i++]; (kind-of) */
+/* copy max words from src to dst, as memmove does */
 static inline __attribute__((always_inline)) void opcode_floopcopyfhirfhirr (struct vm *vm) {
 	wlockmem(vm);
 	word srcdptr = hload(vm, ++vm->pc);
@@ -237,13 +237,15 @@ static inline __attribute__((always_inline)) void opcode_floopcopyfhirfhirr (str
 	/* both ranges were validated by checkrange() above, so the raw
 	 * accesses below are in bounds. with a memory map the ranges are
 	 * virtual and may not be in one piece physically */
-	if (MM_ACTIVE(vm)) {
-		mm_copy(vm, dstptr, srcptr, max);
-	} else if (dstptr > srcptr && dstptr - srcptr < max) {
-		for (word i = 0; i < max; i++)
-			vm->heap[dstptr + i] = vm->heap[srcptr + i];
-	} else {
+	/* overlap safe: when dst starts inside src, copy from the top down.
+	 * with a map this is judged by virtual address */
+	if (!MM_ACTIVE(vm)) {
 		memmove(vm->heap + dstptr, vm->heap + srcptr, (size_t)max * sizeof(word));
+	} else if (dstptr > srcptr && dstptr - srcptr < max) {
+		for (word i = max; i > 0; i--)
+			hstore(vm, dstptr + i - 1, hload(vm, srcptr + i - 1));
+	} else {
+		mm_copy(vm, dstptr, srcptr, max);
 	}
 
 	fwlockmem(vm);
