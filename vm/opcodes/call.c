@@ -6,31 +6,26 @@
 static inline __attribute__((always_inline)) void docall (struct vm *vm, const word n,
 		const char *kinds, const char tkind, const char rkind) {
 	wlockmem(vm);
-	word arg[CALLMAX + 2];
-	for (word i = 0; i < n; i++) arg[i] = hload(vm, ++vm->pc);
-	word target = hload(vm, ++vm->pc);
-	word ret = hload(vm, ++vm->pc);
-	if (tkind == 'r') target = rload(vm, target);
-	if (rkind == 'r') ret = rload(vm, ret);
+	const word ops = vm->pc + 1;
+	const word sp = spload(vm);
 
-	word sp = spload(vm);
-	word frame[CALLMAX + 2];
-	/* frame[0] is pushed first: the last argument */
+#pragma GCC unroll 8
 	for (word i = 0; i < n; i++) {
-		word src = n - 1 - i;
-		word v = arg[src];
+		const word src = n - 1 - i;
+		word v = hload(vm, ops + src);
 		/* r63 reads as it would between the pushes */
 		if (kinds[src] == 'r') v = v == 63 ? sp + i : rload(vm, v);
 		else if (kinds[src] == 'h') v = hload(vm, v);
-		frame[i] = v;
+		hstore(vm, sp + 1 + i, v);
 	}
-	frame[n] = n;
-	frame[n + 1] = ret;
 
-	/* check the whole frame before writing any of it */
-	checkrange(vm, sp + 1, n + 2);
-	checkperm(vm, sp + 1, n + 2, VMPERM_W);
-	for (word i = 0; i < n + 2; i++) hstore(vm, sp + 1 + i, frame[i]);
+	word target = hload(vm, ops + n);
+	word ret = hload(vm, ops + n + 1);
+	if (tkind == 'r') target = rload(vm, target);
+	if (rkind == 'r') ret = rload(vm, ret);
+
+	hstore(vm, sp + n + 1, n);
+	hstore(vm, sp + n + 2, ret);
 	spstore(vm, sp + n + 2);
 	fwlockmem(vm);
 	vm->pc = target - 1;
