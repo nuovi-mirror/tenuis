@@ -3,7 +3,7 @@
 #define SIZE 4096
 #define COUNT 1000000
 
-void main (void) {
+int main (void) {
 	char buff[SIZE];
 	char data[SIZE];
 
@@ -12,4 +12,6 @@ void main (void) {
 
 	for (unsigned int i = 0; i < COUNT; i++)
 		memcpy(data, buff, SIZE);
+
+	return 0;
 }
