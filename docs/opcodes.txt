@@ -1,3 +1,7 @@
+These docs are rather clutered, due to the way they were arranged
+initially when operands were not uniform. These should be rewritten
+soon.
+
 load family - Load one value into another
 	loadlr 		- Load literal into register
 	loadrr 		- Load register into register
