@@ -37,7 +37,9 @@ int target_index (const struct opinfo *op) {
 
 	if (strncmp(op->name, "JMP", 3) == 0 || strncmp(op->name, "FJMP", 4) == 0 ||
 		strncmp(op->name, "LOOPNZ", 6) == 0 || strncmp(op->name, "DROP", 4) == 0 ||
-		strncmp(op->name, "SPAWN", 5) == 0)
+		strncmp(op->name, "SPAWN", 5) == 0 ||
+		strcmp(op->name, "FLOOPINCRRL") == 0 || strcmp(op->name, "FLOOPUINCRRL") == 0 ||
+		strcmp(op->name, "CALLL") == 0)
 		return (int)n - 1;
 
 	return -1;

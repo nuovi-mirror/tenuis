@@ -30,5 +30,6 @@
 #include "../vm/opcodes/atomic.c"
 #include "../vm/opcodes/mixed.c"
 #include "../vm/opcodes/extra.c"
+#include "../vm/opcodes/fused.c"
 
 #endif

@@ -589,3 +589,13 @@ Bulk - pointers are held in registers, the count is in a register
 	floopbfillrfhirr	- value, byte dst, count: fill bytes
 	floopbcopyfhirfhirr	- byte src, byte dst, count: copy, overlap safe
 	floopbeqlfhirfhirrr	- byte a, byte b, count, result: 1 if equal
+
+Fused operations
+	loadxrrr base, index, dst	- dst = memory[base + index]
+	storexrrr src, base, index	- memory[base + index] = src
+	floopincrrl i, n, label		- add 1 to i, jump if i < n, signed
+	floopuincrrl i, n, label	- the same, unsigned
+	pushrr a, b			- same as pushr a, pushr b
+	poprr a, b			- same as popr a, popr b
+	calll label			- push the next address and jump
+	retr reg			- pop into reg and jump to it (see jmps)

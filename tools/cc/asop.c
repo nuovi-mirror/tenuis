@@ -558,7 +558,7 @@ const char *analyze (Unit *u) {
 
 		if (l[i]->kind != K_INSN || mark[i] == 1) continue;
 		if (!strncmp(l[i]->op, "spawn", 5) || !strcmp(l[i]->op, "jmpr") ||
-		    !strcmp(l[i]->op, "jmph")) NO("spawns or jumps");
+		    !strcmp(l[i]->op, "jmph") || !strcmp(l[i]->op, "retr")) NO("spawns or jumps");
 		for (a = 0; a < l[i]->nargs; a++) {
 			char *t = l[i]->arg[a];
 
@@ -836,7 +836,8 @@ int ends_in_jump (Unit *u) {
 
 		if (x->kind != K_INSN) continue;
 		return !strcmp(x->op, "halt") || !strcmp(x->op, "jmpl") || !strcmp(x->op, "jmpr") ||
-			!strcmp(x->op, "jmph");
+			!strcmp(x->op, "jmph") ||
+			!strcmp(x->op, "retr");
 	}
 	return 0;
 }
