@@ -599,3 +599,13 @@ Fused operations
 	poprr a, b			- same as popr a, popr b
 	calll label			- push the next address and jump
 	retr reg			- pop into reg and jump to it (see jmps)
+
+Save and restore a range of registers, first and last both inclusive
+	savesll first, last		- push them, first at the lowest address
+	restsll first, last		- pop them; a saved r63 is discarded
+	savehlll first, last, addr	- save to a literal address
+	resthlll first, last, addr	- restore from a literal address
+	savehllr first, last, reg	- save to the address in reg
+	resthllr first, last, reg	- restore from the address in reg
+	Prefix with dw for the double registers (two words each).
+	The whole block is checked before anything is moved.
