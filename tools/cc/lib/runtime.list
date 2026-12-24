@@ -5,7 +5,11 @@ tools/cc/lib/libt/start/cent.asm
 tools/cc/lib/libt/start/security.asm
 
 tools/cc/lib/libt/memory/copymem.asm
+tools/cc/lib/libt/memory/copymemb.asm
 tools/cc/lib/libt/memory/cmpmem.asm
+tools/cc/lib/libt/memory/cmpmemb.asm
+tools/cc/lib/libt/memory/setmem.asm
+tools/cc/lib/libt/memory/setmemb.asm
 
 tools/cc/lib/libt/stdio/riowrite.asm
 tools/cc/lib/libt/stdio/rioerrwrite.asm

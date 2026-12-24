@@ -10,11 +10,5 @@ bool cmpmem (const word *a, const word *b, word words);
 bool cmpmemb (const byte *a, const byte *b, word bytes);
 
 #include <memory/align.c>
-#include <memory/copymem.c>
-#include <memory/copymemb.c>
-#include <memory/setmem.c>
-#include <memory/setmemb.c>
-#include <memory/cmpmem.c>
-#include <memory/cmpmemb.c>
 
 #endif
