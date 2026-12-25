@@ -154,7 +154,7 @@ void copyagg(word d, word s);
 void addfield(word sid, byte *name, word kind, word type, word count, word size);
 void aggdecl(bool isunion, bool priv);
 void enumdecl(bool priv);
-void declare(byte *name, word id, word type, word kind);
+void declvar(byte *name, word id, word type, word kind);
 bool addrtaken(byte *name);
 word coerce(word e, word t);
 word number(byte *s);

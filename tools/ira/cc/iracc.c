@@ -419,7 +419,7 @@ word retag(word a, word t) {
 }
 
 
-void declare(byte *name, word id, word type, word kind) {
+void declvar(byte *name, word id, word type, word kind) {
 	if (nsyms >= 256 || lenofstr(name) > 31) fail("too many or too long names");
 	copystr(name, syms[nsyms].name);
 	syms[nsyms].id = id;
@@ -915,7 +915,7 @@ void define(byte *name, word t, word e, bool init) {
 		out("\tStore ");
 		if (init) var(e); else out(t == Y_FLT ? "0x0000000000000000" : "0");
 		out(" Into "); var(v); out("\n");
-		declare(name, v, t, K_MEM);
+		declvar(name, v, t, K_MEM);
 		return;
 	}
 	v = newvar(t);
@@ -923,7 +923,7 @@ void define(byte *name, word t, word e, bool init) {
 	else if (t == Y_INT) set(v, 0);
 	else if (t == Y_FLT) fzero(v);
 	else { out("\tMove Null -> "); var(v); out("\n"); }
-	declare(name, v, t, K_REG);
+	declvar(name, v, t, K_REG);
 }
 
 /* int, float, *int, *byte, *float, or a name: an enum is an int, and a struct
@@ -1123,7 +1123,7 @@ void statement(word brk, word cont) {
 				if (!aggs[t].done) fail("this struct or union is not complete yet");
 				if (is("=")) fail("arrays cannot have an initializer");
 				v = retag(allocwords(n * (aggs[t].size / 4)), Y_SPTR + t);
-				declare(name, v, Y_SPTR + t, K_ARR);
+				declvar(name, v, Y_SPTR + t, K_ARR);
 				done = true;
 			} else if (enumname()) t = Y_WPTR;
 			else if (accept("int")) t = Y_WPTR;
@@ -1136,7 +1136,7 @@ void statement(word brk, word cont) {
 				out("\tAllocate "); out(t == Y_BPTR ? "Bytes " : "Words "); num(t == Y_DPTR ? n * 2 : n);
 				out(" Aligned Word -> "); var(v); out("\n");
 				zero(v, n);
-				declare(name, v, t, K_ARR);
+				declvar(name, v, t, K_ARR);
 			}
 		} else {
 			t = Y_INT;
@@ -1146,7 +1146,7 @@ void statement(word brk, word cont) {
 				if (!aggs[t].done) fail("this struct or union is not complete yet");
 				if (is("=")) fail("a struct or union cannot have an initializer; assign its fields");
 				v = retag(allocwords(aggs[t].size / 4), Y_AGG + t);
-				declare(name, v, Y_AGG + t, K_AGG);
+				declvar(name, v, Y_AGG + t, K_AGG);
 			} else
 			if (accept("=")) {
 				e = expr(1);
@@ -1229,7 +1229,7 @@ void function(bool ext, bool priv) {
 		t = ptype();
 		if (isagg(t)) fail("a struct or union cannot be passed by value; take a pointer to it");
 		v = mkvar(t);
-		declare(pname, v, t, K_REG);
+		declvar(pname, v, t, K_REG);
 		sig.ptypes[sig.nparams++] = (byte)t;
 		if (!accept(",")) break;
 	}

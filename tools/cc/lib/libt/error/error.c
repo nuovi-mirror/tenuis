@@ -3,7 +3,7 @@
 #include <libt/error.h>
 #include <libt/exit.h>
 
-void __error (word code, word severity, const byte *msg, const char *func, const char *file, word line) {
+void __error (word code, word severity, const byte *msg, const byte *func, const byte *file, word line) {
 	byte codestr[6];
 	byte sevstr[6];
 	byte linestr[6];
