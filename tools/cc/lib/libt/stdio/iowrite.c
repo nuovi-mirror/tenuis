@@ -1,9 +1,7 @@
 #include <libt/error.h>
 
 bool iowrite (word stream, const byte *buff, word bytes) {
-	if (stream != tstdout && stream != tstderr) 
-		error(terrcode_ioerr, terrclass_warning, "Invalid Output Stream!");
-
+	__declare4(stream == tstdout || stream == tstderr, terrcode_ioerr, "invalid output stream");
 	if (stream == tstdout) return riostdoutwrite(buff, bytes);
 	if (stream == tstderr) return rioerrwrite(buff, bytes);
 

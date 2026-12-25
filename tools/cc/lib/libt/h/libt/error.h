@@ -46,6 +46,31 @@ void __error (word code, word class, const byte *msg, const byte *func, const by
 		} \
 	} while (false)
 
+#define __declare3(statement, ret) \
+	do { \
+		if (!(statement)) { \
+			byte buff[__declare_buffsize]; \
+			appendstr(buff, "Statement \""); \
+			appendstr(buff, #statement); \
+			appendstr(buff, "\" is false"); \
+			error(ret, terrclass_fatal, (const byte *)buff); \
+		} \
+	} while (false)
+
+#define __declare4(statement, ret, message) \
+	do { \
+		if (!(statement)) { \
+			byte buff[__declare_buffsize]; \
+			appendstr(buff, "Statement \""); \
+			appendstr(buff, #statement); \
+			appendstr(buff, "\" is false; "); \
+			appendstr(buff, message); \
+			error(ret, terrclass_fatal, (const byte *)buff); \
+		} \
+	} while (false)
+
+
+
 #define __declares(_1, _2, name, ...) name
 
 #define declare(...) \
