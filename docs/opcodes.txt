@@ -619,3 +619,10 @@ Calls using the compiler's calling convention
 	<target>, <return>: l (literal) or r (register).
 	eg. call0ll f, back	call2rlll r0, 5, f, back	call1hrr x, r7, r8
 	A double word argument counts as two arguments.
+
+Indexed byte and double word access - as loadxrrr and storexrrr
+	bloadxrrr base, index, dst	- low byte of dst = byte at base + index
+	bstorexrrr src, base, index	- byte at base + index = low byte of src
+	dwloadxrrd base, index, dN	- dN = double word at base + index
+	dwstorexdrr dN, base, index	- double word at base + index = dN
+	Byte forms take byte addresses; the others count in words.

@@ -650,4 +650,9 @@ OPCODE(CALL8HHHHHHHHLR, 0x24D, call8hhhhhhhhlr, "hhhhhhhhlr")
 OPCODE(CALL8HHHHHHHHRL, 0x24E, call8hhhhhhhhrl, "hhhhhhhhrl")
 OPCODE(CALL8HHHHHHHHRR, 0x24F, call8hhhhhhhhrr, "hhhhhhhhrr")
 
-OPCODE(__END, 0x250, __end, "")
+OPCODE(BLOADXRRR, 0x250, bloadxrrr, "rrr")
+OPCODE(BSTOREXRRR, 0x251, bstorexrrr, "rrr")
+OPCODE(DWLOADXRRD, 0x252, dwloadxrrd, "rrd")
+OPCODE(DWSTOREXDRR, 0x253, dwstorexdrr, "drr")
+
+OPCODE(__END, 0x254, __end, "")

@@ -89,3 +89,50 @@ static inline __attribute__((always_inline)) void opcode_retr (struct vm *vm) {
 	frlockmem(vm);
 	vm->pc = addr - 1;
 }
+
+/* byte at base + index (a byte address) -> the low byte of reg, as bload does */
+static inline __attribute__((always_inline)) void opcode_bloadxrrr (struct vm *vm) {
+	rlockmem(vm);
+	word base = hload(vm, ++vm->pc);
+	word index = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
+	word addr = rload(vm, base) + rload(vm, index);
+	byte data = bread(vm, addr / 4, addr & 3u);
+	rstore(vm, dst, (rload(vm, dst) & 0xFFFFFF00u) | data);
+	frlockmem(vm);
+}
+
+/* low byte of reg -> byte at base + index */
+static inline __attribute__((always_inline)) void opcode_bstorexrrr (struct vm *vm) {
+	wlockmem(vm);
+	word src = hload(vm, ++vm->pc);
+	word base = hload(vm, ++vm->pc);
+	word index = hload(vm, ++vm->pc);
+	byte data = (byte)(rload(vm, src) & 0xFFu);
+	word addr = rload(vm, base) + rload(vm, index);
+	bwrite(vm, addr / 4, addr & 3u, data);
+	fwlockmem(vm);
+}
+
+/* double word at base + index (in words) -> double register */
+static inline __attribute__((always_inline)) void opcode_dwloadxrrd (struct vm *vm) {
+	rlockmem(vm);
+	word base = hload(vm, ++vm->pc);
+	word index = hload(vm, ++vm->pc);
+	word dst = hload(vm, ++vm->pc);
+	word addr = rload(vm, base) + rload(vm, index);
+	dstore(vm, dst, hdload(vm, addr));
+	frlockmem(vm);
+}
+
+/* double register -> double word at base + index (in words) */
+static inline __attribute__((always_inline)) void opcode_dwstorexdrr (struct vm *vm) {
+	wlockmem(vm);
+	word src = hload(vm, ++vm->pc);
+	word base = hload(vm, ++vm->pc);
+	word index = hload(vm, ++vm->pc);
+	dword value = dload(vm, src);
+	word addr = rload(vm, base) + rload(vm, index);
+	hdstore(vm, addr, value);
+	fwlockmem(vm);
+}

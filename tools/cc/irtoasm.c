@@ -6,6 +6,14 @@
 #include "helper.h"
 #include "irtoasm.h"
 
+typedef struct Indexed {
+	const char *tmp;
+	Opnd base, index;
+} Indexed;
+
+void forget_indexed (void);
+Indexed *find_indexed (const char *tmp);
+
 /* text in */
 
 void read_input (void) {
@@ -1540,12 +1548,60 @@ void do_convert (Toks *t) {
 	}
 }
 
+/* the load half of an indexed access */
+void load_indexed (Indexed *x, Sym *d) {
+	int rb, ri, rr;
+
+	if (x->base.sym->type == T_DPTR) {
+		if (!is64(d->type)) fail("Load through '%s' must write a DWord or a Double", x->tmp);
+		rb = rd(x->base, 1);
+		ri = rd(x->index, 2);
+		rr = dwr(d, 0);
+		ins("dwloadxrrd r%d, r%d, d%d", rb, ri, rr);
+		dstr(rr, d);
+		return;
+	}
+	if (is64(d->type)) fail("Load through '%s' must write a word type", x->tmp);
+	rb = rd(x->base, 1);
+	ri = rd(x->index, 2);
+	rr = wr(d, 3);
+	if (x->base.sym->type == T_BPTR) {
+		if (rr == rb || rr == ri) rr = 3;	/* clearing it first would lose the address */
+		ins("loadlr 0, r%d", rr);	/* bloadxrrr only sets the low byte */
+		ins("bloadxrrr r%d, r%d, r%d", rb, ri, rr);
+	} else {
+		ins("loadxrrr r%d, r%d, r%d", rb, ri, rr);
+	}
+	st(rr, d);
+}
+
+void store_indexed (Indexed *x, const char *value) {
+	int rv, rb, ri;
+
+	if (x->base.sym->type == T_DPTR) {
+		rv = drd(wopnd(value), 0);
+		rb = rd(x->base, 1);
+		ri = rd(x->index, 2);
+		ins("dwstorexdrr d%d, r%d, r%d", rv, rb, ri);
+		return;
+	}
+	rv = rd(opnd(value), 3);
+	rb = rd(x->base, 1);
+	ri = rd(x->index, 2);
+	ins("%s r%d, r%d, r%d", x->base.sym->type == T_BPTR ? "bstorexrrr" : "storexrrr", rv, rb, ri);
+}
+
 void do_load (Toks *t) {
 	Opnd p;
 	Sym *d;
 
 	need_n(t, 4);
 	want(t, 2, "->");
+	{
+		Indexed *x = find_indexed(t->v[1]);
+
+		if (x) { load_indexed(x, dst(t->v[3])); return; }
+	}
 	p = opnd(t->v[1]);
 	if (p.lit || (p.sym->type != T_BPTR && p.sym->type != T_WPTR && p.sym->type != T_DPTR))
 		fail("Load needs a pointer, not '%s'", t->v[1]);
@@ -1578,6 +1634,11 @@ void do_store (Toks *t) {
 
 	need_n(t, 4);
 	want(t, 2, "Into");
+	{
+		Indexed *x = find_indexed(t->v[3]);
+
+		if (x) { store_indexed(x, t->v[1]); return; }
+	}
 	p = opnd(t->v[3]);
 	if (p.lit || (p.sym->type != T_BPTR && p.sym->type != T_WPTR && p.sym->type != T_DPTR))
 		fail("Store needs a pointer, not '%s'", t->v[3]);
@@ -2051,6 +2112,7 @@ void stmt (Toks *t) {
 
 void begin_body (Fn *f) {
 	cur = f;
+	forget_indexed();
 	ltab.n = 0;
 	njl = 0;
 	nret = narr = nstr = 0;
@@ -2188,6 +2250,115 @@ char *emit_start (void) {
 	return l0;
 }
 
+/* "Offset p By i -> .t" followed by loads and stores through .t can use the
+ * indexed instructions, with no address computed at all. that holds if .t is
+ * used for nothing else, and p and i still have their values at each use */
+
+static Indexed *ixv;
+static int nix, cix;
+
+void forget_indexed (void) {
+	nix = 0;
+}
+
+Indexed *find_indexed (const char *tmp) {
+	int i;
+
+	for (i = 0; i < nix; i++)
+		if (!strcmp(ixv[i].tmp, tmp)) return &ixv[i];
+	return NULL;
+}
+
+/* instructions that only write the destination named after "->" */
+int keeps_values (const char *op) {
+	static const char *ok[] = { "Add", "Subtract", "Multiply", "Divide", "Modulo",
+		"And", "Or", "Xor", "Shift", "Negate", "Not", "Move", "Convert",
+		"Compare", "Offset", "Load", "Store", "Define", NULL };
+	int i;
+
+	for (i = 0; ok[i]; i++)
+		if (!strcmp(op, ok[i])) return 1;
+	return 0;
+}
+
+int can_index (const char *tmp) {
+	Toks t = {0};
+	char *base = NULL, *index = NULL;
+	int i, j, live = 0, global = 0, ok = 1;
+
+	for (i = cur->first; ok && i <= cur->last; i++) {
+		const char *op, *dest;
+		int uses = 0, at = 0;
+
+		tokenize(lines[i], &t);
+		if (t.n == 0 || !strcmp(t.v[0], "Define")) continue;
+		op = t.v[0];
+		for (j = 1; j < t.n; j++)
+			if (!strcmp(t.v[j], tmp)) { uses++; at = j; }
+		dest = t.n > 2 && !strcmp(t.v[t.n - 2], "->") ? t.v[t.n - 1] : "";
+
+		if (uses == 1 && !strcmp(op, "Offset") && t.n == 6 && at == 5) {
+			Opnd p = opnd(t.v[1]), x = opnd(t.v[3]);
+
+			/* a literal index gains nothing */
+			if (p.lit || x.lit || x.isd || p.sym->type != dst(tmp)->type ||
+			    x.sym->type == T_BPTR || waddr(x.sym->type) || is64(x.sym->type)) {
+				ok = 0;
+				break;
+			}
+			free(base);
+			free(index);
+			base = xstrdup(t.v[1]);
+			index = xstrdup(t.v[3]);
+			global = fn_local(cur, base) < 0 || fn_local(cur, index) < 0;
+			live = 1;
+			continue;
+		}
+		if (uses) {
+			/* the address itself must not be stored or loaded into */
+			ok = live && uses == 1 &&
+			    ((!strcmp(op, "Load") && t.n == 4 && at == 1) ||
+			     (!strcmp(op, "Store") && t.n == 4 && at == 3));
+		}
+		/* a label, jump or call ends the stretch we can vouch for, as does
+		 * writing p or i, or any store while one of them lives in memory */
+		if (live && (!keeps_values(op) || !strcmp(dest, base) || !strcmp(dest, index) ||
+		    (global && !strcmp(op, "Store"))))
+			live = 0;
+	}
+	free(base);
+	free(index);
+	tfree(&t);
+	return ok;
+}
+
+/* returns 1 if this Offset needs no code of its own */
+int try_index (Toks *t) {
+	const char *tmp;
+	Indexed *x;
+	int type;
+
+	if (t->n != 6 || strcmp(t->v[0], "Offset")) return 0;
+	tmp = t->v[5];
+	if (tmp[0] != '.' || fn_local(cur, tmp) < 0) return 0;
+	type = dst(tmp)->type;
+	if (type != T_WPTR && type != T_BPTR && type != T_DPTR) return 0;
+	if (!can_index(tmp)) return 0;
+
+	if (!(x = find_indexed(tmp))) {
+		if (nix == cix) {
+			cix = cix ? cix * 2 : 16;
+			ixv = realloc(ixv, (size_t)cix * sizeof *ixv);
+			if (!ixv) fail("out of memory");
+		}
+		x = &ixv[nix++];
+		x->tmp = xstrdup(tmp);
+	}
+	x->base = opnd(t->v[1]);
+	x->index = opnd(t->v[3]);
+	return 1;
+}
+
 void gen (void) {
 	Toks t = {0};
 	int i, infn = 0, from;
@@ -2222,7 +2393,7 @@ void gen (void) {
 			cur = NULL;
 		} else if (infn) {
 			comment(lines[i]);
-			stmt(&t);
+			if (!try_index(&t)) stmt(&t);
 		} else {
 			fail("'%s' outside of a function", op);
 		}
