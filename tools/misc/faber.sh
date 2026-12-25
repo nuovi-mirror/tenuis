@@ -35,9 +35,9 @@ while [ $# -gt 0 ]; do
 		-c)     compile=1 ;;
 		-E|-S|-R) stop=$a ;;
 		-O0)    inl=0 reg=-n unr_o=0 ;;
-		-O1|-Os|-Og) inl=80 unr_o=0 ;;
-		-O3|-Ofast) inl=250 unr_o=3 umax=256 ;;
-		-O*)    inl=80 unr_o=2 ;;
+		-O1|-Os|-Og) inl=0 unr_o=0 ;;
+		-O3|-Ofast) inl=512 unr_o=3 umax=256 ;;
+		-O*)    inl=128 unr_o=2 ;;
 		-funroll-loops) unr_f=2 ;;
 		-funroll-all-loops) unr_f=3 ;;
 		-fno-unroll-loops) unr_f=0 ;;
