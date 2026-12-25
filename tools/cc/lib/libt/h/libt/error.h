@@ -20,6 +20,12 @@ void __error (word code, word class, const byte *msg, const byte *func, const by
 #define error(code, class, msg) \
 	__error(code, class, msg, __func__, __FILE__, __LINE__); 
 
+#define __declare1(a, b)
+#define __declare2(a)
+#define __declare3(a, b)
+#define __declare4(a, b, c)
+#define declare(a, b, c, ...)
+
 #include <libt/stdio.h>
 #include <libt/string.h>
 
