@@ -18,7 +18,7 @@ routines (libsors, LIBrary SORS), and a few other miscellaneous tools.
 
 However, a more recent milestone, zlib's puff (puff.c & pufftest.c)
 is now able to compile and produce correct results on the test without
-modifcation, so we have at least some ANSI support
+modification, so we have at least some ANSI support
 
 Tenuis is mostly made as a portable foundation for managed runtimes and
 programming languages, designed as a decently fast virtual machine
@@ -35,9 +35,9 @@ Tenuis C compiler toolset, designed to look like most normal compilers.
 	./bin/faber -o file.bin filea.c fileb.c filec.c
 
 This tool enables flags required for ANSI/ISO C by default.
-This tool can also mix assembler and C code, eg.
+This tool can mix code written in C, Assembler and Tenuis IR, eg.
 
-	./bin/faber -o file.bin filea.c fileb.asm filec.c
+	./bin/faber -o file.bin filea.c fileb.asm filec.ir
 
 with the -ffreestanding flag being useful here, which disables
 optimization on assembler source code and removes all library
@@ -97,6 +97,13 @@ and in the docs/ directory within this root.
 
 If this is present on a site such as github or codeberg, it is a mirror.
 The master site for this is https://thenuoviorizzonticompany.org/git/tenuis
+
+Lots of work has been done recently on optimization, specifically in the
+end of fused opcodes and such work, in the hopes to eventually be able to
+compete with other high-performance interpreters, such as Lua. However,
+this goal is not close, as we are currently within the same general class
+as JIT-less Lua on UNIX & BSD systems, but still a good two to three times
+as slow as it on most benchmarks.
 
 Please note, this is not close to a release. This is very early.
 
