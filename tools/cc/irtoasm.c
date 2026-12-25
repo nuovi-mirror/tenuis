@@ -1243,38 +1243,7 @@ void binop (int op, Opnd a, Opnd b, Sym *d) {
 		ins("inc%c %s", skind(d), stext(d));
 		return;
 	}
-	if (!a.lit && b.lit) {			/* only a literal may come first */
-		if (alu[op].comm) {
-			Opnd x = a;
-
-			a = b;
-			b = x;
-		} else if (op == SUB) {		/* a - k is -k + a */
-			Opnd k = litopnd(negate_lit(b.text));
-
-			op = ADD;
-			b = a;
-			a = k;
-		} else {
-			int cr = const_reg(b.text);
-
-			if (cr >= 0) {
-				b = scratch(cr);
-			} else {
-				ld(2, b);
-				b = scratch(2);
-			}
-		}
-	}
-	if (!a.lit && kind(a) != kind(b)) {	/* memory and register: all in registers then */
-		if (kind(a) == 'h') {
-			ld(1, a);
-			a = scratch(1);
-		} else {
-			ld(2, b);
-			b = scratch(2);
-		}
-	}
+	/* every mix of literal, register and memory sources has its own form */
 	ins("%s%c%c%c %s, %s, %s", uns ? (op == DIV ? "udiv" : "umod") : alu[op].base,
 	    kind(a), kind(b), skind(d), otext(a), otext(b), stext(d));
 }
@@ -1307,9 +1276,18 @@ void cmp_result (int bit, Sym *d) {
 
 /* bits are counted from the most significant end */
 void compare (Opnd a, const char *op, Opnd b, Sym *d) {
-	int bit = cmpbit(op), ra = rd(a, 1), rb = rd(b, 2);
+	int bit = cmpbit(op);
+	const char *cmp = is_uns(a, b) ? "ucmp" : "cmp";
 
-	ins("%s r%d, r%d, r3", is_uns(a, b) ? "ucmprrr" : "cmprrr", ra, rb);
+	if (a.lit && !b.lit) {
+		ins("%slrr %s, r%d, r3", cmp, a.text, rd(b, 2));
+	} else if (b.lit && !a.lit) {
+		ins("%srlr r%d, %s, r3", cmp, rd(a, 1), b.text);
+	} else {
+		int ra = rd(a, 1), rb = rd(b, 2);
+
+		ins("%srrr r%d, r%d, r3", cmp, ra, rb);
+	}
 	cmp_result(bit, d);
 }
 
@@ -1340,6 +1318,8 @@ void branch (const char *lab, Opnd a, const char *op, Opnd b) {
 		ra = rd(a, 1);
 		if (lit_is(b, 0) && bit == 0) {
 			ins("fjmpzrl r%d, %s", ra, lab);
+		} else if (lit_is(b, 0)) {
+			ins("fjmpnzrl r%d, %s", ra, lab);
 		} else if (b.lit) {
 			ins("%srll r%d, %s, %s", eq, ra, b.text, lab);
 		} else {
@@ -1356,10 +1336,21 @@ void branch (const char *lab, Opnd a, const char *op, Opnd b) {
 		b = s;
 		bit = bit == 4 ? 2 : 6;
 	}
+	/* compare and jump in one; only the right side may be a literal */
+	const char *jump = bit == 2 ? (uns ? "fjmpugr" : "fjmpgr") : (uns ? "fjmpuger" : "fjmpger");
+
+	if (a.lit && !b.lit) {
+		ins("%s %s, r%d, r3", uns ? "ucmplrr" : "cmplrr", a.text, rd(b, 2));
+		ins("%s r3, %s", bit == 2 ? "jmpgrl" : "jmpgerl", lab);
+		return;
+	}
 	ra = rd(a, 1);
-	rb = rd(b, 2);
-	ins("%s r%d, r%d, r3", uns ? "ucmprrr" : "cmprrr", ra, rb);
-	ins("%s r3, %s", bit == 2 ? "jmpgrl" : "jmpgerl", lab);
+	if (b.lit) {
+		ins("%sll r%d, %s, %s", jump, ra, b.text, lab);
+	} else {
+		rb = rd(b, 2);
+		ins("%srl r%d, r%d, %s", jump, ra, rb, lab);
+	}
 }
 
 void branch_d (const char *lab, Opnd a, const char *op, Opnd b) {
@@ -1842,7 +1833,8 @@ void do_call (Toks *t) {
 	ins("pushl %d", count_words(args, na));		/* the count is in words */
 	ret = mklabel(cur->name, xsprintf("ret%u", nret++));
 	ins("pushl %s", ret);
-	if (ind) ins("jmpr r%d", rd(fp, 1));		/* the pointer is a code address, in a register or loaded into r1 */
+	if (ind && !fp.lit && kind(fp) == 'h') ins("jmph %s", otext(fp));
+	else if (ind) ins("jmpr r%d", rd(fp, 1));		/* the pointer is a code address, in a register or loaded into r1 */
 	else ins("jmpl %s", c->label);
 	label(ret);
 	ins("popr r1");					/* the return count */

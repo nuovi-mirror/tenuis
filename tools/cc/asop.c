@@ -1003,7 +1003,181 @@ void usage (void) {
 	exit(1);
 }
 
-/* one run over the whole program; returns the output, and how many labels it has */
+/*	L: fjmp[u]gerrl i, n, E		    fjmp[u]gerrl i, n, E
+ *	   body				L:  body
+ *	   incr i			    floop[u]incrrl i, n, L
+ *	   jmpl L			E:
+ *	E:
+ */
+void rotate_loops (void) {
+	Map mentions = {0};
+	int u, i, j, k;
+
+	count_mentions(&mentions);
+	for (u = 0; u < nunits; u++) {
+		Ln **l = units[u].L.v;
+		int n = units[u].L.n;
+
+		for (i = 0; i < n; i++) {
+			Ln *top = l[i], *test, *inc = NULL, *back, *x;
+			int t, uns, lit = 0, found = 0;
+
+			if (top->kind != K_LABEL || INTMAP(map_get(&mentions, top->label)) != 1) continue;
+			for (t = i + 1; t < n && l[t]->kind == K_TEXT; t++) ;
+			if (t >= n) continue;
+			test = l[t];
+			uns = is(test, "fjmpugerrl", 3) || is(test, "fjmpugerll", 3);
+			if (is(test, "fjmpugerll", 3) || is(test, "fjmpgerll", 3)) lit = 1;
+			else if (!is(test, "fjmpugerrl", 3) && !is(test, "fjmpgerrl", 3)) continue;
+			if (lit && (!isreg(test->arg[0]) || strtol(test->arg[0] + 1, NULL, 10) < 7)) continue;
+
+			for (j = t + 1; j < n; j++)
+				if (is(l[j], "jmpl", 1) && !strcmp(l[j]->arg[0], top->label)) break;
+			if (j >= n) continue;
+			back = l[j];
+
+			for (k = j - 1; k > t && l[k]->kind == K_TEXT; k--) ;
+			if (k > t && is(l[k], "incr", 1) && reg_eq(l[k]->arg[0], test->arg[0])) inc = l[k];
+			if (!inc) continue;
+
+			/* the loop has to fall out to where the test jumped */
+			for (k = j + 1; k < n && (l[k]->kind == K_TEXT || l[k]->kind == K_LABEL); k++) {
+				x = l[k];
+				if (x->kind == K_LABEL && !strcmp(x->label, test->arg[2])) found = 1;
+			}
+			if (!found) continue;
+
+			x = mk_insn(uns ? "floopuincrrl" : "floopincrrl", test->arg[0],
+			    lit ? "r4" : test->arg[1], top->label);
+			l[j] = x;
+			if (lit) {
+				/* the load takes over the increment's line */
+				*inc = *mk_insn("loadlr", test->arg[1], "r4", NULL);
+			} else {
+				inc->raw = xstrdup("");
+				inc->kind = K_TEXT;
+			}
+			back->dead = 1;
+			/* move the test above the label */
+			memmove(&l[i + 1], &l[i], (size_t)(t - i) * sizeof *l);
+			l[i] = test;
+			i = t;
+		}
+	}
+}
+
+/* the passes below swap runs of instructions for one that does the same. they
+ * come after inlining, which knows calls by their longhand shape */
+
+/* the instruction before (dir -1) or after (dir 1) line i, passing only
+ * comments; -1 if a label or anything else is in the way */
+int adj_insn (LnVec *v, int i, int dir) {
+	for (i += dir; i >= 0 && i < v->n; i += dir) {
+		if (v->v[i]->dead || v->v[i]->kind == K_TEXT) continue;
+		return v->v[i]->kind == K_INSN ? i : -1;
+	}
+	return -1;
+}
+
+void set_insn (Ln *l, const char *op, char **args, int nargs) {
+	int i;
+
+	l->op = xstrdup(op);
+	l->nargs = nargs;
+	for (i = 0; i < nargs; i++) l->arg[i] = args[i];
+	regen(l);
+}
+
+/* push arg n-1 .. push arg 0, pushl n, pushl ret, jmpl|jmpr f
+ *	=> callN... arg 0 .. arg n-1, f, ret */
+void fuse_calls (LnVec *v) {
+	int i, k;
+
+	for (i = 0; i < v->n; i++) {
+		Ln *jmp = v->v[i];
+		int ret, cnt, at, at_arg[8], same = 1;
+		char kinds[9] = {0}, op[32], *args[MAXARGS];
+		long n;
+
+		if (jmp->dead || (!is(jmp, "jmpl", 1) && !is(jmp, "jmpr", 1))) continue;
+		if ((ret = adj_insn(v, i, -1)) < 0 || !is(v->v[ret], "pushl", 1)) continue;
+		if ((cnt = adj_insn(v, ret, -1)) < 0 || !is(v->v[cnt], "pushl", 1)) continue;
+		if (!numval(v->v[cnt]->arg[0], &n) || n < 0 || n > 8) continue;
+
+		/* the nearest push is the first argument */
+		for (at = cnt, k = 0; k < n; k++) {
+			Opnd o;
+
+			if ((at = adj_insn(v, at, -1)) < 0 || !push_opnd(v->v[at], &o)) break;
+			at_arg[k] = at;
+			kinds[k] = o.kind;
+			args[k] = o.text;
+			if (o.kind != kinds[0]) same = 0;
+		}
+		/* past two arguments there are only the single kind forms */
+		if (k < n || (n > 2 && !same)) continue;
+
+		snprintf(op, sizeof op, "call%ld%s%c%c", n, kinds,
+		    jmp->op[3] == 'r' ? 'r' : 'l', 'l');
+		args[n] = jmp->arg[0];
+		args[n + 1] = v->v[ret]->arg[0];
+		for (k = 0; k < n; k++) v->v[at_arg[k]]->dead = 1;
+		v->v[cnt]->dead = v->v[ret]->dead = 1;
+		set_insn(jmp, op, args, (int)n + 2);
+	}
+}
+
+/* the register number that push/pop r names, if a range may hold it */
+int save_reg (Ln *l, const char *op) {
+	long r;
+
+	if (l->dead || !is(l, op, 1) || !isreg(l->arg[0])) return -1;
+	r = strtol(l->arg[0] + 1, NULL, 10);
+	return r < 63 ? (int)r : -1;	/* restsll would not restore r63 */
+}
+
+/* pushr a, pushr a+1 .. pushr b => savesll a, b
+ * popr b, popr b-1 .. popr a    => restsll a, b */
+void fuse_saves (LnVec *v) {
+	int i, j, next, pop;
+
+	for (i = 0; i < v->n; i++)
+		for (pop = 0; pop < 2; pop++) {
+			const char *op = pop ? "popr" : "pushr";
+			int step = pop ? -1 : 1, first = save_reg(v->v[i], op), last = first;
+			char *args[2], a[24], b[24];
+
+			if (first < 0) continue;
+			for (j = i; last + step >= 0 && (next = adj_insn(v, j, 1)) >= 0 &&
+			    save_reg(v->v[next], op) == last + step; j = next)
+				last += step;
+			if (last == first) continue;
+			for (next = i; next != j; ) {
+				next = adj_insn(v, next, 1);
+				v->v[next]->dead = 1;
+			}
+			snprintf(a, sizeof a, "%d", pop ? last : first);
+			snprintf(b, sizeof b, "%d", pop ? first : last);
+			args[0] = xstrdup(a);
+			args[1] = xstrdup(b);
+			set_insn(v->v[i], pop ? "restsll" : "savesll", args, 2);
+		}
+}
+
+void fuse_stack_ops (void) {
+	int u, i, n;
+
+	for (u = 0; u < nunits; u++) {
+		LnVec *v = &units[u].L;
+
+		fuse_calls(v);
+		fuse_saves(v);
+		for (i = n = 0; i < v->n; i++)
+			if (!v->v[i]->dead) v->v[n++] = v->v[i];
+		v->n = n;
+	}
+}
+
 char *optimize (const char *input, int n, int *nlabels) {
 	char *text = xstrdup(input), *p;
 	int i, j, in_data = 0;
@@ -1070,6 +1244,8 @@ char *optimize (const char *input, int n, int *nlabels) {
 		if (do_dce) dce();
 	}
 
+	rotate_loops();
+	fuse_stack_ops();
 	drop_orphans(&orig);
 	*nlabels = count_labels();
 	if (verbose)
