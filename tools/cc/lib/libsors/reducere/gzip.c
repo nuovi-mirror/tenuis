@@ -4,10 +4,6 @@ word __le16 (const byte *p) {
 	return (p[0] & 255) | ((p[1] & 255) << 8);
 }
 
-word __le32 (const byte *p) {
-	return __le16(p) | (__le16(p + 2) << 16);
-}
-
 word gzipheader (const byte *in, word len) {
 	if (len < 10) return REDUCERE_TRUNCATED;
 	if ((in[0] & 255) != 0x1f || (in[1] & 255) != 0x8b) return REDUCERE_BADHEADER;
@@ -41,30 +37,4 @@ word gzipheader (const byte *in, word len) {
 	}
 
 	return pos;
-}
-
-word gunzip (byte *out, word outsize, const byte *in, word inlen, word *outlen) {
-	word pos = 0;
-	*outlen = 0;
-
-	do {
-		word head = gzipheader(in + pos, inlen - pos);
-		if (head < 0) return head;
-		pos += head;
-
-		word n, used;
-		byte *start = out + *outlen;
-		word r = inflate(start, outsize - *outlen, in + pos, inlen - pos,
-				&n, &used);
-		*outlen += n;
-		if (r != REDUCERE_OK) return r;
-		pos += used;
-
-		if (inlen - pos < 8) return REDUCERE_TRUNCATED;
-		if (__le32(in + pos) != crc32(0, start, n) || __le32(in + pos + 4) != n)
-			return REDUCERE_BADCHECK;
-		pos += 8;
-	} while (pos < inlen);
-
-	return REDUCERE_OK;
 }

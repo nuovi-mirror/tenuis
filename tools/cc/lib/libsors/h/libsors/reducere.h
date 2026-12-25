@@ -41,8 +41,45 @@ word gzipheader (const byte *in, word len);
 /* decompress a whole gzip file, including concatenated members */
 word gunzip (byte *out, word outsize, const byte *in, word inlen, word *outlen);
 
+/* push-style gzip decompression */
+#define REDUCERE_END		1	/* a member finished and verified */
+
+typedef struct {
+	/* set by the caller, advanced by gzpush */
+	const byte *nextin;
+	word availin;
+	byte *nextout;
+	word availout;
+
+	/* private */
+	bool raw;
+	word state, error;
+	word bitbuf, bitcnt;
+	word code, first, index, codelen;	/* partial huffman symbol */
+	word flags, count, hcrc, value;
+	word final, len, back, sym;
+	word nlit, ndist, ncode;
+	word crc, total, wpos, have;
+	huffman lit;
+	huffman dist;
+	byte lengths[320];
+	byte window[32768];
+} gzstream;
+
+/* start a new member; leaves the four caller fields alone */
+void gzinit (gzstream *s);
+
+/*
+ * Returns REDUCERE_OK when it needs more input or output space,
+ * REDUCERE_END after a complete member, or a negative error.
+ * Output is unverified until REDUCERE_END. Input that ends before
+ * REDUCERE_END is truncated.
+ */
+word gzpush (gzstream *s);
+
 #include <reducere/huffman.c>
 #include <reducere/inflate.c>
 #include <reducere/gzip.c>
+#include <reducere/stream.c>
 
 #endif
