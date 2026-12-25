@@ -85,20 +85,11 @@ int main (int argc, char **argv) {
 	bool ok, good;
 	word in, out, old, st;
 
-	if (argc != 3) {
-		sprint("usage: vm gunzip.bin in.gz out");
-		return 2;
-	}
-	if (!mkpath((byte *)argv[1], &inpath[0]) || !mkpath((byte *)argv[2], &outpath[0])) {
-		sprint("path too long");
-		return 1;
-	}
+	declare(argc == 3, "usage: [tenuis] [program] in.gz out");
+	declare(mkpath((byte *)argv[1], &inpath[0]) && mkpath((byte *)argv[2], &outpath[0]), "path is too long");
 
 	ok, in = vfsopen(&inpath[0], VFSFLAGS_R);
-	if (!ok) {
-		sprint("cannot open input");
-		return 1;
-	}
+	declare(ok, "cannot open input");
 
 	/* first pass only checks, so bad input leaves an existing output alone */
 	if (!unpack(in, 0, false)) return 1;
@@ -108,10 +99,7 @@ int main (int argc, char **argv) {
 	if (ok) ok, st = vfsclose(old);
 
 	ok, out = vfsopen(&outpath[0], VFSFLAGS_W | VFSFLAGS_CREAT);
-	if (!ok) {
-		sprint("cannot create output");
-		return 1;
-	}
+	declare(ok, "cannot create output");
 
 	good = unpack(in, out, true);
 	ok, st = vfsclose(out);
