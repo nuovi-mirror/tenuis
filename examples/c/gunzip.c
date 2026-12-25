@@ -2,6 +2,7 @@
 #include <libt/vfs.h>
 #include <libt/string.h>
 #include <libt/stdio.h>
+#include <libt/error.h>
 
 /* small gunzip-like demo */
 
@@ -81,7 +82,7 @@ bool unpack (word in, word out, bool dowrite) {
 	return true;
 }
 
-int main (int argc, char **argv) {
+word main (word argc, byte **argv) {
 	bool ok, good;
 	word in, out, old, st;
 
