@@ -9,25 +9,16 @@ void main (void) {
 
 	/* VFSFLAGS_DIR | VFSFLAGS_CREAT makes the directory if it is missing */
 	ok, vfd = vfsopen("%temp/tenuis-vfsdemo", VFSFLAGS_DIR | VFSFLAGS_CREAT);
-	if (!ok) {
-		sprint("could not create directory\n");
-		return;
-	}
+	declare(ok, "failed to create dir");
 	vfsclose(vfd);
 
 	/* VFSFLAGS_CREAT alone makes a regular file */
 	ok, vfd = vfsopen("%temp/tenuis-vfsdemo/hello.txt", VFSFLAGS_RW | VFSFLAGS_CREAT);
-	if (!ok) {
-		sprint("could not create file\n");
-		return;
-	}
+	declare(ok, "failed to create file");
 
 	msg[0] = 'h'; msg[1] = 'i'; msg[2] = '!'; msg[3] = '\n';
 	ok, err = vfswrite(vfd, &msg[0], 4, 0);
-	if (!ok) {
-		sprint("write failed\n");
-		return;
-	}
+	declare(ok, "write failed");
 
 	ok, err = vfsread(vfd, &buff[0], 4, 0);
 	buff[4] = '\0';
