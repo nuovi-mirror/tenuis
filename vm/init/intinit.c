@@ -22,6 +22,10 @@ void intinit(struct vm *vm) {
 	vm->interrupts[12] = int_args;
 	vm->interrupts[13] = int_printstderrb;
 	vm->interrupts[14] = int_exitr;
+#ifdef TENUIS_GFX
+	vm->interrupts[15] = int_gfxinfo;
+	vm->interrupts[16] = int_gfxpresent;
+#endif
 
 	/* nothing is denied to user mode until intdis* says so */
 	vm->intdeny = calloc(VMNINTERRUPTS / 64, sizeof(*vm->intdeny));

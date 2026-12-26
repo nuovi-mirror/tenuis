@@ -113,3 +113,16 @@ affected, although starting a timer (interrupt 11) is.
 	them with tenuis_getresults(). Multi-byte values are
 	big-endian. The vm program exits with the first word of the
 	first result.
+
+15 - Graphics info (only when built with GFX=1)
+	Returns width in register 0, height in register 1, pitch in
+	words in register 2 and the pixel format in register 3 (1 is
+	XRGB8888, one pixel per word). All are 0 if no window could be
+	opened. The window is opened on the first use of 15 or 16. Call
+	again to follow a resize.
+
+16 - Present framebuffer (only when built with GFX=1)
+	Draws the buffer at the word address in register 0, using the
+	size last reported by interrupt 15. Returns 0 in register 0 on
+	success and 1 on failure. The window only changes on this
+	interrupt. Closing the window ends the VM process.

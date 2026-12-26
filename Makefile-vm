@@ -31,6 +31,14 @@ VM_LIB_OBJS = \
 	${OBJDIR}/vm/int/timer.o \
 	${OBJDIR}/vm/int/args.o
 
+.if defined(GFX)
+SDL_CFLAGS != sdl2-config --cflags
+SDL_LIBS != sdl2-config --libs
+CFLAGS += -DTENUIS_GFX ${SDL_CFLAGS}
+LIBS_VM += ${SDL_LIBS}
+VM_LIB_OBJS += ${OBJDIR}/vm/int/gfx.o
+.endif
+
 VM_OBJS = ${OBJDIR}/vm/standalone.o
 
 VM_LIB_SRCS = \
@@ -39,6 +47,10 @@ VM_LIB_SRCS = \
 	init/vfsinit.c init/proginit.c init/intinit.c \
 	int/print.c int/rand.c int/wordtostr.c int/input.c int/inputb.c \
 	int/printb.c int/printstderrb.c int/exitr.c results.c int/sha256.c int/vfsopen.c int/vfsread.c int/vfswrite.c int/vfsclose.c int/timer.c int/args.c
+
+.if defined(GFX)
+VM_LIB_SRCS += int/gfx.c
+.endif
 
 VM_SRCS = ${VM_LIB_SRCS} standalone.c
 
