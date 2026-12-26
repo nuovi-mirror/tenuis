@@ -92,7 +92,7 @@ done
 cpp() {	# cpp FILE > out
 	# shellcheck disable=SC2086
 	"$b/cpp" $ansi $incs -I"$L/libt/" -I"$L/libt/h/" -I"$L/libc/" -I"$L/libc/h/" \
-		-I"$L/libsors/" -I"$L/libsors/h/" -I./ "$1"
+		-I"$L/libsors/" -I"$L/libsors/h/" -I"$L/libgfx/" -I"$L/libgfx/h/" -I./ "$1"
 }
 
 if [ -n "$compile" ]; then

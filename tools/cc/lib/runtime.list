@@ -44,4 +44,6 @@ tools/cc/lib/libsors/fortuitus/fortuitus_buff.asm
 
 tools/cc/lib/libsors/nullam/sha256.asm
 
+tools/cc/lib/libgfx/raw/raw.asm
+
 tools/cc/lib/libc/setjmp/setjmp.asm

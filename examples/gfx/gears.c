@@ -1,8 +1,7 @@
 #include <stdio.h>
 #include <libt/memory.h>
+#include <libgfx/raw.h>
 
-void gfx_info (word *out);
-word gfx_present (word *buff);
 void fps_start (void);
 
 #define MAXW 800

@@ -13,8 +13,9 @@ Assembler compiler (irtoas, Intermediate Representation TO ASsembler), an
 Assembler (as, ASsembler), an IR optimizer (irop, Intermediate 
 Representation OPtimizer), an Assembler optimizer (ASsembler OPtimizer), 
 a native library for C (libt, Library Tenuis), an ANSI compatibility
-library (Library C / Library ANSI), a native library for cryptographic
-routines (libsors, LIBrary SORS), and a few other miscellaneous tools.
+library (Library C / LIBrary ANSI), a native library for cryptographic
+routines (libsors, LIBrary SORS), a native library for 2D graphics
+(libgfx, LIBrary GFX), and a few other miscellaneous tools.
 
 However, a more recent milestone, zlib's puff (puff.c & pufftest.c)
 is now able to compile and produce correct results on the test without
@@ -78,6 +79,17 @@ Options for compiling include
 	extra: compile bin/asappnd and bin/faber
 
 	all: compile everything
+
+libgfx requires a build of Tenuis which supports Tenuis GFX interrupts,
+which can be enabled by defining GFX or TENUIS_GFX, eg.
+
+	make -DGFX vm
+
+Tenuis GFX is mostly just a wrapper around SDL providing a small 2D
+framebuffer to applications.
+
+The size of the initial display created by this can be set by the
+enviornment variable TENUIS_GFX_SIZE at runtime.
 
 The macro UNSAFE_REGS will disable runtime register validation,
 which is known to speed up most programs significantly, but can
