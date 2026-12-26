@@ -15,11 +15,21 @@
 #define MAX_MACRO_EXPANSIONS 1000000
 
 #define DEFAULT_HEAP_SIZE (1024u * 1024u)
+#define HEAP_RESERVE 262144
 
 /*
 extern const struct opcode_info opcode_table[];
 extern unsigned long opcode_count;
 */
+
+/* heap-related */
+static struct block *blocks;
+static size_t nblocks, blockcap;
+static word zero_words;
+
+enum { HEAP_AUTO, HEAP_FIXED, HEAP_PLUS };
+static int heap_mode = HEAP_AUTO;
+static word heap_extra;
 
 struct opcode_info {
 	const char *name;

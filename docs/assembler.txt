@@ -10,7 +10,10 @@ Assembler directives
 
 stack		- Set initial stack pointer (defaults to the first
 		  address after the code and data regions)
-heap		- Set how many word addresses of memory to initialize
+heap		- Set how many word addresses of memory to initialize.
+		  "heap N" is exactly N; "heap +N" is code and data plus
+		  N; "heap auto" (the default) is 1048576, or code and
+		  data plus 262144 if that is more
 multi		- Enable thread-safe memory access
 zeromove	- Move zero data into the end of the file and into the
 		  zero section of the binary (so it does not make the

@@ -7,10 +7,6 @@
 #include "as.h"
 #include "helper.h"
 
-static struct block *blocks;
-static size_t nblocks, blockcap;
-static word zero_words;
-
 int mnemonic_matches(const char *name, const char *mnemonic) {
 	for (; *name && *mnemonic; name++, mnemonic++)
 		if (tolower((unsigned char)*name) != (unsigned char)*mnemonic) return 0;
@@ -716,7 +712,16 @@ void first_pass(char *source) {
 		if (strcmp(parsed.mnemonic, "heap") == 0) {
 			if (in_data) asm_error("heap directive must be before .data");
 			if (parsed.operand_count != 1) asm_error("heap requires one operand");
-			if (!parse_number(parsed.operands[0], &heap_size)) asm_error("invalid heap size");
+			if (strcmp(parsed.operands[0], "auto") == 0) {
+				heap_mode = HEAP_AUTO;
+				heap_size = DEFAULT_HEAP_SIZE;
+			} else if (parsed.operands[0][0] == '+') {
+				heap_mode = HEAP_PLUS;
+				if (!parse_number(parsed.operands[0] + 1, &heap_extra)) asm_error("invalid heap size");
+			} else {
+				heap_mode = HEAP_FIXED;
+				if (!parse_number(parsed.operands[0], &heap_size)) asm_error("invalid heap size");
+			}
 
 			continue;
 		}
@@ -913,6 +918,13 @@ void write_output(FILE *file) {
 	word entry;
 
 	if (!parse_address(entry_name, &entry)) asm_error("entry refers to an unknown label or invalid address");
+	if (heap_mode != HEAP_FIXED) {
+		dword need = (dword)code_count + (dword)data_count +
+			(heap_mode == HEAP_PLUS ? (dword)heap_extra : HEAP_RESERVE);
+
+		if (need > (dword)(word)~(word)0) asm_error("program is too large for the heap");
+		if (heap_mode == HEAP_PLUS || need > DEFAULT_HEAP_SIZE) heap_size = (word)need;
+	}
 	if (heap_size == 0) asm_error("heap size cannot be zero");
 	if ((dword)code_count > (dword)heap_size) asm_error("code does not fit in heap");
 	if ((dword)data_count > (dword)heap_size - (dword)code_count) asm_error("data does not fit in heap");
