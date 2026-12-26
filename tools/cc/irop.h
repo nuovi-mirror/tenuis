@@ -192,6 +192,10 @@ typedef struct {
 	int check;		/* also unroll loops whose trip count is not known */
 } UnrollCfg;
 
+/* running loops at compile time: most instructions for one, and for all */
+#define EVAL_STEPS	100000000L
+#define EVAL_TOTAL	400000000L
+
 const UnrollCfg ucfg[UNROLL_MAXLEVEL + 1] = {
 	{ 0,  0, 0, 0 },
 	{ 16, 32, 2, 0 },

@@ -1605,6 +1605,154 @@ int pass_unroll (Fn *f) {
 	return changed;
 }
 
+/* loops that can be run now. if everything a loop reads is a constant and all
+ * it does is arithmetic on word locals, it is executed here and replaced by the
+ * values it leaves behind. a loop that would fault, loads, stores or calls, or
+ * runs past EVAL_STEPS is left alone */
+
+static long eval_budget = EVAL_TOTAL;
+
+/* the value of an operand, fetching a local's value on entry the first time */
+int eval_read (Fn *f, int head, Opd *o, uword *val, char *known, uword *r) {
+	if (o->lit) { *r = o->val; return 1; }
+	if (o->loc < 0 || classify(f->loc[o->loc].type) != T_WORD) return 0;
+	if (!known[o->loc]) {
+		if (!entry_value(f, head, o->loc, &val[o->loc])) return 0;
+		known[o->loc] = 1;
+	}
+	*r = val[o->loc];
+	return 1;
+}
+
+int eval_uns (Fn *f, Instr *in) {
+	int k;
+
+	for (k = 0; k < 2; k++)
+		if (in->src[k].loc >= 0 && uns_type(f->loc[in->src[k].loc].type)) return 1;
+	return 0;
+}
+
+/* run from head until control leaves head .. back. returns the index reached,
+ * or -1 if the loop can't be run */
+int eval_run (Fn *f, Tab *lt, int head, int back, uword *val, char *known, char *set) {
+	long steps = 0;
+	int pc = head;
+
+	while (pc >= head && pc <= back) {
+		Instr *in = f->v[pc];
+		uword a, b, r = 0;
+		int taken;
+
+		if (++steps > EVAL_STEPS || --eval_budget < 0) return -1;
+		if (in->kind == K_LABEL || in->kind == K_DEFINE) { pc++; continue; }
+		if (in->kind == K_GOTO || in->kind == K_BRANCH) {
+			taken = 1;
+			if (in->kind == K_BRANCH) {
+				if (!eval_read(f, head, &in->src[0], val, known, &a) ||
+				    !eval_read(f, head, &in->src[1], val, known, &b)) return -1;
+				/* flipping the sign bits orders unsigned values */
+				if (eval_uns(f, in)) { a ^= 0x80000000u; b ^= 0x80000000u; }
+				taken = cmp_eval(in->op, a, b);
+			}
+			pc = taken ? tab_get(lt, in->label) : pc + 1;
+			continue;
+		}
+		if (in->kind != K_MOVE && in->kind != K_BIN && in->kind != K_UN) return -1;
+		if (in->dst.loc < 0 || classify(f->loc[in->dst.loc].type) != T_WORD) return -1;
+		if (!eval_read(f, head, &in->src[0], val, known, &a)) return -1;
+		if (in->kind == K_MOVE) {
+			r = a;
+		} else if (in->kind == K_UN) {
+			r = in->op == UO_NEG ? 0u - a : ~a;
+		} else {
+			if (!eval_read(f, head, &in->src[1], val, known, &b)) return -1;
+			if (in->op == BO_OFFSET) return -1;
+			if ((in->op == BO_DIV || in->op == BO_MOD) && eval_uns(f, in)) {
+				if (!b) return -1;
+				r = in->op == BO_DIV ? a / b : a % b;
+			} else if (!fold(in->op, a, b, &r)) {
+				return -1;
+			}
+		}
+		val[in->dst.loc] = r;
+		known[in->dst.loc] = set[in->dst.loc] = 1;
+		pc++;
+	}
+	return pc;
+}
+
+/* try the loop closed by the jump at back; 1 if it was replaced */
+int eval_loop (Fn *f, Tab *lt, int head, int back) {
+	uword *val;
+	char *known, *set;
+	Instr **old;
+	unsigned long size = (unsigned long)f->nloc + 1;
+	int i, t, end, n, done = 0;
+
+	/* nothing may jump into it from outside */
+	for (i = 0; i < f->n; i++) {
+		if ((i >= head && i <= back) || !is_jump(f->v[i])) continue;
+		t = tab_get(lt, f->v[i]->label);
+		if (t >= head && t <= back) return 0;
+	}
+
+	val = xmalloc(size * sizeof *val);
+	known = xmalloc(size);
+	set = xmalloc(size);
+	memset(known, 0, size);
+	memset(set, 0, size);
+
+	end = eval_run(f, lt, head, back, val, known, set);
+	if (end >= 0) {
+		n = f->n;
+		old = xmalloc((unsigned long)n * sizeof *old);
+		memcpy(old, f->v, (unsigned long)n * sizeof *old);
+		f->n = 0;
+		for (i = 0; i < head; i++) fn_push(f, old[i]);
+		for (i = head; i <= back; i++)
+			if (old[i]->kind == K_DEFINE) fn_push(f, old[i]);
+		for (i = 0; i < f->nloc; i++) {
+			Instr *m;
+
+			if (!set[i]) continue;
+			m = newinstr(K_MOVE, "");
+			m->dst = mkopd(f, f->loc[i].name);
+			make_move(m, mklit(val[i]));
+			fn_push(f, m);
+		}
+		/* leave by the same way the loop did */
+		if (end != back + 1) {
+			Instr *g = newinstr(K_GOTO, "");
+
+			g->label = old[end]->name;
+			g->dirty = 1;
+			fn_push(f, g);
+		}
+		for (i = back + 1; i < n; i++) fn_push(f, old[i]);
+		free(old);
+		done = 1;
+	}
+	free(val);
+	free(known);
+	free(set);
+	return done;
+}
+
+int pass_eval (Fn *f) {
+	Tab lt;
+	int j, i;
+
+	compact(f);
+	if (!build_labels(f, &lt)) return 0;
+	/* from the end, so that an outer loop is tried before the ones inside */
+	for (j = f->n - 1; j >= 0; j--) {
+		if (!is_jump(f->v[j])) continue;
+		i = tab_get(&lt, f->v[j]->label);
+		if (i >= 0 && i < j && eval_loop(f, &lt, i, j)) return 1;
+	}
+	return 0;
+}
+
 /* the passes, until none of them has anything left to do */
 void fn_passes (Fn *f) {
 	int pass, c;
@@ -1623,6 +1771,7 @@ void fn_optimize (Fn *f) {
 	int round;
 
 	fn_passes(f);
+	while (unroll && pass_eval(f)) fn_passes(f);
 	for (round = 0; unroll && round < UNROLL_ROUNDS; round++) {
 		if (!pass_unroll(f)) break;
 		fn_passes(f);
