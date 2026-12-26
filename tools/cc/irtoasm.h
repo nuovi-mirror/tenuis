@@ -129,6 +129,9 @@ typedef struct Hdr {
 static Buf code, data;			/* the output, as text */
 static unsigned long ncode, ndata;	/* and its size in words */
 
+static char **gconst, **garr;
+static int ngconst, ngarr;
+
 static char **lines;
 static int nlines;
 

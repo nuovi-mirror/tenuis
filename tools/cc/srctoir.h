@@ -138,6 +138,8 @@ typedef enum {
 	V_CMP 
 } VKind;
 
+typedef struct Logic Logic;
+
 typedef struct {
 	VKind kind;
 	Type type;
@@ -153,7 +155,19 @@ typedef struct {
 	int big;			/* an integer constant from 2^63 up: lit holds it less 2^64 */
 	int fcmp;			/* V_CMP: the operands are doubles, so its opposite is not the other tests */
 	long long acount;		/* an array member: its element count (the value is the decayed pointer) */
+	Logic *logic;			/* how an && or || was built, so branch() can redo it */
+	int negated;			/* an odd number of '!' applied to it */
 } Val;
+
+/* an && or || has already been written out as a Boolean. If it turns out that
+ * it only feeds a jump, that code is cut off again and replaced by jumps */
+struct Logic {
+	int isor;
+	Val l, r;
+	char *rcode;			/* code that must run before r is tested */
+	char *text;			/* the Boolean form, to check it is still last */
+	unsigned long from;		/* where that form starts in the body */
+};
 
 typedef struct {
 	char *ir;		/* the array */
@@ -233,5 +247,6 @@ Val parse_ptr_call (Val fp);
 void parse_fnptr_decl (Type *t, char **name, int named);
 Type parse_type_name (char **name);
 char *parse_declarator (Type *t);
+void branch_plain (Val v, int on_true, const char *label);
 
 #endif

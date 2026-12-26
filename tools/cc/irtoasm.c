@@ -501,13 +501,23 @@ void parse_hdr (Toks *t, Hdr *h) {
 	}
 }
 
+int in_list (char **v, int n, const char *name) {
+	int i;
 
-/* first pass: find the functions, who calls whom, and who allocates */
+	for (i = 0; i < n; i++)
+		if (!strcmp(v[i], name)) return 1;
+	return 0;
+}
+
+int is_garray (const char *name) {
+	return in_list(gconst, ngconst, name) && in_list(garr, ngarr, name);
+}
+
 void prescan (void) {
 	Toks t = {0};
 	Fn *f = NULL, *c;
 	Hdr h;
-	int i, j;
+	int i, j, inbody = 0;
 
 	for (i = 0; i < nlines; i++) {
 		const char *op;
@@ -516,6 +526,16 @@ void prescan (void) {
 		tokenize(lines[i], &t);
 		if (t.n == 0) continue;
 		op = t.v[0];
+		if (!strcmp(op, "Function") || !strcmp(op, "Initialize")) inbody = 1;
+		else if (!strcmp(op, "Finish")) inbody = 0;
+		if (!inbody && t.n > 3 && !strcmp(op, "Define") && !strcmp(t.v[1], "Constant")) {
+			gconst = xrealloc(gconst, (unsigned long)(ngconst + 1) * sizeof *gconst);
+			gconst[ngconst++] = xstrdup(t.v[t.n - 1]);
+		}
+		if (f && !strcmp(f->name, ".init") && t.n == 7 && !strcmp(op, "Allocate")) {
+			garr = xrealloc(garr, (unsigned long)(ngarr + 1) * sizeof *garr);
+			garr[ngarr++] = xstrdup(t.v[6]);
+		}
 		if (!strcmp(op, "Function")) {
 			parse_hdr(&t, &h);
 			f = fn_get(h.name);
@@ -630,7 +650,7 @@ int lit_fits (const char *s) {
 
 /* how much one use counts for, by the number of loops around it */
 long use_weight (int depth) {
-	static const long w[] = { 1, 10, 100, 1000 };
+	const long w[] = { 1, 10, 100, 1000 };
 
 	return w[depth > 3 ? 3 : depth];
 }
@@ -705,6 +725,11 @@ void plan_uses (Fn *f) {
 		for (j = 1; j < t.n; j++) {
 			k = fn_local(f, t.v[j]);
 			if (k >= 0) f->lw[k] += use_weight(depth[i - f->first]);
+		}
+		if (depth[i - f->first] > 0 && strcmp(f->name, ".init")) {
+			for (j = 1; j < t.n; j++)
+				if (fn_local(f, t.v[j]) < 0 && is_garray(t.v[j]))
+					fn_add_const(f, t.v[j], use_weight(depth[i - f->first]));
 		}
 		if (depth[i - f->first] > 0) {		/* literals that would be loaded on every pass */
 			const char *op = t.v[0], *c[2] = {NULL, NULL};
@@ -968,7 +993,7 @@ char *stext (Sym *d) {
 
 /* a scratch register (r1 - r4), as an operand */
 Opnd scratch (int r) {
-	static Sym sc[REG_LAST + 1];
+	Sym sc[REG_LAST + 1];
 	Opnd o = {0};
 
 	sc[r].reg = r;
@@ -1001,6 +1026,8 @@ int rd (Opnd o, int scr) {
 		if (r >= 0) return r;
 	} else if (o.sym->reg >= 0) {
 		return o.sym->reg;
+	} else if (is_garray(o.sym->name) && fn_local(cur, o.sym->name) < 0 && const_reg(o.sym->name) >= 0) {
+		return const_reg(o.sym->name);
 	}
 	ld(scr, o);
 	return scr;
@@ -1061,7 +1088,12 @@ void emit_consts (void) {
 	int i;
 
 	for (i = 0; i < cur->nk; i++)
-		if (cur->kreg[i] >= 0) ins("loadlr %s, r%d", cur->kname[i], cur->kreg[i]);
+		if (cur->kreg[i] >= 0) {
+			if (is_garray(cur->kname[i]) && fn_local(cur, cur->kname[i]) < 0)
+				ins("loadhr %s, r%d", lookup(cur->kname[i])->label, cur->kreg[i]);
+			else
+				ins("loadlr %s, r%d", cur->kname[i], cur->kreg[i]);
+		}
 }
 
 /* instructions */
@@ -1381,7 +1413,7 @@ void branch_d (const char *lab, Opnd a, const char *op, Opnd b) {
 void branch_f (const char *lab, Opnd a, const char *op, Opnd b) {
 	int bit = cmpbit(op), neg = bit == 3 || bit == 5 || bit == 7 || bit == 9;
 	const char *jump;
-	static unsigned nskip;
+	unsigned nskip = 0;
 
 	if (neg) bit--;
 	if (bit == 4 || bit == 8) {
@@ -2254,8 +2286,8 @@ char *emit_start (void) {
  * indexed instructions, with no address computed at all. that holds if .t is
  * used for nothing else, and p and i still have their values at each use */
 
-static Indexed *ixv;
-static int nix, cix;
+Indexed *ixv;
+int nix, cix;
 
 void forget_indexed (void) {
 	nix = 0;

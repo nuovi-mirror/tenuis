@@ -1177,7 +1177,19 @@ Val do_compare (const char *op, Val l, Val r) {
 	return v;
 }
 
+static Val make_not_plain (Val v);
+
 Val make_not (Val v) {
+	Val r;
+
+	v = rv(v);
+	r = make_not_plain(v);
+	r.logic = v.logic;
+	r.negated = !v.negated;
+	return r;
+}
+
+static Val make_not_plain (Val v) {
 	v = rv(v);
 	if (v.kind == V_CMP) { v.cmp = inv_of(v); return v; }
 	{
@@ -1211,8 +1223,48 @@ void bool_into (Val v, const char *dest) {
 	else fail("cannot use %s as a condition", tstr(v.type));
 }
 
+/* is l's Boolean form still the last thing in the function body? */
+int logic_is_last (const Logic *l) {
+	unsigned long n = strlen(l->text);
+
+	return F->body.len >= n && l->from == F->body.len - n &&
+		memcmp(F->body.s + l->from, l->text, n) == 0;
+}
+
+/* short circuit straight to jumps; the Boolean form has been cut off */
+void branch_logic (Val v, int on_true, const char *label) {
+	Logic *l = v.logic;
+	char *skip = NULL;
+
+	if (!l) {
+		branch_plain(v, on_true, label);
+		return;
+	}
+	if (v.negated) on_true = !on_true;
+	/* false && .. and true || .. are settled by the left side alone */
+	if (on_true == l->isor) {
+		branch_logic(l->l, on_true, label);
+	} else {
+		skip = new_label();
+		branch_logic(l->l, !on_true, skip);
+	}
+	bputs(&F->body, l->rcode);
+	branch_logic(l->r, on_true, label);
+	if (skip) place_label(skip);
+}
+
 /* jump to label when the condition is true (on_true) or false */
 void branch (Val v, int on_true, const char *label) {
+	if (v.logic && logic_is_last(v.logic)) {
+		F->body.len = v.logic->from;
+		F->body.s[F->body.len] = 0;
+		branch_logic(v, on_true, label);
+		return;
+	}
+	branch_plain(v, on_true, label);
+}
+
+void branch_plain (Val v, int on_true, const char *label) {
 	v = rv(v);
 	if (v.kind == V_CMP) emit("Goto %s If %s %s %s", label, v.a, on_true ? v.cmp : inv_of(v), v.b);
 	else if (is_boolt(v.type)) emit("Goto %s If %s == %s", label, v.op, on_true ? "True" : "False");
@@ -1887,12 +1939,34 @@ Val parse_binary (int minprec) {
 		advance();
 		if (strcmp(op, "&&") == 0 || strcmp(op, "||") == 0) {
 			char *r = new_temp(mkt(B_BOOL)), *end = new_label();
+			Logic *l = xmalloc(sizeof *l);
+			unsigned long rstart, rend;
 
+			l->isor = op[0] == '|';
+			if (lhs.logic && logic_is_last(lhs.logic)) {
+				l->from = lhs.logic->from;
+			} else {
+				lhs = rv(lhs);
+				lhs.logic = NULL;
+				l->from = F->body.len;
+			}
+			l->l = lhs;
 			bool_into(lhs, r);
-			emit("Goto %s If %s == %s", end, r, op[0] == '&' ? "False" : "True");
-			bool_into(parse_binary(prec + 1), r);
+			emit("Goto %s If %s == %s", end, r, l->isor ? "True" : "False");
+			rstart = F->body.len;
+			l->r = rv(parse_binary(prec + 1));
+			if (l->r.logic && logic_is_last(l->r.logic)) rend = l->r.logic->from;
+			else { l->r.logic = NULL; rend = F->body.len; }
+			l->rcode = xmalloc(rend - rstart + 1);
+			memcpy(l->rcode, F->body.s + rstart, rend - rstart);
+			l->rcode[rend - rstart] = 0;
+			bool_into(l->r, r);
 			place_label(end);
+			l->text = xmalloc(F->body.len - l->from + 1);
+			memcpy(l->text, F->body.s + l->from, F->body.len - l->from);
+			l->text[F->body.len - l->from] = 0;
 			lhs = reg_val(mkt(B_BOOL), r);
+			lhs.logic = l;
 			continue;
 		}
 		{
