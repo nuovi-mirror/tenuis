@@ -626,3 +626,11 @@ Indexed byte and double word access - as loadxrrr and storexrrr
 	dwloadxrrd base, index, dN	- dN = double word at base + index
 	dwstorexdrr dN, base, index	- double word at base + index = dN
 	Byte forms take byte addresses; the others count in words.
+
+Indexed access then index update
+	<access><add|mul><operands><l|r>
+	As the indexed access, followed by index += k or index *= k, where k is
+	a literal (l) or a register (r), given as a fourth operand.
+	loadxaddrrrl base, index, dst, k	storexmulrrrr src, base, index, reg
+	Accesses: loadx storex bloadx bstorex (rrr), dwloadx (rrd),
+	dwstorex (drr).

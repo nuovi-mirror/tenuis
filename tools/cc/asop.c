@@ -1164,6 +1164,148 @@ void fuse_saves (LnVec *v) {
 		}
 }
 
+const XForm *xform (Ln *l) {
+	int i;
+
+	for (i = 0; i < 6; i++)
+		if (!l->dead && is(l, xforms[i].op, 3)) return &xforms[i];
+	return NULL;
+}
+
+/* is l "i += k" or "i *= k"? gives "add" or "mul", and k */
+const char *index_update (Ln *l, const char *i, char **k, int *kind) {
+	const char *how;
+	char *b;
+
+	if (l->dead || l->kind != K_INSN) return NULL;
+	if ((is(l, "incr", 1) || is(l, "decr", 1)) && reg_eq(l->arg[0], i)) {
+		*k = xstrdup(l->op[0] == 'i' ? "1" : "-1");
+		*kind = 'l';
+		return "add";
+	}
+	if (l->nargs != 3 || !reg_eq(l->arg[2], i)) return NULL;
+	if (!strncmp(l->op, "add", 3)) how = "add";
+	else if (!strncmp(l->op, "mul", 3)) how = "mul";
+	else return NULL;
+	if (strlen(l->op) != 6 || l->op[5] != 'r') return NULL;
+	/* either side may be i; the other is the amount */
+	if (l->op[3] == 'r' && reg_eq(l->arg[0], i)) { *kind = l->op[4]; b = l->arg[1]; }
+	else if (l->op[4] == 'r' && reg_eq(l->arg[1], i)) { *kind = l->op[3]; b = l->arg[0]; }
+	else return NULL;
+	if (*kind != 'l' && *kind != 'r') return NULL;
+	*k = b;
+	return how;
+}
+
+/* arithmetic on registers that can't fault and leaves i alone, so that an
+ * update of i may move up past it */
+int passes_index (Ln *l, const char *i) {
+	static const char *ok[] = { "add", "sub", "mul", "and", "or", "xor", NULL };
+	int k, j;
+
+	if (l->kind != K_INSN || l->nargs != 3) return 0;
+	for (k = 0; ok[k]; k++)
+		if (!strncmp(l->op, ok[k], strlen(ok[k]))) break;
+	if (!ok[k] || strchr(l->op + strlen(ok[k]), 'h')) return 0;
+	for (j = 0; j < 3; j++)
+		if (reg_eq(l->arg[j], i)) return 0;
+	return 1;
+}
+
+/* the copy "loadrr i, t; incr i" ahead of an access through t */
+int post_copy (LnVec *v, int at, const XForm *x, int *copy, int *upd, char **k, int *kind, const char **how) {
+	Ln *a = v->v[at], *c;
+	const char *t = a->arg[x->index], *i;
+	int u, m;
+
+	if (!isreg(t) || strtol(t + 1, NULL, 10) < 7) return 0;
+	if ((u = adj_insn(v, at, -1)) < 0) return 0;
+	/* a byte load clears its register first */
+	if (!strcmp(a->op, "bloadxrrr") && is(v->v[u], "loadlr", 2) &&
+	    reg_eq(v->v[u]->arg[1], a->arg[x->data]) && (u = adj_insn(v, u, -1)) < 0) return 0;
+	if ((m = adj_insn(v, u, -1)) < 0) return 0;
+	c = v->v[m];
+	if (!is(c, "loadrr", 2) || !reg_eq(c->arg[1], t)) return 0;
+	i = c->arg[0];
+	if (reg_eq(i, t) || !(*how = index_update(v->v[u], i, k, kind))) return 0;
+	/* the other operands must not see the difference */
+	if (reg_eq(a->arg[x->base], i) || reg_eq(a->arg[x->base], t)) return 0;
+	/* the data of a dw form is a double register, which can't clash */
+	if (a->op[0] != 'd' && (reg_eq(a->arg[x->data], i) || reg_eq(a->arg[x->data], t))) return 0;
+	if (*kind == 'r' && (reg_eq(*k, i) || reg_eq(*k, t))) return 0;
+	*copy = m;
+	*upd = u;
+	return 1;
+}
+
+/* every mention of register t in the unit is part of such a copy */
+int only_post_copies (LnVec *v, const char *t) {
+	int i, j, uses = 0, covered = 0, copy, upd, kind;
+	const char *how;
+	char *k;
+
+	for (i = 0; i < v->n; i++) {
+		Ln *l = v->v[i];
+		const XForm *x;
+
+		if (l->dead || l->kind != K_INSN) continue;
+		for (j = 0; j < l->nargs; j++) uses += isreg(l->arg[j]) && reg_eq(l->arg[j], t);
+		if ((x = xform(l)) && reg_eq(l->arg[x->index], t) &&
+		    post_copy(v, i, x, &copy, &upd, &k, &kind, &how))
+			covered += 2;		/* the loadrr and the access */
+	}
+	return uses == covered;
+}
+
+void fuse_index (LnVec *v) {
+	char *ok = xmalloc((size_t)v->n + 1);
+	int i, j, copy, upd, kind;
+	const char *how;
+	char *k;
+
+	/* decide the copies before changing any, as they vouch for each other */
+	for (i = 0; i < v->n; i++) {
+		const XForm *x = xform(v->v[i]);
+
+		ok[i] = x && post_copy(v, i, x, &copy, &upd, &k, &kind, &how) &&
+		    only_post_copies(v, v->v[i]->arg[x->index]);
+	}
+	for (i = 0; i < v->n; i++) {
+		Ln *a = v->v[i];
+		const XForm *x = xform(a);
+		char op[32], *args[4];
+		const char *tail;
+
+		if (!x) continue;
+		if (ok[i]) {
+			/* the lines before are still as they were */
+			if (!post_copy(v, i, x, &copy, &upd, &k, &kind, &how)) continue;
+			a->arg[x->index] = v->v[copy]->arg[0];
+			v->v[copy]->dead = v->v[upd]->dead = 1;
+		} else {
+			const char *idx = a->arg[x->index];
+
+			how = NULL;
+			for (j = i; (j = adj_insn(v, j, 1)) >= 0; ) {
+				if ((how = index_update(v->v[j], idx, &k, &kind))) break;
+				if (!passes_index(v->v[j], idx)) break;
+			}
+			if (!how) continue;
+			/* a register amount must be the same here as down there */
+			if (kind == 'r' && j != adj_insn(v, i, 1)) continue;
+			v->v[j]->dead = 1;
+		}
+		tail = strstr(a->op, "xrr") ? strstr(a->op, "xrr") + 1 : strstr(a->op, "xdrr") + 1;
+		snprintf(op, sizeof op, "%.*s%s%s%c", (int)(tail - a->op), a->op, how, tail, kind);
+		args[0] = a->arg[0];
+		args[1] = a->arg[1];
+		args[2] = a->arg[2];
+		args[3] = k;
+		set_insn(a, op, args, 4);
+	}
+	free(ok);
+}
+
 void fuse_stack_ops (void) {
 	int u, i, n;
 
@@ -1172,6 +1314,7 @@ void fuse_stack_ops (void) {
 
 		fuse_calls(v);
 		fuse_saves(v);
+		fuse_index(v);
 		for (i = n = 0; i < v->n; i++)
 			if (!v->v[i]->dead) v->v[n++] = v->v[i];
 		v->n = n;

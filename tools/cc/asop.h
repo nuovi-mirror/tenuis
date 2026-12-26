@@ -24,6 +24,11 @@ typedef struct Ent {
 	void *val; 
 } Ent;
 
+typedef struct XForm { 
+	const char *op; 
+	int base, index, data; 
+} XForm;
+
 typedef struct Map { 
 	Ent *e; 
 	unsigned cap, 
@@ -114,6 +119,12 @@ enum {
 	K_INSN, 
 	K_DIR, 
 	K_DATA 
+};
+
+static const XForm xforms[] = {
+	{ "loadxrrr", 0, 1, 2 }, { "storexrrr", 1, 2, 0 },
+	{ "bloadxrrr", 0, 1, 2 }, { "bstorexrrr", 1, 2, 0 },
+	{ "dwloadxrrd", 0, 1, 2 }, { "dwstorexdrr", 1, 2, 0 },
 };
 
 int inline_n = 0;
