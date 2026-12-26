@@ -6,16 +6,7 @@
 #include "helper.h"
 #include "irtoasm.h"
 
-typedef struct Indexed {
-	const char *tmp;
-	Opnd base, index;
-} Indexed;
-
-void forget_indexed (void);
-Indexed *find_indexed (const char *tmp);
-
 /* text in */
-
 void read_input (void) {
 	Buf b = {0};
 	char chunk[4096];
@@ -1583,44 +1574,43 @@ void do_convert (Toks *t) {
 /* the load half of an indexed access */
 void load_indexed (Indexed *x, Sym *d) {
 	int rb, ri, rr;
+	char k[64] = "";
 
 	if (x->base.sym->type == T_DPTR) {
 		if (!is64(d->type)) fail("Load through '%s' must write a DWord or a Double", x->tmp);
-		rb = rd(x->base, 1);
-		ri = rd(x->index, 2);
+		index_parts(x, &rb, &ri, k, sizeof k);
 		rr = dwr(d, 0);
-		ins("dwloadxrrd r%d, r%d, d%d", rb, ri, rr);
+		index_ins(x, "dwload", "rrd", rb, ri, rr, k);
 		dstr(rr, d);
 		return;
 	}
 	if (is64(d->type)) fail("Load through '%s' must write a word type", x->tmp);
-	rb = rd(x->base, 1);
-	ri = rd(x->index, 2);
+	index_parts(x, &rb, &ri, k, sizeof k);
 	rr = wr(d, 3);
 	if (x->base.sym->type == T_BPTR) {
-		if (rr == rb || rr == ri) rr = 3;	/* clearing it first would lose the address */
+		/* clearing it first would lose part of the address */
+		if (rr == rb || rr == ri || (x->how && !x->k.lit)) rr = 3;
 		ins("loadlr 0, r%d", rr);	/* bloadxrrr only sets the low byte */
-		ins("bloadxrrr r%d, r%d, r%d", rb, ri, rr);
+		index_ins(x, "bload", "rrr", rb, ri, rr, k);
 	} else {
-		ins("loadxrrr r%d, r%d, r%d", rb, ri, rr);
+		index_ins(x, "load", "rrr", rb, ri, rr, k);
 	}
 	st(rr, d);
 }
 
 void store_indexed (Indexed *x, const char *value) {
 	int rv, rb, ri;
+	char k[64] = "";
 
 	if (x->base.sym->type == T_DPTR) {
 		rv = drd(wopnd(value), 0);
-		rb = rd(x->base, 1);
-		ri = rd(x->index, 2);
-		ins("dwstorexdrr d%d, r%d, r%d", rv, rb, ri);
+		index_parts(x, &rb, &ri, k, sizeof k);
+		index_ins(x, "dwstore", "drr", rv, rb, ri, k);
 		return;
 	}
 	rv = rd(opnd(value), 3);
-	rb = rd(x->base, 1);
-	ri = rd(x->index, 2);
-	ins("%s r%d, r%d, r%d", x->base.sym->type == T_BPTR ? "bstorexrrr" : "storexrrr", rv, rb, ri);
+	index_parts(x, &rb, &ri, k, sizeof k);
+	index_ins(x, x->base.sym->type == T_BPTR ? "bstore" : "store", "rrr", rv, rb, ri, k);
 }
 
 void do_load (Toks *t) {
@@ -2145,6 +2135,7 @@ void stmt (Toks *t) {
 void begin_body (Fn *f) {
 	cur = f;
 	forget_indexed();
+	forget_sums();
 	ltab.n = 0;
 	njl = 0;
 	nret = narr = nstr = 0;
@@ -2364,6 +2355,185 @@ int can_index (const char *tmp) {
 	return ok;
 }
 
+Sum *find_sum (const char *tmp) {
+	int i;
+
+	for (i = 0; i < nsum; i++)
+		if (!strcmp(sumv[i].tmp, tmp)) return &sumv[i];
+	return NULL;
+}
+
+void forget_sums (void) {
+	nsum = 0;
+}
+
+/* a word that isn't a pointer to bytes */
+int plain_word (Opnd o) {
+	if (o.lit) return 1;
+	return !o.isd && o.sym->type != T_BPTR && !waddr(o.sym->type) && !is64(o.sym->type);
+}
+
+/* opnd() rejects a number too wide for a word, which ordinary code generation
+ * may still accept, so leave those alone */
+int narrow (const char *text) {
+	long long v;
+
+	if (!isdigit((unsigned char)text[0]) && text[0] != '-') return 1;
+	v = strtoll(text, NULL, 0);
+	return v >= -0x7FFFFFFFLL && v <= 0x7FFFFFFFLL;
+}
+
+/* split a sum into its parts, putting the literal if any in k */
+int parse_sum (Toks *t, char **a, char **k, const char **how) {
+	char num[24];
+	Opnd x, y;
+
+	if (t->n == 6 && !strcmp(t->v[2], ",") && !strcmp(t->v[4], "->") &&
+	    (!strcmp(t->v[0], "Add") || !strcmp(t->v[0], "Multiply"))) {
+		*how = t->v[0][0] == 'A' ? "add" : "mul";
+		if (!narrow(t->v[1]) || !narrow(t->v[3])) return 0;
+		x = opnd(t->v[1]);
+		y = opnd(t->v[3]);
+		if (!plain_word(x) || !plain_word(y) || (x.lit && y.lit)) return 0;
+		*a = xstrdup(t->v[x.lit ? 3 : 1]);
+		*k = xstrdup(t->v[x.lit ? 1 : 3]);
+		return 1;
+	}
+	if (t->n == 6 && !strcmp(t->v[0], "Subtract") && !strcmp(t->v[2], "From")) {
+		if (!narrow(t->v[1]) || !narrow(t->v[3])) return 0;
+		x = opnd(t->v[3]);
+		y = opnd(t->v[1]);
+		if (x.lit || !y.lit || !plain_word(x)) return 0;
+		/* only plain decimal can be negated here */
+		if (strspn(t->v[1], "0123456789") != strlen(t->v[1])) return 0;
+		snprintf(num, sizeof num, "-%s", t->v[1]);
+		*how = "add";
+		*a = xstrdup(t->v[3]);
+		*k = xstrdup(num);
+		return 1;
+	}
+	return 0;
+}
+
+/* from the sum at line: is there one Offset using x, whose accesses all see a
+ * and k as they were here? */
+int sum_reaches (int line, const char *x, const char *a, const char *k) {
+	Toks t = {0};
+	char *q = NULL;
+	int global = fn_local(cur, a) < 0 || (!opnd(k).lit && fn_local(cur, k) < 0);
+	int i, j, dirty = 0, ok = 0;
+
+	for (i = line + 1; i <= cur->last; i++) {
+		const char *dest;
+		int usesx = 0, usesq = 0;
+
+		tokenize(lines[i], &t);
+		if (t.n == 0 || !strcmp(t.v[0], "Define")) continue;
+		for (j = 1; j < t.n; j++) {
+			usesx += !strcmp(t.v[j], x);
+			usesq += q && !strcmp(t.v[j], q);
+		}
+		dest = t.n > 2 && !strcmp(t.v[t.n - 2], "->") ? t.v[t.n - 1] : "";
+
+		if (!q && usesx) {
+			if (dirty || usesx != 1 || strcmp(t.v[0], "Offset") || t.n != 6 ||
+			    strcmp(t.v[3], x)) break;
+			q = xstrdup(t.v[5]);
+			if (q[0] != '.' || fn_local(cur, q) < 0 || !can_index(q)) break;
+			ok = 1;
+			continue;
+		}
+		if (q && !strcmp(dest, q)) break;	/* the same pair, again */
+		if (usesq && dirty) { ok = 0; break; }
+		if (!keeps_values(t.v[0])) break;
+		if (!strcmp(dest, a) || !strcmp(dest, k) || !strcmp(dest, x) ||
+		    (global && !strcmp(t.v[0], "Store")))
+			dirty = 1;
+		if (!q && dirty) break;
+	}
+	free(q);
+	tfree(&t);
+	return ok;
+}
+
+/* every mention of x is a sum that reaches an Offset, or that Offset */
+int can_sum (const char *x) {
+	Toks t = {0};
+	int i, j, sums = 0, offsets = 0, ok = 1;
+
+	for (i = cur->first; ok && i <= cur->last; i++) {
+		char *a = NULL, *k = NULL;
+		const char *how;
+		int uses = 0;
+
+		tokenize(lines[i], &t);
+		if (t.n == 0 || !strcmp(t.v[0], "Define")) continue;
+		for (j = 1; j < t.n; j++) uses += !strcmp(t.v[j], x);
+		if (!uses) continue;
+		if (uses == 1 && !strcmp(t.v[t.n - 1], x) && parse_sum(&t, &a, &k, &how)) {
+			sums++;
+			ok = strcmp(a, x) && strcmp(k, x) && sum_reaches(i, x, a, k);
+		} else if (uses == 1 && !strcmp(t.v[0], "Offset") && t.n == 6 && !strcmp(t.v[3], x)) {
+			offsets++;
+		} else {
+			ok = 0;
+		}
+		free(a);
+		free(k);
+	}
+	tfree(&t);
+	return ok && sums == offsets;
+}
+
+/* returns 1 if this sum is left for the access to do */
+int try_sum (Toks *t) {
+	const char *how, *x;
+	char *a, *k;
+	Sum *s;
+	int type;
+
+	if (t->n < 5 || (strcmp(t->v[0], "Add") && strcmp(t->v[0], "Multiply") &&
+	    strcmp(t->v[0], "Subtract"))) return 0;
+	x = t->v[t->n - 1];
+	if (x[0] != '.' || fn_local(cur, x) < 0) return 0;
+	/* looked up by type: these also work on doubles and double words */
+	type = dst(x)->type;
+	if (type == T_BPTR || waddr(type) || is64(type)) return 0;
+	if (!parse_sum(t, &a, &k, &how) || !can_sum(x)) return 0;
+
+	if (!(s = find_sum(x))) {
+		if (nsum == csum) {
+			csum = csum ? csum * 2 : 16;
+			sumv = realloc(sumv, (size_t)csum * sizeof *sumv);
+			if (!sumv) fail("out of memory");
+		}
+		s = &sumv[nsum++];
+		s->tmp = xstrdup(x);
+	}
+	s->a = a;
+	s->k = k;
+	s->how = how;
+	return 1;
+}
+
+/* loads the parts of x's address into scratch or home registers */
+void index_parts (Indexed *x, int *rb, int *ri, char *k, size_t size) {
+	*rb = rd(x->base, 1);
+	*ri = rd(x->index, 2);
+	if (!x->how) return;
+	if (x->k.lit) snprintf(k, size, "%s", x->k.text);
+	else snprintf(k, size, "r%d", rd(x->k, 4));
+}
+
+/* emit the access, in its plain form or the one that combines the index */
+void index_ins (Indexed *x, const char *kind, const char *regs, int a, int b, int c, const char *k) {
+	const char *fmt = !strcmp(regs, "rrd") ? "%s%sx%s%s r%d, r%d, d%d%s%s" :
+	    !strcmp(regs, "drr") ? "%s%sx%s%s d%d, r%d, r%d%s%s" : "%s%sx%s%s r%d, r%d, r%d%s%s";
+
+	ins(fmt, kind, x->how ? x->how : "", regs, x->how ? (x->k.lit ? "l" : "r") : "",
+	    a, b, c, x->how ? ", " : "", x->how ? k : "");
+}
+
 /* returns 1 if this Offset needs no code of its own */
 int try_index (Toks *t) {
 	const char *tmp;
@@ -2387,7 +2557,13 @@ int try_index (Toks *t) {
 		x->tmp = xstrdup(tmp);
 	}
 	x->base = opnd(t->v[1]);
-	x->index = opnd(t->v[3]);
+	{
+		Sum *sum = find_sum(t->v[3]);
+
+		x->how = sum ? sum->how : NULL;
+		x->index = opnd(sum ? sum->a : t->v[3]);
+		if (sum) x->k = opnd(sum->k);
+	}
 	return 1;
 }
 
@@ -2425,7 +2601,7 @@ void gen (void) {
 			cur = NULL;
 		} else if (infn) {
 			comment(lines[i]);
-			if (!try_index(&t)) stmt(&t);
+			if (!try_sum(&t) && !try_index(&t)) stmt(&t);
 		} else {
 			fail("'%s' outside of a function", op);
 		}

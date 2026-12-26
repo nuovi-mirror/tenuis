@@ -634,3 +634,11 @@ Indexed access then index update
 	loadxaddrrrl base, index, dst, k	storexmulrrrr src, base, index, reg
 	Accesses: loadx storex bloadx bstorex (rrr), dwloadx (rrd),
 	dwstorex (drr).
+
+Indexed access at a computed index, nothing written back
+	<load|store..><add|mul>x<operands><l|r>
+	mem[base + (index + k)] or mem[base + (index * k)]; k is a literal (l)
+	or a register (r), given as a fourth operand.
+	loadmulxrrrl base, index, dst, 4	storeaddxrrrr src, base, index, reg
+	Accesses as above: load store bload bstore (rrr), dwload (rrd),
+	dwstore (drr).

@@ -1,3 +1,6 @@
+#ifndef h_irtoasm_
+#define h_irtoasm_
+
 #include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -22,28 +25,24 @@
 #define SETBIT(set, k) ((set)[(k) >> 3] |= (unsigned char)(1 << ((k) & 7)))
 
 enum { T_WORD, T_BYTE, T_BOOL, T_BPTR, T_WPTR, T_DWORD, T_DPTR, T_DOUBLE };
-
-/* a type that lives in a d register, or in two words of memory */
-int is64 (int type);
-
 enum { ADD, SUB, MUL, DIV, MOD, AND, OR, XOR, SHL, SHR, SAR };
 enum { M_WORD, M_DWORD, M_ANY, M_DOUBLE, M_64 };
 
-static const struct { const char *base; int comm; } alu[] = {
+const struct { const char *base; int comm; } alu[] = {
 	{ "add", 1 }, { "sub", 0 }, { "mul", 1 }, { "div", 0 }, { "mod", 0 },
 	{ "and", 1 }, { "or", 1 }, { "xor", 1 }, { "lshift", 0 }, { "rshift", 0 },
 	{ "arshift", 0 },
 };
 
 /* the same operations on double words, in the same order */
-static const char *const dwname[] = {
+const char *const dwname[] = {
 	"dwadd", "dwsub", "dwmul", "dwdiv", "dwmod", "dwand", "dwor", "dwxor",
 	"dwlshift", "dwrshift", "dwarshift",
 };
 
 /* the operations a Double has, in the same order; NULL: there is none (it is not
    an integer, so no bit operations or shifts) */
-static const char *const fpname[] = {
+const char *const fpname[] = {
 	"fpadd", "fpsub", "fpmul", "fpdiv", "fpmod", NULL, NULL, NULL, NULL, NULL, NULL,
 };
 
@@ -110,10 +109,24 @@ typedef struct Opnd {
 	int isw;		/* a word used as a DWord shift count */
 } Opnd;
 
+typedef struct Indexed {
+	const char *tmp;
+	Opnd base, index;
+	const char *how;	/* "add" or "mul" if index is still to be combined */
+	Opnd k;			/* with this */
+} Indexed;
+
 typedef struct Toks {
 	char **v;
 	int n, cap;
 } Toks;
+
+typedef struct Sum { 
+	char *tmp;
+	char *a;
+	char *k; 
+	const char *how; 
+} Sum;
 
 typedef struct Hdr {
 	char *name;
@@ -126,37 +139,51 @@ typedef struct Hdr {
 	int nrw, npw;		/* words returned, words of named parameters */
 } Hdr;
 
-static Buf code, data;			/* the output, as text */
-static unsigned long ncode, ndata;	/* and its size in words */
+Buf code, data;			/* the output, as text */
+unsigned long ncode, ndata;	/* and its size in words */
 
-static char **gconst, **garr;
-static int ngconst, ngarr;
+char **gconst, **garr;
+int ngconst, ngarr;
 
-static char **lines;
-static int nlines;
+char **lines;
+int nlines;
 
-static char **used;			/* every label handed out */
-static int nused, cused;
+char **used;			/* every label handed out */
+int nused, cused;
 
-static SymTab gtab, ltab;		/* global and current function symbols */
-static Fn **fns;
-static int nfns;
+SymTab gtab, ltab;		/* global and current function symbols */
+Fn **fns;
+int nfns;
+
+Sum *sumv;
+int nsum, csum;
 
 /* a call through a pointer could reach any function whose address is taken. So that the call graph says so, such a call is
    a call to this stand-in, and the stand-in calls every function whose address is taken */
-static Fn *indirect;
-static Fn **taken;
-static int ntaken;
+Fn *indirect;
+Fn **taken;
+int ntaken;
 
-static Fn *cur;				/* function being compiled */
-static char *cur_ra;			/* its return address slot, if that is not in a register */
-static int cur_ra_reg;			/* ... or the register it is in (else -1) */
-static int regalloc = 1;		/* keep variables in registers (-n turns it off) */
-static char *cur_fb;			/* its saved stack pointer slot, or NULL */
-static Sym *cur_vb, *cur_vn;		/* variadic function: where its extra arguments start, and how many */
-static char **jname, **jlabel;		/* its IR labels */
-static int njl, cjl;
-static unsigned nret, narr, nstr, nrv;
+Fn *cur;				/* function being compiled */
+char *cur_ra;			/* its return address slot, if that is not in a register */
+int cur_ra_reg;			/* ... or the register it is in (else -1) */
+int regalloc = 1;		/* keep variables in registers (-n turns it off) */
+char *cur_fb;			/* its saved stack pointer slot, or NULL */
+Sym *cur_vb, *cur_vn;		/* variadic function: where its extra arguments start, and how many */
+char **jname, **jlabel;		/* its IR labels */
+int njl, cjl;
+unsigned nret, narr, nstr, nrv;
 
-static char *entry;
-static int report;
+char *entry;
+int report;
+
+int is64 (int type);
+void forget_indexed (void);
+void forget_sums (void);
+Indexed *find_indexed (const char *tmp);
+int can_index (const char *tmp);
+int keeps_values (const char *op);
+void index_parts (Indexed *x, int *rb, int *ri, char *k, size_t size);
+void index_ins (Indexed *x, const char *kind, const char *regs, int a, int b, int c, const char *k);
+
+#endif
