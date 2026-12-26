@@ -5,8 +5,8 @@ void gfx_info (word *out);
 word gfx_present (word *buff);
 void fps_start (void);
 
-#define MAXW 1024
-#define MAXH 768
+#define MAXW 800
+#define MAXH 800
 
 word fb[MAXW * MAXH];
 word frames, fps;

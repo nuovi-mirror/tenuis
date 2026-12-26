@@ -26,7 +26,7 @@ static int clamp (int v, int lo, int hi) {
 
 static int gfx_open (void) {
 	const char *env = getenv("TENUIS_GFX_SIZE");
-	int w = 320, h = 200;
+	int w = 720, h = 576;
 
 	if (state) return state == 1 && pthread_equal(owner, pthread_self());
 	state = -1;
