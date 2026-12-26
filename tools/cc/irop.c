@@ -1605,13 +1605,6 @@ int pass_unroll (Fn *f) {
 	return changed;
 }
 
-/* loops that can be run now. if everything a loop reads is a constant and all
- * it does is arithmetic on word locals, it is executed here and replaced by the
- * values it leaves behind. a loop that would fault, loads, stores or calls, or
- * runs past EVAL_STEPS is left alone */
-
-static long eval_budget = EVAL_TOTAL;
-
 /* the value of an operand, fetching a local's value on entry the first time */
 int eval_read (Fn *f, int head, Opd *o, uword *val, char *known, uword *r) {
 	if (o->lit) { *r = o->val; return 1; }
@@ -1753,12 +1746,100 @@ int pass_eval (Fn *f) {
 	return 0;
 }
 
+void add_const_global (const char *name) {
+	kglob = xrealloc(kglob, (unsigned long)(nkglob + 1) * sizeof *kglob);
+	kglob[nkglob++] = xstrdup(name);
+}
+
+static int stable (Opd *o) {
+	int i;
+
+	if (o->lit || o->loc >= 0) return 1;
+	for (i = 0; i < nkglob; i++)
+		if (!strcmp(kglob[i], o->text)) return 1;
+	return 0;
+}
+
+int pass_reload (Fn *f) {
+	Avail av[MAXAVAIL];
+	char (*same)[96] = xmalloc((unsigned long)(f->nloc + 1) * sizeof *same);
+	int n = 0, i, j, k, changed = 0;
+
+#define FORGET() do { n = 0; for (j = 0; j < f->nloc; j++) same[j][0] = 0; } while (0)
+#define CANON(o) ((o).loc >= 0 && same[(o).loc][0] ? same[(o).loc] : (o).text)
+	FORGET();
+	for (i = 0; i < f->n; i++) {
+		Instr *in = f->v[i];
+		Avail cur;
+		int found = -1, record = 0;
+
+		if (in->dead || in->kind == K_DEFINE || in->kind == K_BRANCH) continue;
+		if (in->kind != K_MOVE && in->kind != K_BIN && in->kind != K_UN &&
+		    in->kind != K_CONVERT && in->kind != K_COMPARE && in->kind != K_LOAD) {
+			FORGET();
+			continue;
+		}
+		memset(&cur, 0, sizeof cur);
+		cur.kind = in->kind;
+		if ((in->kind == K_LOAD && stable(&in->src[0])) ||
+		    (in->kind == K_BIN && (in->op == BO_ADD || in->op == BO_SUB || in->op == BO_OFFSET) &&
+		     stable(&in->src[0]) && stable(&in->src[1]))) {
+			snprintf(cur.a, sizeof cur.a, "%s", CANON(in->src[0]));
+			if (in->kind == K_BIN) {
+				cur.op = in->op;
+				snprintf(cur.b, sizeof cur.b, "%s", CANON(in->src[1]));
+			}
+			record = in->dst.loc >= 0;
+		}
+		if (record)
+			for (k = 0; k < n; k++)
+				if (av[k].kind == cur.kind && av[k].op == cur.op &&
+				    !strcmp(av[k].a, cur.a) && !strcmp(av[k].b, cur.b)) found = k;
+		if (found >= 0) {	/* the same type, or it is not the same value */
+			Opd e = mkopd(f, av[found].res);
+			const char *t1 = opd_type(f, &e), *t2 = opd_type(f, &in->dst);
+
+			if (!t1 || !t2 || strcmp(t1, t2)) found = -1;
+		}
+
+		/* the destination changes: drop what mentions its old value */
+		for (k = j = 0; k < n; k++)
+			if (strcmp(av[k].a, in->dst.text) && strcmp(av[k].b, in->dst.text) &&
+			    strcmp(av[k].res, in->dst.text)) av[j++] = av[k];
+		if (j != n && found >= 0) found = -1;	/* indices moved: skip */
+		n = j;
+		for (j = 0; j < f->nloc; j++)
+			if (!strcmp(same[j], in->dst.text)) same[j][0] = 0;
+		if (in->dst.loc >= 0) same[in->dst.loc][0] = 0;
+
+		if (found >= 0) {
+			if (strcmp(av[found].res, in->dst.text)) {
+				snprintf(same[in->dst.loc], sizeof same[0], "%s", av[found].res);
+				if (in->kind == K_LOAD) {
+					in->kind = K_MOVE;
+					in->src[0] = mkopd(f, av[found].res);
+					in->dirty = 1;
+					changed++;
+				}
+			}
+		} else if (record && n < MAXAVAIL && strcmp(cur.a, in->dst.text) && strcmp(cur.b, in->dst.text)) {
+			snprintf(cur.res, sizeof cur.res, "%s", in->dst.text);
+			av[n++] = cur;
+		}
+	}
+#undef FORGET
+#undef CANON
+	free(same);
+	return changed;
+}
+
 /* the passes, until none of them has anything left to do */
 void fn_passes (Fn *f) {
 	int pass, c;
 
 	for (pass = 0; pass < MAXPASSES; pass++) {
-		c = pass_fwd(f);
+		c = pass_reload(f);
+		c += pass_fwd(f);
 		c += pass_coalesce(f);
 		c += pass_fuse(f);
 		c += pass_dce(f);
@@ -1906,6 +1987,7 @@ void note_global (Toks *t) {
 	}
 	tab_put(&gtab, t->v[t->n - 1], ngtype);
 	gtype[ngtype++] = joinn(t, from, t->n - 1);
+	if (from == 2) add_const_global(t->v[t->n - 1]);
 }
 
 int main (int argc, char **argv) {

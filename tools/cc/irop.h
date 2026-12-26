@@ -17,6 +17,8 @@
 #define IS(o, x) ((o).lit && (o).val == (uword)(x))
 #define ONES 0xFFFFFFFFu
 
+#define MAXAVAIL 64
+
 typedef uint32_t uword;		/* word */
 typedef int32_t sword;		/* ... and as the signed number it can be */
 
@@ -218,6 +220,13 @@ enum {
 	UM_CHECK		/* not known: every copy keeps its exit test */
 };
 
+typedef struct {
+	int kind, op;           /* K_BIN or K_LOAD */
+	char a[96], b[96];
+	char res[96];
+	} Avail;
+
+
 /* a loop found in the instruction list, as indexes into Fn.v */
 typedef struct {
 	int head;		/* the label the loop starts at */
@@ -245,6 +254,9 @@ int unroll;			/* -u: how far to unroll loops, 0 for not at all */
 int unroll_max = -1;		/* -m: most loops to unroll in all, -1 for no limit */
 int unrolled;			/* loops unrolled so far */
 
+char **kglob;            /* names of the Constant globals */
+int nkglob;
+
 Tab gtab;			/* global name -> index in gtype */
 char **gtype;
 int ngtype, cgtype;
@@ -259,6 +271,8 @@ int tab_get (Tab *t, const char *key);
 
 /* reading */
 Fn *fn_parse (char **lines, int n);
+
+long eval_budget = EVAL_TOTAL;
 
 /* the passes; each returns how many changes it made */
 int pass_fwd (Fn *f);
