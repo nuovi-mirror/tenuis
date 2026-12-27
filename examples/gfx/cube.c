@@ -89,6 +89,7 @@ word main (void) {
 	/* open the window first, so the reader reads from it */
 	declare(fbquery(&info), "framebuffer query failed");
 	declare(thread_spawn(reader, &noargs, &reader_done, 1), "reader thread spawning failed");
+	declare(info.format == GFX_FBFMT_XRGB8888, "set your framebuffer format to XRGB8888");
 
 	for (;;) {
 		declare(fbquery(&info), "framebuffer query failed");
