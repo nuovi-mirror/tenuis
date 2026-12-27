@@ -99,7 +99,7 @@ word main (void) {
 		declare(info.width == W && info.height == H, "set your framebuffer to 720x576");
 
 		/* ease towards the target, which smooths over key repeat */
-		target = 0.6 + 0.12 * ((double)right - (double)left);
+		target = 0.6 + 0.12 * ((double)atomic_load(&right) - (double)atomic_load(&left));
 		turn = turn + (target - turn) * 0.2;
 
 		dr_clear(&s, 0x101828);
