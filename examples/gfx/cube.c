@@ -2,6 +2,7 @@
 #include <libgfx/draw.h>
 #include <libt/stdio.h>
 #include <libt/threads.h>
+#include <libt/atomics.h>
 #include <libt/math.h>
 #include <libt/vm.h>
 #include <libt/error.h>
@@ -17,14 +18,16 @@ word left, right;	/* key presses, written by the reader only */
 struct thread_args noargs;
 word reader_done;
 
-/* XXX prey the compiler does not optimize the writes away */
+/* XXX prey the compiler does not optimize the writes away
+   I doubt it would since the input comes from an interrupt at runtime
+   but technically it is allowed to */
 
 void reader (struct thread_args *args) {
 	byte c[4];
 
 	while (rioread(c, 1) == 1) {
-		if (c[0] == 'a' || c[0] == 'A') left = left + 1;
-		if (c[0] == 'd' || c[0] == 'D') right = right + 1;
+		if (c[0] == 'a' || c[0] == 'A') atomic_add(&left, 1);
+		if (c[0] == 'd' || c[0] == 'D') atomic_add(&right, 1);
 	}
 
 	thread_exit();
