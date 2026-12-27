@@ -2,7 +2,7 @@ Tenuis C is a subdialect based on ANSI C99 designed to better suite the
 needs of the Tenuis virtual machine. Tenuis C provides a few extensions
 to standard C which were deemed impractical or overlooked in ANSI C99, but
 were either useful or practical due to the unique enviornment provided by
-Tenuis. An example of this is the va_left extension to variadic arguments,
+Tenuis. An example of this is the __va_left extension to variadic arguments,
 which returns the number of arguments left. This was easy to add because in
 the standard Tenuis calling convention, the caller passes the number of
 arguments passed. Or another example, the ability to return many values from

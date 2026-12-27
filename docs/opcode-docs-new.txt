@@ -169,3 +169,5 @@ Stack manipulation family
 
 		The rr variant pops twice in series, the first pop going into
 		the first register specified.
+
+XXX - finish me

@@ -83,16 +83,17 @@ word main (void) {
 	check("-0.0 == 0.0", truth(-zero == zero), 1.0);
 	check("inf > 1e300", truth(inf > 1e300), 1.0);
 
-	/* integers are unsigned: a cast converts as unsigned, __sitod as signed */
-	check("(double)word", (double)w, 3000000000.0);
-	check("__sitod(word)", __sitod(w), -1294967296.0);
+	/* a cast follows the signedness of the integer type */
+	check("(double)word", (double)w, -1294967296.0);
+	check("(double)unsigned word", (double)(unsigned word)w, 3000000000.0);
 	check("an int constant", 7 * 0.5, 3.5);
 
 	/* a double to an integer truncates; one too big saturates, and NaN is 0 */
 	check("(word)3.99", (double)(word)3.99, 3.0);
 	check("(word)nan", (double)(word)nan, 0.0);
-	check("(dword)1e30", (double)(dword)1e30, 18446744073709551616.0);
-	check("__dtosw(-3.99)", __sitod(__dtosw(-3.99)), -3.0);
+	check("(dword)1e30", (double)(dword)1e30, 9223372036854775808.0);
+	check("(unsigned dword)1e30", (double)(unsigned dword)1e30, 18446744073709551616.0);
+	check("(word)-3.99", (double)(word)-3.99, -3.0);
 
 	/* memory */
 	for (i = 0; i < 3; i++) sum += p[i];

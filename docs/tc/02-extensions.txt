@@ -24,9 +24,9 @@ provides
 
 	Specials:
 
-		__sar(value, by) - Sign-preserving shift right
-		__sext(value) - Sign extending conversion
-
+		__sar(value, by) - sign-preserving right shift
+		__va_left - returns how many variadic arguments remain
+		
 		Many returns - This extension allows for many values to be
 				returned from a function. The syntax of this
 				is along the lines of

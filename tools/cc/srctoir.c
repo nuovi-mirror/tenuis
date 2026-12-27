@@ -759,6 +759,8 @@ Val uns_lit (Val v, Val other) {
 Val to_double (Val v, int sgn) {
 	char *t;
 
+	if (!type_uns(v.type) && (v.type.base == B_WORD || v.type.base == B_DWORD)) sgn = 1;
+
 	if (is_dbl(v.type)) return v;
 	if (v.kind == V_LIT && is_arith(v.type)) {
 		/* the value as written: lit, or 2^64 more if it was an integer constant of 2^63 or over */
@@ -909,7 +911,7 @@ Val do_cast (Val v, Type to) {
 			emit("Compare %s != %s -> %s", v.op, DZERO, t);
 			return reg_val(mkt(B_BOOL), t);
 		}
-		if (to.base == B_BYTE || to.base == B_WORD || to.base == B_DWORD) return from_double(v, mkt(to.base), 0);
+		if (to.base == B_BYTE || to.base == B_WORD || to.base == B_DWORD) return from_double(v, to, (to.base == B_WORD || to.base == B_DWORD) && !to.uns);
 		fail("cannot cast a double to %s", tstr(to));
 	}
 	if (to.ptr == 0) {
