@@ -6,6 +6,14 @@ tools/cc/lib/libt/start/security.asm
 
 tools/cc/lib/libt/memory/copymem.asm
 tools/cc/lib/libt/memory/copymemb.asm
+tools/cc/lib/libt/memory/setmem_mask.asm
+tools/cc/lib/libt/memory/copymem_mask.asm
+tools/cc/lib/libt/memory/setmem_key.asm
+tools/cc/lib/libt/memory/copymem_key.asm
+tools/cc/lib/libt/memory/setmemb_mask.asm
+tools/cc/lib/libt/memory/copymemb_mask.asm
+tools/cc/lib/libt/memory/setmemb_key.asm
+tools/cc/lib/libt/memory/copymemb_key.asm
 tools/cc/lib/libt/memory/cmpmem.asm
 tools/cc/lib/libt/memory/cmpmemb.asm
 tools/cc/lib/libt/memory/setmem.asm

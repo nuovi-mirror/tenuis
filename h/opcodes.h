@@ -35,5 +35,6 @@
 #include "../vm/opcodes/preindex.c"
 #include "../vm/opcodes/regsave.c"
 #include "../vm/opcodes/call.c"
+#include "../vm/opcodes/blit.c"
 
 #endif

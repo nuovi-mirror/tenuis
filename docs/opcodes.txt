@@ -642,3 +642,13 @@ Indexed access at a computed index, nothing written back
 	loadmulxrrrl base, index, dst, 4	storeaddxrrrr src, base, index, reg
 	Accesses as above: load store bload bstore (rrr), dwload (rrd),
 	dwstore (drr).
+
+Masked and keyed blits - all operands are registers; the b forms work on bytes,
+with byte addresses, and use the low byte of value and key
+	loopfillmask[b] value, dst, mask, count	- dst[i] = value where mask bit i is set
+	loopcopymask[b] src, dst, key, count	- dst[i] = src[i] unless src[i] == key
+	loopfillkey[b] value, dst, key, count	- dst[i] = value unless dst[i] == key
+	loopcopykey[b] src, dst, key, count	- dst[i] = src[i] unless dst[i] == key
+	A mask is a packed bitmap, most significant bit first, read from the start
+	of the word (byte, in the b form) at mask. It should not overlap dst.
+	The copies are overlap safe. Ranges are checked before anything is written.
