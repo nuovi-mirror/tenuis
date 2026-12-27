@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <libt/memory.h>
+#include <libt/math.h>
 #include <libgfx/raw.h>
 
 void fps_start (void);
@@ -28,27 +29,9 @@ word color[MAXF], next[MAXF], bucket[BUCKETS];
 double gx[3], gy[3];		/* gear centres */
 word first[4];			/* first vertex of each gear */
 
-double sine (double a) {
-	double term, sum, a2;
-	word i;
-
-	while (a > PI) a = a - 2.0 * PI;
-	while (a < -PI) a = a + 2.0 * PI;
-	term = a;
-	sum = a;
-	a2 = a * a;
-	for (i = 1; i < 9; i++) {
-		term = -term * a2 / (double)(2 * i * (2 * i + 1));
-		sum = sum + term;
-	}
-	return sum;
-}
-
-double cosine (double a) { return sine(a + PI / 2.0); }
-
 word vertex (double r, double a, double z) {
-	vx[nv] = r * cosine(a);
-	vy[nv] = r * sine(a);
+	vx[nv] = r * fpcosine(a);
+	vy[nv] = r * fpsine(a);
 	vz[nv] = z;
 	return nv++;
 }
@@ -148,8 +131,8 @@ void quad (word f, word w, word h) {
 
 void draw_scene (word w, word h, double turn) {
 	/* the view: 30 degrees about y, then 20 about x, as glxgears has it */
-	double cy = cosine(PI / 6.0), syaw = sine(PI / 6.0);
-	double cp = cosine(PI / 9.0), sp = sine(PI / 9.0);
+	double cy = fpcosine(PI / 6.0), syaw = fpsine(PI / 6.0);
+	double cp = fpcosine(PI / 9.0), sp = fpsine(PI / 9.0);
 	double half = (double)(w < h ? w : h) / 2.0;
 	double spin[3], c, s, x, y, z, t, lit, area, d;
 	word base[3], g, i, f, k, a, b, col, r, gr, bl;
@@ -159,8 +142,8 @@ void draw_scene (word w, word h, double turn) {
 	spin[2] = -2.0 * turn - 25.0 * PI / 180.0;
 
 	for (g = 0; g < 3; g++) {
-		c = cosine(spin[g]);
-		s = sine(spin[g]);
+		c = fpcosine(spin[g]);
+		s = fpsine(spin[g]);
 		for (i = first[g]; i < first[g + 1]; i++) {
 			x = vx[i] * c - vy[i] * s + gx[g];
 			y = vx[i] * s + vy[i] * c + gy[g];
@@ -192,8 +175,8 @@ void draw_scene (word w, word h, double turn) {
 		if (area >= 0.0) continue;
 
 		g = gearof[f];
-		c = cosine(spin[g]);
-		s = sine(spin[g]);
+		c = fpcosine(spin[g]);
+		s = fpsine(spin[g]);
 		x = nx[f] * c - ny[f] * s;
 		y = nx[f] * s + ny[f] * c;
 		z = nz[f];
