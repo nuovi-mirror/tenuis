@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <libt/memory.h>
 #include <libt/math.h>
-#include <libgfx/raw.h>
+#include <libgfx/fb.h>
 
 void fps_start (void);
 
@@ -208,7 +208,7 @@ void draw_scene (word w, word h, double turn) {
 }
 
 word main (void) {
-	word info[4];
+	struct fbinfo info;
 	double turn = 0.0;
 
 	gx[0] = -3.0; gy[0] = -2.0;
@@ -219,16 +219,16 @@ word main (void) {
 	gear(2, 1.3, 2.0, 0.5, 10);
 
 	fps_start();
+
 	for (;;) {
-		gfx_info(info);
-		if (info[3] != 1 || info[0] > MAXW || info[1] > MAXH) {
-			printf("no usable display (at most %dx%d)\n", MAXW, MAXH);
-			return 1;
-		}
-		draw_scene(info[0], info[1], turn);
-		if (gfx_present(fb)) return 1;
+		if (!fbquery(&info)) return(1);
+		draw_scene(info.width, info.height, turn);
+
+		if (!fbwrite(fb)) return(1);
+
 		turn = turn + 0.03;
 		if (turn > 2.0 * PI) turn = turn - 2.0 * PI;
+
 		frames++;
 		if (fps) {
 			printf("%d FPS\n", fps);
