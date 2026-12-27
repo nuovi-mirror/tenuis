@@ -32,7 +32,9 @@ affected, although starting a timer (interrupt 11) is.
 	in place of a word address and a byte count in place of a word
 	count, and reads bytes of input. This was added to solve issues
 	with text processing, since most text is based on byte values.
-	Writes the number of bytes read to register 1.
+	Writes the number of bytes read to register 1. If a graphics
+	window is open and input is not piped or redirected, reads the
+	text typed into the window instead.
 
 5 - Print a string of ASCII test (bytes)
 	Much like interrupt 0, but based on bytes; accepts a byte address

@@ -3,9 +3,26 @@
 #include <stdio.h>
 #include <termios.h>
 #include <unistd.h>
+#include <sys/stat.h>
+
+#ifdef TENUIS_GFX
+int gfx_getc (void);
+
+/* piped or redirected input wins over the window */
+static int redirected (void) {
+	struct stat st;
+	return !fstat(0, &st) && (S_ISFIFO(st.st_mode) || S_ISREG(st.st_mode) || S_ISSOCK(st.st_mode));
+}
+#endif
+
+/* lock only to store, never while waiting, so other threads keep running */
+static void store (struct vm *vm, word addr, byte c) {
+	wlockmem(vm);
+	bwrite(vm, addr / 4, addr & 3u, c);
+	fwlockmem(vm);
+}
 
 void int_inputb (struct vm *vm) {
-	wlockmem(vm);
 	word base = rload(vm, 0);
 	word len = rload(vm, 1);
 	word n = 0;
@@ -25,20 +42,23 @@ void int_inputb (struct vm *vm) {
 	}
 
 	while (n < len) {
-		int c = getchar();
-		if (c == EOF || (tty && c == 0x04)) break;
-		if (tty) putchar((char)c);
-		bwrite(vm, (base + n) / 4, (base + n) & 3u, (byte)c);
+		int c = -1;
+		int window = 0;
+#ifdef TENUIS_GFX
+		if (!redirected()) window = (c = gfx_getc()) >= 0;
+#endif
+		if (!window) c = getchar();
+		if (c == EOF || (tty && !window && c == 0x04)) break;
+		if (tty && !window) putchar((char)c);
+		store(vm, base + n, (byte)c);
 		n++;
 	}
 
 	if (n < len)		/* one EOF marker */
-		bwrite(vm, (base + n) / 4, (base + n) & 3u, 0xFF);
+		store(vm, base + n, 0xFF);
 
 	for (word p = n; p % 4 != 0; p++)
-		bwrite(vm, (base + p) / 4, (base + p) & 3u, 0);
-
-	fwlockmem(vm);
+		store(vm, base + p, 0);
 
 	rstore(vm, 1, n);	/* the length read */
 

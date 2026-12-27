@@ -20,6 +20,19 @@ static int bufw, bufh;			/* as last reported by int 15 */
 static int state;			/* 0 = not tried, 1 = open, -1 = failed */
 static pthread_t owner;			/* SDL stays on the thread that opened it */
 
+/* typed bytes: filled by whoever polls SDL, drained by interrupt 4 */
+static pthread_mutex_t klock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t kcond = PTHREAD_COND_INITIALIZER;
+static unsigned char kbuf[256];
+static unsigned khead, ktail;
+
+static void kpush (unsigned char c) {
+	pthread_mutex_lock(&klock);
+	if (khead - ktail < sizeof kbuf) kbuf[khead++ % sizeof kbuf] = c;	/* drop if full */
+	pthread_cond_signal(&kcond);
+	pthread_mutex_unlock(&klock);
+}
+
 static int clamp (int v, int lo, int hi) {
 	return v < lo ? lo : v > hi ? hi : v;
 }
@@ -58,8 +71,31 @@ fail:
 static void gfx_events (void) {
 	SDL_Event e;
 
-	while (SDL_PollEvent(&e))
+	while (SDL_PollEvent(&e)) {
 		if (e.type == SDL_QUIT) exit(0);
+		if (e.type == SDL_TEXTINPUT)
+			for (const char *p = e.text.text; *p; p++) kpush((unsigned char)*p);
+		if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_RETURN) kpush('\n');
+	}
+}
+
+/* next byte typed into the window, waiting for one; -1 if there is no window */
+int gfx_getc (void) {
+	int c;
+
+	if (state != 1) return -1;
+	pthread_mutex_lock(&klock);
+	while (khead == ktail) {
+		if (pthread_equal(owner, pthread_self())) {	/* nobody else will poll */
+			pthread_mutex_unlock(&klock);
+			SDL_WaitEventTimeout(NULL, 10);
+			gfx_events();
+			pthread_mutex_lock(&klock);
+		} else pthread_cond_wait(&kcond, &klock);
+	}
+	c = kbuf[ktail++ % sizeof kbuf];
+	pthread_mutex_unlock(&klock);
+	return c;
 }
 
 void int_gfxinfo (struct vm *vm) {
