@@ -1,0 +1,25 @@
+This is a list of what Tenuis C omits from ANSI C99. This is explicitly not
+including what is undefined but against what most people expect it to be,
+as that is out of scope of this document. This document also does not
+cover what is left out from the standard C library.
+
+	Types:
+
+		char - Replaced by byte
+		short - Replaced by word
+		int - Replaced by word
+		long - Replaced by word
+		long long - Replaced by dword
+		float - Replaced by double
+
+	Keywords:
+
+		static - Mostly replaced by global, the bits it cannot replace
+			left out since it is hard to implement due to the way
+			the toolchain links in code.
+
+	Specials:
+
+		Returning structs by value - Return a pointer instead
+
+XXX - finish me

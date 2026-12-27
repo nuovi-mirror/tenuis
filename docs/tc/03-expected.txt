@@ -1,0 +1,13 @@
+This document lists where Tenuis C differs from what most people may expect
+
+
+	Operators:
+
+		Shifts do not preserve the sign; use __sar for this
+
+	Types:
+
+		Tenuis C has no 16-bit data type
+		Tenuis C has no signed 8-bit data type
+
+XXX - finish me

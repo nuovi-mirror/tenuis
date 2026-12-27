@@ -1,0 +1,54 @@
+This is a list of extensions provided by a conforming Tenuis C compiler
+provides
+
+	Keywords:
+
+		global - Move the definition of the variable specified
+			into a global area, usually a static memory address,
+			so it may be seen by the entire program, as well as
+			code which links agianst the program. Globals can
+			be modified by anything that can see them, which is
+			everything. This can be used inside functions to
+			bootstrap them out of the function.
+
+		true - Boolean true, roughly maps to 1
+		false - Boolean false, roughly maps to 0
+
+	Types:
+
+		bool - Boolean type
+		byte - 8bit unsigned type (no signed equivalent)
+		word - 32bit signed type
+		dword - 64bit signed type
+		double - IEEE double-precision / binary64 type
+
+	Specials:
+
+		__sar(value, by) - Sign-preserving shift right
+		__sext(value) - Sign extending conversion
+
+		Many returns - This extension allows for many values to be
+				returned from a function. The syntax of this
+				is along the lines of
+
+					type, ... function (type, ...) ...
+
+				an example being
+
+					bool, word func (word a);
+
+				Functions like this can be called via say
+
+					a, b = function(2);
+
+				where both a and b are defined earlier to
+				the proper types matching the function's
+				returns. Variables cannot be defined during
+				this, so for this example, you must do
+				something like
+
+					bool a;
+					word b;
+					a, b = function(2);
+
+XXX - finish me

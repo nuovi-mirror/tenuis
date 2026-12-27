@@ -1,0 +1,22 @@
+Tenuis C is a subdialect based on ANSI C99 designed to better suite the
+needs of the Tenuis virtual machine. Tenuis C provides a few extensions
+to standard C which were deemed impractical or overlooked in ANSI C99, but
+were either useful or practical due to the unique enviornment provided by
+Tenuis. An example of this is the va_left extension to variadic arguments,
+which returns the number of arguments left. This was easy to add because in
+the standard Tenuis calling convention, the caller passes the number of
+arguments passed. Or another example, the ability to return many values from
+a function, which was simple to add because the Tenuis calling convention
+allows many returns passed alongside a return count, just as arguments are.
+Tenuis C is based on the pipeline much like
+
+	C source code -> cpp (C Preprocessor, not C++ compiler sadly)
+	Processed C source code -> srctoir (Source to IR)
+	Tenuis IR -> irop (IR optimizer)
+	optimized IR -> irtoasm (Ir to Assembler)
+	assembler -> asop (Assembler optimizer)
+	optimized assembler -> as
+
+with the final output resulting in Tenuis machine code of the loader format
+the virtual machine accepts nativly. Stages such as the Assembler and IR
+will be omitted from this for purpose of scope.
