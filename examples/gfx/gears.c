@@ -2,6 +2,7 @@
 #include <libt/memory.h>
 #include <libt/math.h>
 #include <libt/vm.h>
+#include <libt/error.h>
 #include <libgfx/fb.h>
 
 #define MAXW 800
@@ -225,10 +226,10 @@ word main (void) {
 	timer_init(1000, fps_tick, null);
 
 	for (;;) {
-		if (!fbquery(&info)) return(1);
+		declare(fbquery(&info), "framebuffer query failed");
 		draw_scene(info.width, info.height, turn);
 
-		if (!fbwrite(fb)) return(1);
+		declare(fbwrite(fb), "framebuffer write failed");
 
 		turn = turn + 0.03;
 		if (turn > 2.0 * PI) turn = turn - 2.0 * PI;
@@ -239,5 +240,6 @@ word main (void) {
 			fps = 0;
 		}
 	}
-	return 0;
+
+	return(0);
 }

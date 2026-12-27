@@ -4,9 +4,10 @@
 #include <libt/threads.h>
 #include <libt/math.h>
 #include <libt/vm.h>
+#include <libt/error.h>
 
-#define W 640
-#define H 480
+#define W 720
+#define H 576
 #define EYE 5.0
 #define FOCAL 650.0
 
@@ -86,12 +87,12 @@ word main (void) {
 	timer_init(16, on_tick, null);
 
 	/* open the window first, so the reader reads from it */
-	if (!fbquery(&info)) return(1);
-	if (!thread_spawn(reader, &noargs, &reader_done, 1)) return(1);
+	declare(fbquery(&info), "framebuffer query failed");
+	declare(thread_spawn(reader, &noargs, &reader_done, 1), "reader thread spawning failed");
 
 	for (;;) {
-		if (!fbquery(&info)) return(1);
-		if (info.width != W || info.height != H) return(1);
+		declare(fbquery(&info), "framebuffer query failed");
+		declare(info.width == W && info.height == H, "set your framebuffer to 720x576");
 
 		/* ease towards the target, which smooths over key repeat */
 		target = 0.6 + 0.12 * ((double)right - (double)left);
@@ -99,10 +100,12 @@ word main (void) {
 
 		dr_clear(&s, 0x101828);
 		draw_cube(&s, turn);
-		if (!fbwrite(pixels)) return(1);
+
+		declare(fbwrite(pixels), "framebuffer write failed");
 
 		while (!tick);
 		tick = 0;
 	}
-	return 0;
+
+	return(0);
 }
