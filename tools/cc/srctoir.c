@@ -1013,7 +1013,8 @@ static int fold (const char *op, Val l, Val r, Type rt, Val *out) {
 	else if (!strcmp(op, "^")) x = a ^ b;
 	else if (!strcmp(op, "<<") || !strcmp(op, ">>")) {
 		if (b >= (unsigned)bits) return 0;
-		x = op[0] == '<' ? a << b : a >> b;
+		if (op[0] == '<') x = a << b;
+		else x = !uns && sa < 0 ? ~(~(unsigned long long)sa >> b) : a >> b;
 	} else if (!strcmp(op, "/") || !strcmp(op, "%")) {
 		if (b == 0 || (!uns && sb == -1 && sa == (wide ? INT64_MIN : INT32_MIN))) return 0;
 		if (uns) x = op[0] == '/' ? a / b : a % b;
@@ -1033,6 +1034,7 @@ Val do_arith (const char *op, Val l, Val r, const char *dest) {
 	Type wt = mkt(B_WORD), rt;
 	int shift = !strcmp(op, "<<") || !strcmp(op, ">>");
 	int untyped = l.type.base == B_INT && r.type.base == B_INT;
+	int bitpat = shift && l.kind == V_LIT && l.type.base == B_INT && (l.big || l.lit > 0);	/* 0xFFFFFFFF */
 
 	if (is_fnptr(l.type) || is_fnptr(r.type))
 		fail("invalid arithmetic on a function pointer: %s %s %s", tstr(l.type), op, tstr(r.type));
@@ -1077,11 +1079,13 @@ Val do_arith (const char *op, Val l, Val r, const char *dest) {
 		rt = wt;
 		rt.uns = type_uns(l.type) || type_uns(r.type);
 	}
+	if (bitpat) rt.uns = 1;
 	if (!dest && l.kind == V_LIT && r.kind == V_LIT) {
 		Val v;
 
 		/* two plain constants stay a plain constant, which converts as freely as they did */
 		if (untyped && rt.base == B_WORD) rt = mkt(B_INT);
+		if (bitpat) rt.uns = 1;	/* fold zero-fills; an int constant is never type_uns */
 		if (fold(kind, l, r, rt, &v)) return v;
 		if (rt.base == B_INT) rt = wt;
 	}
@@ -1099,7 +1103,7 @@ Val do_arith (const char *op, Val l, Val r, const char *dest) {
 	else if (strcmp(kind, "|") == 0) emit("Or %s, %s -> %s", l.op, r.op, d);
 	else if (strcmp(kind, "^") == 0) emit("Xor %s, %s -> %s", l.op, r.op, d);
 	else if (strcmp(kind, "<<") == 0) emit("Shift Left %s By %s -> %s", l.op, r.op, d);
-	else if (strcmp(kind, ">>") == 0) emit("Shift Right %s By %s -> %s", l.op, r.op, d);
+	else if (strcmp(kind, ">>") == 0) emit("Shift %s %s By %s -> %s", rt.uns ? "Right" : "ArithmeticRight", l.op, r.op, d);
 	else fail("internal error: operator %s", op);
 	return reg_val(rt, d);
 }
@@ -1570,7 +1574,7 @@ Val parse_sizeof (void) {
 }
 
 /* __sext(w): a word as a dword, sign extended (a plain conversion zero extends)
-   __sar(x, n): x shifted right n places, keeping its sign (>> shifts in zeros) */
+   __sar(x, n): x shifted right n places, keeping its sign (>> does so only for signed types) */
 Val parse_sign_builtin (const char *name) {
 	int ext = !strcmp(name, "__sext");
 	Val x, n, r;

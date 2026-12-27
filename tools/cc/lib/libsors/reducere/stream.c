@@ -43,7 +43,7 @@ bool __need (gzstream *s, word n) {
 
 word __take (gzstream *s, word n) {
 	word v = s->bitbuf & ((1 << n) - 1);
-	s->bitbuf >>= n;
+	s->bitbuf = (unsigned word)s->bitbuf >> n;
 	s->bitcnt -= n;
 	return v;
 }

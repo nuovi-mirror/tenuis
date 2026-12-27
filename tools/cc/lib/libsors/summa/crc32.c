@@ -51,7 +51,7 @@ word crc32 (word crc, const byte *buff, word len) {
 	crc = ~crc;
 
 	for (word i = 0; i < len; i++)
-		crc = __crc32_table[(crc ^ buff[i]) & 255] ^ (crc >> 8);
+		crc = __crc32_table[(crc ^ buff[i]) & 255] ^ ((unsigned word)crc >> 8);
 
 	return ~crc;
 }

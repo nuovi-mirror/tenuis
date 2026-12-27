@@ -13,6 +13,7 @@ provides
 
 		true - Boolean true, roughly maps to 1
 		false - Boolean false, roughly maps to 0
+		null - Null-pointer type
 
 	Types:
 
@@ -22,10 +23,18 @@ provides
 		dword - 64bit signed type
 		double - IEEE double-precision / binary64 type
 
+	Preprocessor:
+
+		#elseif as another spelling for #elif
+		#pragma once is supported
+		__tenuis and __tenuis__ predefined macros
+
 	Specials:
 
-		__sar(value, by) - sign-preserving right shift
 		__va_left - returns how many variadic arguments remain
+		Binary literals, prefixed by 0b, eg. 0b0101 for 5
+		_ can discard a value, eg. _, a = function(b, c);
+		Shifts on signed types and double preserve the sign bit
 		
 		Many returns - This extension allows for many values to be
 				returned from a function. The syntax of this

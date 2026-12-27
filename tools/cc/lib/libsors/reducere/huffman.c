@@ -21,7 +21,7 @@ word getbits (bitreader *b, word n) {
 	}
 
 	word v = b->bitbuf & ((1 << n) - 1);
-	b->bitbuf >>= n;
+	b->bitbuf = (unsigned word)b->bitbuf >> n;
 	b->bitcnt -= n;
 
 	return v;
