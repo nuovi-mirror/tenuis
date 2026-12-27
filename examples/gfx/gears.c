@@ -1,16 +1,14 @@
 #include <stdio.h>
 #include <libt/memory.h>
 #include <libt/math.h>
+#include <libt/vm.h>
 #include <libgfx/fb.h>
-
-void fps_start (void);
 
 #define MAXW 800
 #define MAXH 800
 #define MAXV 1200
 #define MAXF 800
 #define BUCKETS 1024
-#define PI 3.14159265358979
 #define EYE 40.0
 
 word fb[MAXW * MAXH];
@@ -34,6 +32,12 @@ word vertex (double r, double a, double z) {
 	vy[nv] = r * fpsine(a);
 	vz[nv] = z;
 	return nv++;
+}
+
+void fps_tick (struct timer_info *info, byte *arg) {
+	fps = frames;
+	frames = 0;
+	timer_init(1000, fps_tick, null);
 }
 
 /* corners go counterclockwise as seen from outside */
@@ -218,7 +222,7 @@ word main (void) {
 	gear(1, 0.5, 2.0, 2.0, 10);
 	gear(2, 1.3, 2.0, 0.5, 10);
 
-	fps_start();
+	timer_init(1000, fps_tick, null);
 
 	for (;;) {
 		if (!fbquery(&info)) return(1);

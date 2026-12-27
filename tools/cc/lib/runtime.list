@@ -34,6 +34,7 @@ tools/cc/lib/libt/vm/readpc.asm
 tools/cc/lib/libt/vm/vmpush.asm
 tools/cc/lib/libt/vm/vmpop.asm
 tools/cc/lib/libt/vm/vmspawn.asm
+tools/cc/lib/libt/vm/timer.asm
 
 tools/cc/lib/libt/vfs/rvfsopen.asm
 tools/cc/lib/libt/vfs/rvfsclose.asm
