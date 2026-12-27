@@ -9,7 +9,8 @@ provides
 			code which links agianst the program. Globals can
 			be modified by anything that can see them, which is
 			everything. This can be used inside functions to
-			bootstrap them out of the function.
+			bootstrap them out of the function. Data defined as
+			global is set to zero at start.
 
 		true - Boolean true, roughly maps to 1
 		false - Boolean false, roughly maps to 0
@@ -35,6 +36,7 @@ provides
 		Binary literals, prefixed by 0b, eg. 0b0101 for 5
 		_ can discard a value, eg. _, a = function(b, c);
 		Shifts on signed types and double preserve the sign bit
+		Shifts on unsigned types zero-fill
 		
 		Many returns - This extension allows for many values to be
 				returned from a function. The syntax of this
