@@ -1,0 +1,171 @@
+Tenuis does not use a traditional addressing mode resolver. Instead, each
+opcode knows the operand types it will take, with a variant of each opcode
+per type. The valid operand addressing modes that exist are
+
+	l - Literal / inline data (grabbed inline in the binary)
+	r - Register data (grabbed from the register specified)
+	d - Double word register
+	h - Heap / memory address (grabbed from the address specified)
+	fhir - Heap address held in a register (indirect operation)
+
+Most opcodes have a variant for at least l, r, h, and all valid combinations
+for each operand.
+
+Opcodes are able to have prefixes, stating what kind of data they act on.
+If no prefix is specified, they only act on either signed words or raw
+word data depending on the context. The valid prefixes are
+
+	dw - Acts on double words
+	fp - Acts on floating-point data
+	u - Acts on unsigned data
+	b - Acts on byte-address virtual memory
+
+Each combination is a distinct opcode in the Tenuis instruction set, not
+a variant of a monolithic handler. This was done to make dispatch easier,
+since no addressing decoder is required.
+
+Byte operations generally act on the low physical word if the data specified
+is in a word unit. The main case where this is not true is byte memory
+operations, which act on the byte memory virtual address space, which is
+described outside of this document.
+
+Opcodes are divided into families based on their purpose, not by extensions or
+order they were added, since Tenuis is pre-release. This grouping may change
+before or after a release for better extensibility.
+
+Load/Store family
+
+	Load:
+
+		Base: load
+		Valid prefixes: N/A
+		Valid variants: word, byte, double word
+		Valid operands (word): lr, rr, hr, hh, rh, lh, fhirr, rfhir
+		Valid operands (byte): lr, rr, lh, rh, hh, hr, fhirr, rfhir
+		Valid operands (double word): lld, llh, dd, hd, dh, hh,
+					dr, rd, drr, rrd, fhirfd, dfhir
+
+		The load opcode is used to load a source value into a 
+		destination register or address. This can be from another 
+		address or register, or even an indirect source or 
+		destination. The first operand is the source and the second
+		is the destination.
+
+		The byte variant of this opcode always acts on
+		the low area relative to the underlying word. This also
+		goes for literals as well, as in the low of a literal word
+		given inline as an operand. 
+
+		Double word variants act on two words when loading literals, 
+		loading the first literal in the double word as the high word. 
+		This also applies to loading double words from two word 
+		registers and a double word into two registers.
+
+	Indexed load:
+
+		Base: loadx
+		Valid prefixes: word, byte, double word
+		Valid variants (word): rrr
+		Valid variants (byte): rrr
+		Valid variants (double word): rrd
+
+		The loadx opcode is used load data into a destination using
+		an index. The first operand is the base, the second is the
+		index, and the third is the destination to write into. The
+		data at the base plus the index is written to the destination.
+
+	Indexed store:
+
+		Base: storex
+		Valid prefixes: word, byte, double word
+		Valid variants (word): rrr
+		Valid variants (byte): rrr
+		Valid variants (double word): drr
+
+		The storex opcode is used to store data from a destination
+		using an index. The first operand is the source, the second
+		is the base, and the third is the index. The data at src is
+		written to the base address added to the index.
+
+	Fused indexed load and add
+
+		Base: loadxadd
+		Valid prefixes: word, byte, double word
+		Valid variants (word): rrrl, rrrr
+		Valid variants (byte): rrrl, rrrr
+		Valid variants (double word): drrl, drrr
+
+		The loadxadd opcode is a fused variant of loadx and a post
+		add of the index and the fourth argument.
+
+	Fused indexed store and add
+
+		Base: storexadd
+		Valid prefixes: word, byte, double word
+		Valid variants (word): rrrl, rrrr
+		Valid variants (byte): rrrl, rrrr
+		Valid variants (double word): drrl, drrr
+
+		The storexadd opcode is a fused variant of storex and a post
+		add of the index and the fourth argument.
+
+	Fused indexed load and multiply
+
+		Base: loadxmul
+		Valid prefixes: word, byte, double word
+		Valid variants (word): rrrl, rrrr
+		Valid variants (byte): rrrl, rrrr
+		Valid variants (double word): drrl, drrr
+
+		The loadxmul opcode is a fused variant of loadx and a post
+		multiply of the index and the fourth argument.
+
+	Fused indexed store and multiply
+
+		Base: storexmul
+		Valid prefixes: word, byte, double word
+		Valid variants (word): rrrl, rrrr
+		Valid variants (byte): rrrl, rrrr
+		Valid variants (double word): drrl, drrr
+
+		The storexmul opcode is a fused variant of storex and a post
+		multiply of the index and the fourth argument.
+
+
+
+Stack manipulation family
+
+	Push:
+		Base: push
+		Valid prefixes: dw
+		Valid variants: word, double word
+		Valid operands (word): h, l r, rr
+		Valid operands (double word): d
+
+		The push opcode is used to push data onto the stack. The
+		data specified is written to the address the stack pointer
+		specifies and the stack pointer is decremented.
+
+		When a double word is pushed, the high word of the double
+		word is pushed first.
+
+		The rr variant pushes two registers in series, the first
+		followed by the second
+
+	Pop:
+		Base: pop
+		Valid prefixes: dw
+		Valid variants: word, double word
+		Valid operands (word): h, r, rr
+		Valid operands (double word): d
+
+		The pop opcode is used to pop data off of the stack. The data
+		specified is written to the address specified by the stack
+		pointer and the stack pointer is decremented.
+
+		When a double word is popped, the high value is popped first
+		off of the stack, since the stack is only able to hold word
+		sized blocks of data.
+
+		The rr variant pops twice in series, the first pop going into
+		the first register specified.

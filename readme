@@ -117,6 +117,9 @@ this goal is not close, as we are currently within the same general class
 as JIT-less Lua on UNIX & BSD systems, but still a good two to three times
 as slow as it on most benchmarks.
 
+Please excuse the awful documentation, it is a work-in-progress and being
+updated / rewritten activly.
+
 Please note, this is not close to a release. This is very early.
 
 
