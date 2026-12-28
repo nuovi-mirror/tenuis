@@ -30,10 +30,31 @@ written in Tenuis C. They are
 
 		always using tabs for indentation, not spaces
 
+		The shortening also applies to things like if, for and while,
+		which are to be collapsed as, eg.
+
+			if(n) thing();
+
+		or
+
+			if(n) { thing1(); thing2(); }
+
+		if the statement is short enough to make the collapse
+		reasonable and not unreadable.
+
+		If there is no newline after the '{', then there should not
+		be one before the '}', and if there is one after the '{', 
+		there should always be one before the '}'.
+
+	- Function defintions should not be collapsed onto more than one line
+		until the '{' character, where the newline is optional.
+
 	- Function calls do not keep the space between the name and the
 		argument begin character, unlike in function definitions, eg.
 
 			word a = function(b, c);
+
+		Statements such as if, for and while also follow this.
 
 	- Anything beginning with an underscore (or multiple) is an internal
 		or implementation helper, not to be used publicly
@@ -47,9 +68,12 @@ written in Tenuis C. They are
 		error code, the common case, eg.
 
 			bool, word div (word a, word b) {
-				if (b == 0) return(false);
-				return(a / b);
+				if (b == 0) return(false, ERR_DIVBYZERO);
+				return(true, a / b);
 			}
+
+		where ERR_DIVBYZERO is some error code which represents the
+		error, in this case an attempted divide by zero.
 
 		Generally, if only one real value is returned, it is used
 		as either an error code if the boolean is false, or as
@@ -58,3 +82,23 @@ written in Tenuis C. They are
 		be the second return value.
 
 		The boolean return should generally be the first return value.
+
+		This would be called with
+
+			bool b;
+			word x;
+
+			b, x = div(1, 0);
+			if(!b) {
+				if(x == ERR_DIVBYZERO) ...
+				...
+			}
+
+		or, using the libt declare macro, which is heavily encouraged,
+
+			#include <libt/error.h>
+
+			...
+
+			b, x = div(1, 0);
+			declare(b, "failed to divide");
