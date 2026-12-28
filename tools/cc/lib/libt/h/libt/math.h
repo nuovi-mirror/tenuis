@@ -1,8 +1,15 @@
 #ifndef __libt_math_h_
 #define __libt_math_h_
 
+#include <libt/memory.h>
+
+global double __inf;
+global dword __inf_bits = 0x7FF0000000000000ULL;
+global word __inf_s = copymemb((byte *)&__inf_bits, (byte *)&__inf, sizeof(__inf));
+
 #define PI 3.141592653589793
 #define NAN (0.0 / 0.0)
+#define INFINITY (__inf)
 
 double fpsqrt (double x);
 dword dwsqrt (dword x);
