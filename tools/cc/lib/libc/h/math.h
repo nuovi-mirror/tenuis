@@ -19,9 +19,14 @@ double sqrt (double x);
 double sqrtf (double x);
 double sqrtl (double x);
 
+double nan (const char *arg);
+double nanf (const char *arg);
+double nanl (const char *arg);
+
 #include <cmath/fmax.c>
 #include <cmath/fmin.c>
 #include <cmath/fma.c>
 #include <cmath/sqrt.c>
+#include <math/nan.c>
 
 #endif
