@@ -42,3 +42,19 @@ written in Tenuis C. They are
 		project use <>, while others use ""
 
 	- using #include to include .c files is generally allowed
+
+	- Functions which error should return a boolean value alongside an
+		error code, the common case, eg.
+
+			bool, word div (word a, word b) {
+				if (b == 0) return(false);
+				return(a / b);
+			}
+
+		Generally, if only one real value is returned, it is used
+		as either an error code if the boolean is false, or as
+		return data if it is true. If this is not the case, a
+		separate error code argument should be returned and it should
+		be the second return value.
+
+		The boolean return should generally be the first return value.
