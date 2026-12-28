@@ -43,7 +43,7 @@ const char *const dwname[] = {
 /* the operations a Double has, in the same order; NULL: there is none (it is not
    an integer, so no bit operations or shifts) */
 const char *const fpname[] = {
-	"fpadd", "fpsub", "fpmul", "fpdiv", "fpmod", NULL, NULL, NULL, NULL, NULL, NULL,
+	"fpdwadd", "fpdwsub", "fpdwmul", "fpdwdiv", "fpdwmod", NULL, NULL, NULL, NULL, NULL, NULL,
 };
 
 typedef struct Sym {

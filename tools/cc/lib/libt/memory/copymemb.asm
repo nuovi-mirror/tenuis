@@ -6,7 +6,7 @@ f_copymemb:		; bool copymemb(const byte *src, byte *dst, word bytes);
 			; r1 = byte *dst
 			; r0 = word bytes
 			; r4 = return address
-	floopbcopyfhirfhirr r2, r1, r0
+	fbloopcopyfhirfhirr r2, r1, r0
 	pushl 1		; boolean true
 	pushl 1		; 1 return
 	jmpr r4		; return from routine

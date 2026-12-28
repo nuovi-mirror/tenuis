@@ -559,7 +559,7 @@ const char *analyze (Unit *u) {
 		if (l[i]->kind != K_INSN || mark[i] == 1) continue;
 		if (!strncmp(l[i]->op, "spawn", 5) || !strcmp(l[i]->op, "jmpr") ||
 		    !strcmp(l[i]->op, "jmph") || !strcmp(l[i]->op, "retr") ||
-		    (!strncmp(l[i]->op, "call", 4) && isdigit((unsigned char)l[i]->op[4]))) NO("spawns or jumps");
+		    (!strncmp(l[i]->op, "fcall", 5) && isdigit((unsigned char)l[i]->op[5]))) NO("spawns or jumps");
 		for (a = 0; a < l[i]->nargs; a++) {
 			char *t = l[i]->arg[a];
 
@@ -1026,9 +1026,9 @@ void rotate_loops (void) {
 			for (t = i + 1; t < n && l[t]->kind == K_TEXT; t++) ;
 			if (t >= n) continue;
 			test = l[t];
-			uns = is(test, "fjmpugerrl", 3) || is(test, "fjmpugerll", 3);
-			if (is(test, "fjmpugerll", 3) || is(test, "fjmpgerll", 3)) lit = 1;
-			else if (!is(test, "fjmpugerrl", 3) && !is(test, "fjmpgerrl", 3)) continue;
+			uns = is(test, "fujmpgerrl", 3) || is(test, "fujmpgerll", 3);
+			if (is(test, "fujmpgerll", 3) || is(test, "fjmpgerll", 3)) lit = 1;
+			else if (!is(test, "fujmpgerrl", 3) && !is(test, "fjmpgerrl", 3)) continue;
 			if (lit && (!isreg(test->arg[0]) || strtol(test->arg[0] + 1, NULL, 10) < 7)) continue;
 
 			for (j = t + 1; j < n; j++)
@@ -1047,7 +1047,7 @@ void rotate_loops (void) {
 			}
 			if (!found) continue;
 
-			x = mk_insn(uns ? "floopuincrrl" : "floopincrrl", test->arg[0],
+			x = mk_insn(uns ? "fuloopincrrl" : "floopincrrl", test->arg[0],
 			    lit ? "r4" : test->arg[1], top->label);
 			l[j] = x;
 			if (lit) {
@@ -1117,7 +1117,7 @@ void fuse_calls (LnVec *v) {
 		/* past two arguments there are only the single kind forms */
 		if (k < n || (n > 2 && !same)) continue;
 
-		snprintf(op, sizeof op, "call%ld%s%c%c", n, kinds,
+		snprintf(op, sizeof op, "fcall%ld%s%c%c", n, kinds,
 		    jmp->op[3] == 'r' ? 'r' : 'l', 'l');
 		args[n] = jmp->arg[0];
 		args[n + 1] = v->v[ret]->arg[0];
@@ -1296,7 +1296,7 @@ void fuse_index (LnVec *v) {
 			v->v[j]->dead = 1;
 		}
 		tail = strstr(a->op, "xrr") ? strstr(a->op, "xrr") + 1 : strstr(a->op, "xdrr") + 1;
-		snprintf(op, sizeof op, "%.*s%s%s%c", (int)(tail - a->op), a->op, how, tail, kind);
+		snprintf(op, sizeof op, "f%.*s%s%s%c", (int)(tail - a->op), a->op, how, tail, kind);
 		args[0] = a->arg[0];
 		args[1] = a->arg[1];
 		args[2] = a->arg[2];

@@ -6,7 +6,7 @@ f_copymem_mask:		; bool copymem_mask(const word *src, word *dst, word key, word 
 			; r2 = word *dst
 			; r1 = word key
 			; r0 = word words
-	loopcopymask r3, r2, r1, r0
+	floopcopymask r3, r2, r1, r0
 	pushl 1		; boolean true
 	pushl 1		; 1 return
 	jmpr r5		; return from routine

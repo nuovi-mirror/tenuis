@@ -6,7 +6,7 @@ f_setmem_key:		; bool setmem_key(word *dst, word value, word key, word words);
 			; r2 = word value
 			; r1 = word key
 			; r0 = word words
-	loopfillkey r2, r3, r1, r0
+	floopfillkey r2, r3, r1, r0
 	pushl 1		; boolean true
 	pushl 1		; 1 return
 	jmpr r5		; return from routine

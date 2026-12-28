@@ -36,9 +36,10 @@ int target_index (const struct opinfo *op) {
 	if (n == 0 || op->operands[n - 1] != 'l') return -1;
 
 	if (strncmp(op->name, "JMP", 3) == 0 || strncmp(op->name, "FJMP", 4) == 0 ||
-		strncmp(op->name, "LOOPNZ", 6) == 0 || strncmp(op->name, "DROP", 4) == 0 ||
+		strncmp(op->name, "FUJMP", 5) == 0 ||
+		strncmp(op->name, "FLOOPNZ", 7) == 0 || strncmp(op->name, "DROP", 4) == 0 ||
 		strncmp(op->name, "SPAWN", 5) == 0 ||
-		strcmp(op->name, "FLOOPINCRRL") == 0 || strcmp(op->name, "FLOOPUINCRRL") == 0 ||
+		strcmp(op->name, "FLOOPINCRRL") == 0 || strcmp(op->name, "FULOOPINCRRL") == 0 ||
 		strcmp(op->name, "CALLL") == 0)
 		return (int)n - 1;
 
@@ -51,7 +52,7 @@ int is_target (const struct opinfo *op, int i) {
 
 	if (i == t) return 1;
 	return t > 0 && i == t - 1 && op->operands[i] == 'l' &&
-		strncmp(op->name, "CALL", 4) == 0 && isdigit((unsigned char)op->name[4]);
+		strncmp(op->name, "FCALL", 5) == 0 && isdigit((unsigned char)op->name[5]);
 }
 
 int sym_rank (const struct sym *s) {

@@ -2,6 +2,11 @@ These docs are rather clutered, due to the way they were arranged
 initially when operands were not uniform. These should be rewritten
 soon.
 
+NOTE: This document has NOT been updated since the opcode renaming, and
+will not be updated in the future. For reference on the new names, please
+view the file h/opcodes.def, or the newer opcode documentation, which
+has been updated.
+
 load family - Load one value into another
 	loadlr 		- Load literal into register
 	loadrr 		- Load register into register

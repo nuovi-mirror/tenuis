@@ -65,7 +65,7 @@ Newer opcodes do exist to implement this calling convention, eg. for the
 same sequence I could use
 
 	...
-	call3lllll 1, 2, 3, function, return	; call the function
+	fcall3lllll 1, 2, 3, function, return	; call the function
 	...
 return:
 	restsll 0, 2				; pull 3 regitsers off of

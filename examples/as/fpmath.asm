@@ -13,26 +13,26 @@ entry start
 start:
 	dwloadlld 0x3FB99999, 0x9999999A, d0	; 0.1
 	dwloadlld 0x3FC99999, 0x9999999A, d1	; 0.2
-	fpaddddd d0, d1, d2			; 0.1 + 0.2
+	fpdwaddddd d0, d1, d2			; 0.1 + 0.2
 
 	loadlr 0, r10
-	fpcmpdlr d2, 0x3FD33333, 0x33333333, r0	; against 0.3
+	fpdwcmpdlr d2, 0x3FD33333, 0x33333333, r0	; against 0.3
 	jmperl r0, same
 	loadlr 1, r10				; not equal
 same:
 
 	loadlr 7, r1
 	loadlr 2, r2
-	fpitofrd r1, d3				; signed word -> double
-	fpitofrd r2, d4
-	fpdivddd d3, d4, d5			; 7.0 / 2.0
-	fpftoidr d5, r3				; double -> signed word, truncating
+	fpdwitofrd r1, d3				; signed word -> double
+	fpdwitofrd r2, d4
+	fpdwdivddd d3, d4, d5			; 7.0 / 2.0
+	fpdwftoidr d5, r3				; double -> signed word, truncating
 
-	fpsqrtld 0x40000000, 0x00000000, d6	; sqrt(2.0)
+	fpdwsqrtld 0x40000000, 0x00000000, d6	; sqrt(2.0)
 
-	fpdivlld 0, 0, 0, 0, d7			; 0.0 / 0.0 does not fault, it is a NaN
+	fpdwdivlld 0, 0, 0, 0, d7			; 0.0 / 0.0 does not fault, it is a NaN
 	loadlr 0, r11
-	fpcmpddr d7, d7, r4			; a NaN compares unequal to itself
+	fpdwcmpddr d7, d7, r4			; a NaN compares unequal to itself
 	jmpnerl r4, isnan
 	jmpl done
 isnan:

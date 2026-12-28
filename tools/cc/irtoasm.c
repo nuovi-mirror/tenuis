@@ -1171,7 +1171,7 @@ void binop_d (int op, Opnd a, Opnd b, Sym *d) {
 	int rr = dwr(d, 2);
 
 	if (!n) fail("this operation does not apply to a Double");
-	if (d->type == T_DWORD && (op == DIV || op == MOD) && is_uns(a, b)) n = op == DIV ? "dwudiv" : "dwumod";
+	if (d->type == T_DWORD && (op == DIV || op == MOD) && is_uns(a, b)) n = op == DIV ? "udwdiv" : "udwmod";
 
 	if (!a.lit && b.lit && alu[op].comm) {		/* only a literal may come first */
 		Opnd x = a;
@@ -1215,7 +1215,7 @@ void unop_d (int neg, Opnd a, Sym *d) {
 }
 
 void dcmp (Opnd a, Opnd b, int uns) {
-	const char *n = uns ? "dwucmp" : "dwcmp";
+	const char *n = uns ? "udwcmp" : "dwcmp";
 
 	if (a.lit && !b.lit) {
 		ins("%sldr %s, %s, d%d, r3", n, dhi(a), dlo(a), drd(b, 1));
@@ -1231,13 +1231,13 @@ void dcmp (Opnd a, Opnd b, int uns) {
 /* the packed comparison of two Doubles into r3 */
 void fcmp (Opnd a, Opnd b) {
 	if (a.lit && !b.lit) {
-		ins("fpcmpldr %s, %s, d%d, r3", dhi(a), dlo(a), drd(b, 1));
+		ins("fpdwcmpldr %s, %s, d%d, r3", dhi(a), dlo(a), drd(b, 1));
 	} else if (b.lit) {
-		ins("fpcmpdlr d%d, %s, %s, r3", drd(a, 0), dhi(b), dlo(b));
+		ins("fpdwcmpdlr d%d, %s, %s, r3", drd(a, 0), dhi(b), dlo(b));
 	} else {
 		int ra = drd(a, 0), rb = drd(b, 1);
 
-		ins("fpcmpddr d%d, d%d, r3", ra, rb);
+		ins("fpdwcmpddr d%d, d%d, r3", ra, rb);
 	}
 }
 
@@ -1368,7 +1368,7 @@ void branch (const char *lab, Opnd a, const char *op, Opnd b) {
 		bit = bit == 4 ? 2 : 6;
 	}
 	/* compare and jump in one; only the right side may be a literal */
-	const char *jump = bit == 2 ? (uns ? "fjmpugr" : "fjmpgr") : (uns ? "fjmpuger" : "fjmpger");
+	const char *jump = bit == 2 ? (uns ? "fujmpgr" : "fjmpgr") : (uns ? "fujmpger" : "fjmpger");
 
 	if (a.lit && !b.lit) {
 		ins("%s %s, r%d, r3", uns ? "ucmplrr" : "cmplrr", a.text, rd(b, 2));
@@ -1453,15 +1453,15 @@ void convert_f (Opnd a, int to, int sgn, Sym *d) {
 		if (!a.isd && !a.lit && (a.sym->type == T_BPTR || waddr(a.sym->type)))
 			fail("a pointer cannot be converted into a Double");
 		if (a.isd) {				/* a DWord */
-			ins("%s d%d, d%d", sgn ? "fpitofdd" : "fpuitofdd", drd(a, 0), rr);
+			ins("%s d%d, d%d", sgn ? "fpdwitofdd" : "ufpdwitofdd", drd(a, 0), rr);
 		} else {
 			int ra = rd(a, 1), small = !a.lit && (a.sym->type == T_BYTE || a.sym->type == T_BOOL);
 
 			if (sgn || small) {
-				ins("fpitofrd r%d, d%d", ra, rr);
+				ins("fpdwitofrd r%d, d%d", ra, rr);
 			} else {
 				ins("dwloadrd r%d, d%d", ra, rr);
-				ins("fpitofdd d%d, d%d", rr, rr);
+				ins("fpdwitofdd d%d, d%d", rr, rr);
 			}
 		}
 		dstr(rr, d);
@@ -1473,7 +1473,7 @@ void convert_f (Opnd a, int to, int sgn, Sym *d) {
 	if (to == T_DWORD) {
 		int rr = dwr(d, 2);
 
-		ins("%s d%d, d%d", sgn ? "fpftoidd" : "fpftouidd", drd(a, 0), rr);
+		ins("%s d%d, d%d", sgn ? "fpdwftoidd" : "ufpdwftoidd", drd(a, 0), rr);
 		dstr(rr, d);
 		return;
 	}
@@ -1481,11 +1481,11 @@ void convert_f (Opnd a, int to, int sgn, Sym *d) {
 		int rr = wr(d, 1);
 
 		if (sgn && to == T_WORD) {
-			ins("fpftoidr d%d, r%d", drd(a, 0), rr);
+			ins("fpdwftoidr d%d, r%d", drd(a, 0), rr);
 		} else {				/* through 64 bits, keeping the low part */
 			int ra = drd(a, 0);
 
-			ins("fpftouidd d%d, d1", ra);
+			ins("ufpdwftoidd d%d, d1", ra);
 			ins("dwloaddr d1, r%d", rr);
 			if (to == T_BYTE) ins("andlrr 255, r%d, r%d", rr, rr);
 		}
@@ -2527,10 +2527,10 @@ void index_parts (Indexed *x, int *rb, int *ri, char *k, size_t size) {
 
 /* emit the access, in its plain form or the one that combines the index */
 void index_ins (Indexed *x, const char *kind, const char *regs, int a, int b, int c, const char *k) {
-	const char *fmt = !strcmp(regs, "rrd") ? "%s%sx%s%s r%d, r%d, d%d%s%s" :
-	    !strcmp(regs, "drr") ? "%s%sx%s%s d%d, r%d, r%d%s%s" : "%s%sx%s%s r%d, r%d, r%d%s%s";
+	const char *fmt = !strcmp(regs, "rrd") ? "%s%s%sx%s%s r%d, r%d, d%d%s%s" :
+	    !strcmp(regs, "drr") ? "%s%s%sx%s%s d%d, r%d, r%d%s%s" : "%s%s%sx%s%s r%d, r%d, r%d%s%s";
 
-	ins(fmt, kind, x->how ? x->how : "", regs, x->how ? (x->k.lit ? "l" : "r") : "",
+	ins(fmt, x->how ? "f" : "", kind, x->how ? x->how : "", regs, x->how ? (x->k.lit ? "l" : "r") : "",
 	    a, b, c, x->how ? ", " : "", x->how ? k : "");
 }
 

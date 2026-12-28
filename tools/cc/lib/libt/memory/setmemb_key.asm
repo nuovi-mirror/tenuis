@@ -6,7 +6,7 @@ f_setmemb_key:		; bool setmemb_key(byte *dst, byte value, byte key, word bytes);
 			; r2 = byte value
 			; r1 = byte key
 			; r0 = word bytes
-	loopfillkeyb r2, r3, r1, r0
+	fbloopfillkey r2, r3, r1, r0
 	pushl 1		; boolean true
 	pushl 1		; 1 return
 	jmpr r5		; return from routine

@@ -43,7 +43,7 @@ _start:
 	loadlr 254, r0
 k_dintl:
 	intdisr r0		; disable the interrupt
-	loopnzrl r0, k_dintl	; loop
+	floopnzrl r0, k_dintl	; loop
 	
 
 				; sanity: user code/data must sit before 
