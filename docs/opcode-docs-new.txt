@@ -6,6 +6,7 @@ per type. The valid operand addressing modes that exist are
 	r - Register data (grabbed from the register specified)
 	d - Double word register
 	h - Heap / memory address (grabbed from the address specified)
+	s - Operand off of the stack (fetch then decrement sp)
 	fhir - Heap address held in a register (indirect operation)
 
 Most opcodes have a variant for at least l, r, h, and all valid combinations
@@ -153,6 +154,7 @@ Stack manipulation family
 		followed by the second
 
 	Pop:
+
 		Base: pop
 		Valid prefixes: dw
 		Valid variants: word, double word
@@ -169,5 +171,40 @@ Stack manipulation family
 
 		The rr variant pops twice in series, the first pop going into
 		the first register specified.
+
+Control flow family
+
+	Compare:
+
+		Base: cmp
+		Valid prefixes: u, dw, fp
+		Valid variants: word, double word
+		Valid operands (word): rrr, lrr, rlr
+		Valid operands (double word): ddr, lldr, dllr
+
+		The compare opcode is used to compare two values and write
+		the result of the comparison into the third operand. The
+		bitmask format used for the result is described outside of
+		this document.
+
+	Jump:
+
+		Base: jmp
+		Valid prefixes: N/A
+		Valid variants: word
+		Valid operands (word): l, r, h, s
+
+		The jump opcode is used to change control flow, changing
+		the program counter to a specified address.
+
+	Fused Compare & Jump if Not Zero:
+
+		Base: fjmpnz
+		Valid prefixes: N/A
+		Valid varients: word
+		Valid operands (word): rl
+
+		The fused cmp-jmp-nz opcode sets the program counter to the
+		second operand if the first operand is not zero.
 
 XXX - finish me
