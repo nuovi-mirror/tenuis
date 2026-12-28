@@ -1,7 +1,8 @@
 #ifndef __libt_math_h_
 #define __libt_math_h_
 
-#define PI 3.14159265358979
+#define PI 3.141592653589793
+#define NAN (0.0 / 0.0)
 
 double fpsqrt (double x);
 dword dwsqrt (dword x);
@@ -20,12 +21,22 @@ dword dwmin (dword *a, word n);
 word wmin (word *a, word n);
 
 double fpsine (double a);
+double fpasine (double a);
+dword dwsine (dword a);
 dword dwsine (dword a);
 word wsine (word a);
+word wasine (word a);
 
 double fpcosine (double a);
 dword dwcosine (dword a);
 word wcosine (word a);
+
+double fptan (double a);
+double fpatan (double a);
+dword dwtan (dword a);
+dword dwatan (dword a);
+word wtan (word a);
+word watan (word a);
 
 #include <math/sqrt.c>
 #include <math/mean.c>
@@ -33,5 +44,6 @@ word wcosine (word a);
 #include <math/min.c>
 #include <math/sin.c>
 #include <math/cosin.c>
+#include <math/tan.c>
 
 #endif
