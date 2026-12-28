@@ -21,6 +21,10 @@ This document lists where Tenuis C differs from what most people may expect
 			ISO C and most casts ISO C allows implicitly need to
 			be explicit here.
 
+		- Since converting false to a word returns 0, returning
+			false from main() shows sucsess and true shows
+			failiure.
+
 	Types:
 
 		- Tenuis C has no 16-bit data type
