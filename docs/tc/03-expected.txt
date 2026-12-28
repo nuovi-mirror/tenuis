@@ -3,13 +3,28 @@ This document lists where Tenuis C differs from what most people may expect
 
 	Operators:
 
-		>> preserves the sign of signed types and fills with zeros 
-		for unsigned types; cast to unsigned for a logical shift
+		- >> preserves the sign bit for signed data and zero fills for
+			unsigned data
+
+		- Casting a byte pointer to a word pointer is only safe if
+			the data is aligned on a word boundary, otherwise
+			the index into the word address is lost and it is
+			rounded down to the nearest word address, producing
+			incorrect data. This is because Tenuis is
+			word-addressed with bytes as virtual memory, and this
+			is one of the impacts of that design.
+
+		- Although memory is word-addressed, sizeof() returns the
+			size in bytes, not words, to conform with ISO C.
+
+		- Implicit casts are much stricter in Tenuis C compared to
+			ISO C and most casts ISO C allows implicitly need to
+			be explicit here.
 
 	Types:
 
-		Tenuis C has no 16-bit data type
-		Tenuis C has no signed 8-bit data type
-		Tenuis C has no IEEE binary32 data type
+		- Tenuis C has no 16-bit data type
+		- Tenuis C has no signed 8-bit data type
+		- Tenuis C has no IEEE binary32 data type
 
 XXX - finish me
