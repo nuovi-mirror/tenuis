@@ -43,7 +43,7 @@ Load/Store family
 		Valid operands (word): lr, rr, hr, hh, rh, lh, fhirr, rfhir
 		Valid operands (byte): lr, rr, lh, rh, hh, hr, fhirr, rfhir
 		Valid operands (double word): lld, llh, dd, hd, dh, hh,
-					dr, rd, drr, rrd, fhirfd, dfhir
+					dr, rd, drr, rrd, fhird, dfhir
 
 		The load opcode is used to load a source value into a 
 		destination register or address. This can be from another 
@@ -144,7 +144,7 @@ Stack manipulation family
 
 		The push opcode is used to push data onto the stack. The
 		data specified is written to the address the stack pointer
-		specifies and the stack pointer is decremented.
+		specifies and the stack pointer is incremented.
 
 		When a double word is pushed, the high word of the double
 		word is pushed first.
