@@ -46,11 +46,19 @@ provides
 
 				an example being
 
-					bool, word func (word a);
+					bool, word 
+					func(word a) {
+						...
+					}
 
 				Functions like this can be called via say
 
 					a, b = function(2);
+
+				and functions which return multiple values
+				simply comma-separate them, eg.
+
+					return 1, 2;
 
 				where both a and b are defined earlier to
 				the proper types matching the function's

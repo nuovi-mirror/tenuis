@@ -1,0 +1,44 @@
+Tenuis C has several idiomatics that differ from standard C. These are not
+required, but are generally consitored appropriate for working with software
+written in Tenuis C. They are
+
+	- return is written like a function, eg. 
+
+			return(n); 
+
+		or for something with many returns, 
+
+			return(n, n2, ...);
+
+	- functions are defined as 
+
+			return name (argument(s)) { (optional newline) ... (optional newline) }
+
+		eg. 
+
+			word add (word a, word b) {
+				return(a + b);
+			}
+
+		or, 
+
+			word add (word a, word b) { return(a + b); }
+
+		with the early declaration being
+
+			word add (word a, word b);
+
+		always using tabs for indentation, not spaces
+
+	- Function calls do not keep the space between the name and the
+		argument begin character, unlike in function definitions, eg.
+
+			word a = function(b, c);
+
+	- Anything beginning with an underscore (or multiple) is an internal
+		or implementation helper, not to be used publicly
+
+	- #include on standard libraries or libraries not defined by the same
+		project use <>, while others use ""
+
+	- using #include to include .c files is generally allowed
