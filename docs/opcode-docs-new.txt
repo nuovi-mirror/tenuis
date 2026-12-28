@@ -16,6 +16,7 @@ Opcodes are able to have prefixes, stating what kind of data they act on.
 If no prefix is specified, they only act on either signed words or raw
 word data depending on the context. The valid prefixes are
 
+	f - Fused operation
 	dw - Acts on double words
 	fp - Acts on floating-point data
 	u - Acts on unsigned data
