@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <errno.h>
+#include <limits.h>
 
 long strtol (const char *nptr, char **end, int base) {
 	const char *p = (const char *)nptr;
