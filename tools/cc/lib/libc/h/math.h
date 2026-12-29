@@ -23,10 +23,23 @@ double nan (const char *arg);
 double nanf (const char *arg);
 double nanl (const char *arg);
 
+double log (double x);
+double logf (double x);
+double logl (double x);
+
+double log2 (double x);
+double log2f (double x);
+double log2l (double x);
+
+double log10 (double x);
+double log10f (double x);
+double log10l (double x);
+
 #include <cmath/fmax.c>
 #include <cmath/fmin.c>
 #include <cmath/fma.c>
 #include <cmath/sqrt.c>
 #include <math/nan.c>
+#include <math/log.c>
 
 #endif

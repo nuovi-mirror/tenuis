@@ -11,6 +11,15 @@ global word __inf_s = copymemb((byte *)&__inf_bits, (byte *)&__inf, sizeof(__inf
 #define NAN (0.0 / 0.0)
 #define INFINITY (__inf)
 
+#define EULER 2.71828
+
+#define LN2_HI    6.93147180369123816490e-01
+#define LN2_LO    1.90821492927058770002e-10
+#define LOG10_2HI 3.01029995663611771306e-01
+#define LOG10_2LO 3.69423907715893078616e-13
+#define INV_LN2   1.44269504088896340736
+#define INV_LN10  0.43429448190325182765
+
 double fpsqrt (double x);
 dword dwsqrt (dword x);
 word wsqrt (word x);
@@ -45,12 +54,22 @@ dword dwatan (dword a);
 word wtan (word a);
 word watan (word a);
 
-#include <math/sqrt.c>
+double fplog (double x, double base);
+dword dwlog (dword x, dword base);
+word wlog (word x, word base);
+
+double fppow (double x, double by);
+dword dwpow (dword x, dword by);
+word wpow (word x, word by);
+
+#include <math/root.c>
 #include <math/mean.c>
 #include <math/max.c>
 #include <math/min.c>
 #include <math/sin.c>
 #include <math/cosin.c>
 #include <math/tan.c>
+#include <math/log.c>
+#include <math/pow.c>
 
 #endif
