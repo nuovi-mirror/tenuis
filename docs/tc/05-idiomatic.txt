@@ -33,11 +33,11 @@ written in Tenuis C. They are
 		The shortening also applies to things like if, for and while,
 		which are to be collapsed as, eg.
 
-			if(n) thing();
+			if (n) thing();
 
 		or
 
-			if(n) { thing1(); thing2(); }
+			if (n) { thing1(); thing2(); }
 
 		if the statement is short enough to make the collapse
 		reasonable and not unreadable.
@@ -89,8 +89,8 @@ written in Tenuis C. They are
 			word x;
 
 			b, x = div(1, 0);
-			if(!b) {
-				if(x == ERR_DIVBYZERO) ...
+			if (!b) {
+				if (x == ERR_DIVBYZERO) ...
 				...
 			}
 
