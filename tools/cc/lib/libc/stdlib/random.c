@@ -15,11 +15,11 @@ word __random_wrapper (void) {
 }
 
 int rand (void) {
-	return((int)__random_wrapper());
+	return((int)(__random_wrapper() & 0x7FFFFFFF));
 }
 
 long random (void) {
-	return((int)__random_wrapper());
+	return((long)(__random_wrapper() & 0x7FFFFFFF));
 }
 
 void srand (unsigned int seed) {
@@ -48,9 +48,14 @@ void arc4random_buf (void *out, size_t bytes) {
 	return;
 }
 
+/* uniform in [0, upper) */
 uint32_t arc4random_uniform (uint32_t upper) {
-	word rand = __random_wrapper();
+	if (upper < 2) return(0);
 
-	while (rand > upper) rand = __random_wrapper();
-	return((uint32_t)rand);
+	/* reject the low 2^32 % upper values, which would bias the result */
+	unsigned word min = ((unsigned word)0 - upper) % upper;
+	unsigned word r = (unsigned word)__random_wrapper();
+
+	while (r < min) r = (unsigned word)__random_wrapper();
+	return((uint32_t)(r % upper));
 }

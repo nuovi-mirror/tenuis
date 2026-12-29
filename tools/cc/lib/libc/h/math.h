@@ -3,6 +3,8 @@
 
 /* XXX Tenuis float and long double just map to double, all binary64 */
 
+#include <libt/math.h>
+
 double fmax (double a, double b);
 double fmaxf (double a, double b);
 double fmaxl (double a, double b);
@@ -39,7 +41,7 @@ double log10l (double x);
 #include <cmath/fmin.c>
 #include <cmath/fma.c>
 #include <cmath/sqrt.c>
-#include <math/nan.c>
-#include <math/log.c>
+#include <cmath/nan.c>
+#include <cmath/log.c>
 
 #endif

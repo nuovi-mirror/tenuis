@@ -1,7 +1,8 @@
+/* NaNs are ignored unless every element is one */
 double fpmin (double *a, word n) {
 	double min = a[0];
 	for (word i = 1; i < n; i++)
-		if (a[i] < min)
+		if (a[i] < min || min != min)
 			min = a[i];
 
 	return(min);

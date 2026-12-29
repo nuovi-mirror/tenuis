@@ -1,37 +1,26 @@
+/* returns the length; false and an empty string if it does not fit */
 bool, word wordtostr (byte *buff, word buffsize, word n) {
-	word i = 0;
+	byte t[12];		/* reversed */
+	word len = 0;
 	bool neg = (n < 0);
 	if (buffsize == 0) return(false, 0);
 
-	do
-	{
-		if (i >= buffsize - 1)
-		{
-			buff[i] = '\0';
-			i++;
-			return(true, i);
-		}
-
+	do {
 		word d = n % 10;
 		if (d < 0) d = -d;
-		buff[i] = (byte)(d + '0');
-		i++;
+		t[len++] = (byte)(d + '0');
 		n /= 10;
 	} while (n != 0);
 
-	if (neg) {
-		buff[i] = '-';
-		i++;
+	if (neg) t[len++] = '-';
+
+	if (len >= buffsize) {
+		buff[0] = '\0';
+		return(false, 0);
 	}
 
-	buff[i] = '\0';
+	for (word i = 0; i < len; i++) buff[i] = t[len - i - 1];
+	buff[len] = '\0';
 
-	for (word j = 0; j < i / 2; j++)
-	{
-		byte tmp = buff[j];
-		buff[j] = buff[i - j - 1];
-		buff[i - j - 1] = tmp;
-	}
-
-	return(true, i);
+	return(true, len);
 }

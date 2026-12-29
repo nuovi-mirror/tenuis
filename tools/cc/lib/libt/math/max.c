@@ -1,13 +1,14 @@
+/* NaNs are ignored unless every element is one */
 double fpmax (double *a, word n) {
 	double max = a[0];
 	for (word i = 1; i < n; i++)
-		if (a[i] > max)
+		if (a[i] > max || max != max)
 			max = a[i];
 
 	return(max);
 }
 
-dword dwpmax (dword *a, word n) {
+dword dwmax (dword *a, word n) {
 	dword max = a[0];
 	for (word i = 1; i < n; i++)
 		if (a[i] > max)

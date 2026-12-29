@@ -1,7 +1,7 @@
 #include <libt/math.h>
 
-double ln(double x) {
-	word *w = (word *)&x;              // w[0] = high, w[1] = low
+double __ln(double x) {
+	unsigned word *w = (unsigned word *)&x; /*w[0] = high, w[1] = low */
 	signed word k = 0;
 
 	/* special cases */
@@ -17,7 +17,7 @@ double ln(double x) {
 	}
 
 	/* x = 2^k * m, with m in [sqrt(2)/2, sqrt(2)) */
-	word hx = w[0] + (0x3FF00000 - 0x3FE6A09E);
+	unsigned word hx = w[0] + (0x3FF00000 - 0x3FE6A09E);
 	k += (signed word)(hx >> 20) - 1023;
 	w[0] = (hx & 0x000FFFFF) + 0x3FE6A09E;
 
@@ -34,15 +34,53 @@ double ln(double x) {
 	return k * ln2_hi + (f - (s * (f - R) - k * ln2_lo));
 }
 
+/* splits finite x > 0 into 2^k * m, with m in [sqrt(2)/2, sqrt(2)) */
+double, word __logsplit (double x) {
+	unsigned word *w = (unsigned word *)&x;
+	word k = 0;
+
+	if (w[0] < 0x00100000) { /* subnormal */
+		x *= 18014398509481984.0; /* 2^54 */
+		k = -54;
+	}
+
+	unsigned word hx = w[0] + (0x3FF00000 - 0x3FE6A09E);
+	k += (signed word)(hx >> 20) - 1023;
+	w[0] = (hx & 0x000FFFFF) + 0x3FE6A09E;
+
+	return(x, k);
+}
+
+double __fplog2 (double x) {
+	if (!(x > 0.0) || x - x != 0.0) return(__ln(x));
+
+	double m;
+	word k;
+	m, k = __logsplit(x);
+	return((double)k + __ln(m) * INV_LN2);
+}
+
+double __fplog10 (double x) {
+	if (!(x > 0.0) || x - x != 0.0) return(__ln(x));
+
+	double m;
+	word k;
+	m, k = __logsplit(x);
+	return(k * LOG10_2HI + (k * LOG10_2LO + __ln(m) * INV_LN10));
+}
+
 double fplog(double x, double b) {
 	if (!(b > 0.0) || b == 1.0 || b - b != 0.0) return(NAN);
+	if (b == 2.0) return(__fplog2(x));
+	if (b == 10.0) return(__fplog10(x));
 	return(__ln(x) / __ln(b));
 }
 
-word dwlog(dword x, dword b) {
-	if (x == 0 || b < 2) return(word(0xFFFFFFFF));
+/* floor(log_b(x)); -1 if x <= 0 or b < 2 */
+dword dwlog(dword x, dword b) {
+	if (x <= 0 || b < 2) return(-1);
 
-	word r = 0;
+	dword r = 0;
 	while (x >= b) {
 		x /= b;
 		r += 1;
@@ -52,13 +90,5 @@ word dwlog(dword x, dword b) {
 }
 
 word wlog(word x, word b) {
-	if (x == 0 || b < 2) return(word(0xFFFFFFFF));
-
-	word r = 0;
-	while (x >= b) {
-		x /= b;
-		r += 1;
-	}
-
-	return(r);
+	return((word)dwlog(__sext(x), __sext(b)));
 }

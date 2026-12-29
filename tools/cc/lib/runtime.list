@@ -50,6 +50,8 @@ tools/cc/lib/libt/atomics/xchg.asm
 
 tools/cc/lib/libt/threads/exit.asm
 
+tools/cc/lib/libt/math/fsqrt.asm
+
 tools/cc/lib/libsors/fortuitus/fortuitus_buff.asm
 
 tools/cc/lib/libsors/nullam/sha256.asm

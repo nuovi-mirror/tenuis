@@ -39,7 +39,7 @@ routines that are generally useful to everyday applications.
 		math.h - Complex mathematics
 			Functions:
 				double fpsqrt (double x) - Floating-point square root
-				dword dwswrt (dword x) - Double word square root
+				dword dwsqrt (dword x) - Double word square root
 				word wsqrt (word x) - Square root
 
 				double fpmax (double *x, word n) - Find the max of array x of size n
@@ -53,7 +53,15 @@ routines that are generally useful to everyday applications.
 				double fpmean (double *x, word n) - Find the mean of array x of size n
 				dword dwmean (dword *x, word n) - Find the mean of array x of size n
 				word wmean (word *x, word n) - Find the mean of array x of size n
-				
+
+			Also: exp, root, pow, log, fma and trig functions.
+			dw*/w* roots round toward zero; dwexp/wexp give
+			floor(e^x) and saturate. fpexp (x, b) is b^x.
+
+			Integer trig is fixed point, angles in radians:
+			wsine etc. take and return Q16.16 (1.0 == 65536),
+			dwsine etc. Q32.32 (1.0 == 1 << 32). wtan/dwtan
+			saturate; asine gives 0 outside [-1, 1].
 
 		numbers.h - Advanced numeric operations
 			Structures:
