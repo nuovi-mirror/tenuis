@@ -31,4 +31,12 @@ This document lists where Tenuis C differs from what most people may expect
 		- Tenuis C has no signed 8-bit data type
 		- Tenuis C has no IEEE binary32 data type
 
+	Specials:
+
+		- Tenuis C has no volatile equivalent; if you want an
+			operation to be forced, compile the relivent
+			section to assembler and link it into the rest of
+			the program, disabling optimization for that
+			section, which the compiler pipeline allows.
+
 XXX - finish me
