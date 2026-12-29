@@ -23,6 +23,7 @@ tools/cc/lib/libt/stdio/riowrite.asm
 tools/cc/lib/libt/stdio/rioerrwrite.asm
 tools/cc/lib/libt/stdio/riostdoutwrite.asm
 tools/cc/lib/libt/stdio/rioread.asm
+tools/cc/lib/libt/stdio/rioread_noecho.asm
 
 tools/cc/lib/libt/error/vmhalt.asm
 

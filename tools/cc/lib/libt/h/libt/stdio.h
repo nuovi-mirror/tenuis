@@ -4,11 +4,13 @@
 #define tstdin 0
 #define tstdout 1
 #define tstderr 2
+#define tstdin_noecho 3
 
 bool riowrite (const byte *data, word bytes);
 bool riostdoutwrite (const byte *data, word bytes);
 bool rioerrwrite (const byte *data, word bytes);
 word rioread (byte *data, word bytes);
+word rioread_noecho (byte *data, word bytes);
 
 bool iowrite (word stream, const byte *data, word bytes);
 word ioread (word stream, byte *data, word bytes);

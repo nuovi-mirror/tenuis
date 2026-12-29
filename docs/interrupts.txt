@@ -128,3 +128,7 @@ affected, although starting a timer (interrupt 11) is.
 	size last reported by interrupt 15. Returns 0 in register 0 on
 	success and 1 on failure. The window only changes on this
 	interrupt. Closing the window ends the VM process.
+
+17 - Read from input (bytes, no echo)
+	Same as interrupt 4, but does not echo, and Ctrl-D is read as
+	an ordinary byte instead of ending input.

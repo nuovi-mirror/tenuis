@@ -26,6 +26,7 @@ void intinit(struct vm *vm) {
 	vm->interrupts[15] = int_gfxinfo;
 	vm->interrupts[16] = int_gfxpresent;
 #endif
+	vm->interrupts[17] = int_inputb_noecho;
 
 	/* nothing is denied to user mode until intdis* says so */
 	vm->intdeny = calloc(VMNINTERRUPTS / 64, sizeof(*vm->intdeny));

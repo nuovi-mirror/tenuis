@@ -8,6 +8,7 @@ void int_rand 		(struct vm *vm);
 void int_wordtostr 	(struct vm *vm);
 void int_input		(struct vm *vm);
 void int_inputb		(struct vm *vm);
+void int_inputb_noecho	(struct vm *vm);
 void int_printb		(struct vm *vm);
 void int_printstderrb	(struct vm *vm);
 void int_exitr		(struct vm *vm);

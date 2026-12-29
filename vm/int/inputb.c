@@ -22,7 +22,7 @@ static void store (struct vm *vm, word addr, byte c) {
 	fwlockmem(vm);
 }
 
-void int_inputb (struct vm *vm) {
+static void readbytes (struct vm *vm, int echo) {
 	word base = rload(vm, 0);
 	word len = rload(vm, 1);
 	word n = 0;
@@ -48,8 +48,8 @@ void int_inputb (struct vm *vm) {
 		if (!redirected()) window = (c = gfx_getc()) >= 0;
 #endif
 		if (!window) c = getchar();
-		if (c == EOF || (tty && !window && c == 0x04)) break;
-		if (tty && !window) putchar((char)c);
+		if (c == EOF || (echo && tty && !window && c == 0x04)) break;
+		if (echo && tty && !window) putchar((char)c);
 		store(vm, base + n, (byte)c);
 		n++;
 	}
@@ -63,4 +63,13 @@ void int_inputb (struct vm *vm) {
 	rstore(vm, 1, n);	/* the length read */
 
 	if (tty) tcsetattr(0, TCSANOW, &told);
-}	
+}
+
+void int_inputb (struct vm *vm) {
+	readbytes(vm, 1);
+}
+
+/* no echo, and Ctrl-D is passed through as data */
+void int_inputb_noecho (struct vm *vm) {
+	readbytes(vm, 0);
+}
