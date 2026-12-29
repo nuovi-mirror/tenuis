@@ -9,6 +9,7 @@ char *strcat (char *dst, const char *str);
 char *strcpy (char *dst, const char *src);
 int strcmp (const char *a, const char *b);
 size_t strlen (const char *str);
+char *strchr (const char *s, int c);
 
 #include <string/memcpy.c>
 #include <string/memmove.c>
@@ -18,5 +19,6 @@ size_t strlen (const char *str);
 #include <string/strcpy.c>
 #include <string/strcmp.c>
 #include <string/strlen.c>
+#include <string/strchr.c>
 
 #endif

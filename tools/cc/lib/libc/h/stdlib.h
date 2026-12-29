@@ -25,7 +25,12 @@ uint32_t arc4random_uniform (uint32_t upper);
 void exit (int code);
 void abort (void);
 
+long strtol (const char *p, char **endp, int base);
+long long strtoll (const char *p, char **endp, int base);
+
 int atoi (const char *nptr);
+long atol (const char *nptr);
+long long atoll (const char *nptr);
 
 #include <stdlib/malloc.c>
 #include <stdlib/realloc.c>
@@ -35,5 +40,7 @@ int atoi (const char *nptr);
 #include <stdlib/exit.c>
 #include <stdlib/abort.c>
 #include <stdlib/numbers.c>
+#include <stdlib/strtol.c>
+#include <stdlib/strtoll.c>
 
 #endif
