@@ -22,5 +22,8 @@
 #define LONG_MIN __word_min
 #define LONG_MAX __word_max
 #define ULONG_MAX __u_word_max
+#define LLONG_MIN __dword_min
+#define LLONG_MAX __dword_max
+#define ULLONG_MAX __u_dword_max
 
 #endif
