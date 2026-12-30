@@ -69,13 +69,25 @@ typedef struct {
 /* start a new member; leaves the four caller fields alone */
 void gzinit (gzstream *s);
 
-/*
- * Returns REDUCERE_OK when it needs more input or output space,
- * REDUCERE_END after a complete member, or a negative error.
- * Output is unverified until REDUCERE_END. Input that ends before
- * REDUCERE_END is truncated.
- */
 word gzpush (gzstream *s);
+
+#define INFLATE_RAW		0
+#define INFLATE_ZLIB		1
+#define INFLATE_GZIP		2
+#define REDUCERE_BADHANDLE	(-6)
+#define REDUCERE_NOMEM		(-7)
+
+typedef struct {
+	/* set by the caller, advanced by inflatepush */
+	const byte *nextin;
+	word availin;
+	byte *nextout;
+	word availout;
+} inflatestream;
+
+word inflateopen (word format);			/* a handle, or a negative error */
+word inflatepush (word handle, inflatestream *s);	/* as gzpush */
+word inflateclose (word handle);
 
 #include <reducere/huffman.c>
 #include <reducere/inflate.c>

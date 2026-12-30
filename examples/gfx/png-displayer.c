@@ -143,7 +143,7 @@ void _convert (const struct png *p) {
 
 word main (word argc, byte **argv) {
 	bool ok;
-	word size, err, outlen, used;
+	word size, err, outlen;
 	struct png p;
 	struct fbinfo info;
 
@@ -154,9 +154,21 @@ word main (word argc, byte **argv) {
 	declare(ok, "cannot read file, or it is too large");
 	declare(_parse(&p, size), "unsupported or damaged PNG");
 
-	/* skip the 2-byte zlib header; what is inside is plain deflate */
-	err = inflate(raw, (word)sizeof(raw), &zdata[2], p.zlen - 2, &outlen, &used);
-	declare(err == REDUCERE_OK, "decompression failed");
+	/* a zlib stream, decoded by the host, which checks its Adler-32 */
+	{
+		inflatestream s;
+		word h = inflateopen(INFLATE_ZLIB);
+
+		declare(h >= 0, "cannot open a decompressor");
+		s.nextin = zdata;
+		s.availin = p.zlen;
+		s.nextout = raw;
+		s.availout = (word)sizeof(raw);
+		err = inflatepush(h, &s);
+		_ = inflateclose(h);
+		outlen = (word)sizeof(raw) - s.availout;
+	}
+	declare(err == REDUCERE_END, "decompression failed");
 	declare(outlen == p.h * (p.w * p.bpp + 1), "wrong data length");
 
 	_unfilter(&p);

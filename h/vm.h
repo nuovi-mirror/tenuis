@@ -99,6 +99,7 @@ struct vm {
 	/* interrupts */
 	interrupt_handler *interrupts;
 	dword *intdeny;			/* one bit per interrupt: set = user mode may not call it. shared by threads */
+	struct inflate_table *inflate;	/* open inflate streams, shared by threads */
 
 	/* program arguments, owned by the host */
 	word nargs;

@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "vm.h"
+#include "int.h"
 #include "vfs.h"
 #include "tenuis.h"
 #include "results.h"
@@ -57,6 +58,7 @@ int tenuis_destroy (tenuis *vm) {
 	mm_free(vm);
 	free(vm->interrupts);
 	free(vm->intdeny);
+	inflatefree(vm);
 	for (int p = 0; p < VMNPERMS; p++) free(vm->perms[p]);
 	for (int p = 0; p < 3; p++) free(vm->uperms[p]);
 	return TENUIS_ERRCODE_NOERR;

@@ -132,3 +132,12 @@ affected, although starting a timer (interrupt 11) is.
 17 - Read from input (bytes, no echo)
 	Same as interrupt 4, but does not echo, and Ctrl-D is read as
 	an ordinary byte instead of ending input.
+
+int 18:	streaming inflate (raw deflate, zlib or gzip), decoded by the host
+	r0 = 0: open,  r1 = format (0 raw, 1 zlib, 2 gzip) -> r0 = handle
+	r0 = 1: push,  r1 = handle, r2 = address of {nextin, availin,
+	        nextout, availout}; pointers are byte addresses, advanced as
+	        data moves -> r0 = 0 more to do, 1 end, negative error
+	r0 = 2: close, r1 = handle -> r0 = 0
+	At most 16 streams are open at once. Negative values are errors, as in
+	libsors/reducere.h.
