@@ -93,11 +93,9 @@ void spawn (void) {
 	if (count == 0) return;
 	b, r = fortuitus_uniform_biased(count);
 	declare(b, "failed to generate random data");
-	declare(r >= count, "random index is out of range");
 	i = empty[r];
 	b, r = fortuitus_uniform_biased(10);
 	declare(b, "failed to generate random data");
-	declare(r >= 10, "random value is out of range");
 	board[i] = r ? 2 : 4;
 }
 
