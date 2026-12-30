@@ -28,6 +28,7 @@ void intinit(struct vm *vm) {
 #endif
 	vm->interrupts[17] = int_inputb_noecho;
 	vm->interrupts[18] = int_inflate;
+	vm->interrupts[19] = int_utime;
 	inflateinit(vm);
 
 	/* nothing is denied to user mode until intdis* says so */

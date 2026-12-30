@@ -27,6 +27,8 @@ tools/cc/lib/libt/stdio/rioread_noecho.asm
 
 tools/cc/lib/libt/error/vmhalt.asm
 
+tools/cc/lib/libt/time/gettime.asm
+
 tools/cc/lib/libt/vm/readword.asm
 tools/cc/lib/libt/vm/writeword.asm
 tools/cc/lib/libt/vm/vmexitr.asm

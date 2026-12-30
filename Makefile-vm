@@ -30,7 +30,8 @@ VM_LIB_OBJS = \
 	${OBJDIR}/vm/int/vfswrite.o \
 	${OBJDIR}/vm/int/vfsclose.o \
 	${OBJDIR}/vm/int/timer.o \
-	${OBJDIR}/vm/int/args.o
+	${OBJDIR}/vm/int/args.o \
+	${OBJDIR}/vm/int/utime.o
 
 .if defined(GFX)
 SDL_CFLAGS != sdl2-config --cflags
@@ -47,7 +48,9 @@ VM_LIB_SRCS = \
 	locks.c memmap.c lockdefs.c vfs.c api.c timer.c \
 	init/vfsinit.c init/proginit.c init/intinit.c \
 	int/print.c int/rand.c int/wordtostr.c int/input.c int/inputb.c \
-	int/printb.c int/printstderrb.c int/exitr.c results.c int/sha256.c int/inflate.c int/vfsopen.c int/vfsread.c int/vfswrite.c int/vfsclose.c int/timer.c int/args.c
+	int/printb.c int/printstderrb.c int/exitr.c results.c int/sha256.c \
+	int/inflate.c int/vfsopen.c int/vfsread.c int/vfswrite.c int/vfsclose.c \
+	int/timer.c int/args.c int/utime.c
 
 .if defined(GFX)
 VM_LIB_SRCS += int/gfx.c
