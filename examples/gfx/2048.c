@@ -1,6 +1,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <libt/stdio.h>
+#include <libt/error.h>
+#include <libsors/fortuitus.h>
 #include <libgfx/fb.h>
 #include <libgfx/draw.h>
 
@@ -83,13 +85,20 @@ bool move (word dir) {
 
 void spawn (void) {
 	word empty[16];
-	word i, count;
+	word i, count, r;
+	bool b;
 
 	count = 0;
 	for (i = 0; i < 16; i++) if (board[i] == 0) empty[count++] = i;
 	if (count == 0) return;
-	i = empty[arc4random_uniform(count)];
-	board[i] = arc4random_uniform(10) ? 2 : 4;
+	b, r = fortuitus_uniform_biased(count);
+	declare(b, "failed to generate random data");
+	declare(r >= count, "random index is out of range");
+	i = empty[r];
+	b, r = fortuitus_uniform_biased(10);
+	declare(b, "failed to generate random data");
+	declare(r >= 10, "random value is out of range");
+	board[i] = r ? 2 : 4;
 }
 
 bool stuck (void) {

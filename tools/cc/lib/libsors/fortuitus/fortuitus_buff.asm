@@ -1,4 +1,4 @@
-f_fortuitus_buff:	; bool fortuitus_buff (word *buff, word words);
+f_fortuitus_buff:	; bool fortuitus_buff (unsigned word *buff, word words);
 	popr r2		; return address
 	popr r0		; not needed; count known
 	popr r0		; word *buff
