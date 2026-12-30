@@ -905,7 +905,11 @@ void plan_regs (void) {
 		}
 		f->mask = 0;
 		{
-			int avail = REG_LAST - REG_FIRST + 1 - __builtin_popcountll(taken), cap = avail > 16 ? avail / 2 : avail;
+			int avail = REG_LAST - REG_FIRST + 1 - __builtin_popcountll(taken);
+			/* XXX read the other XXX-marked note later on double register allocation
+			 * cap = avail > 16 ? avail / 2 : avail;
+			 */
+			int cap = avail;
 
 			if (ni > cap) ni = cap;
 		}
@@ -940,7 +944,13 @@ void plan_regs (void) {
 			}
 			f->dmask = 0;
 			avail = DREG_LAST - DREG_FIRST + 1 - __builtin_popcount(dtaken);
-			cap = avail > 8 ? avail / 2 : avail;
+			/* XXX this was added a while ago and i cannot remember why
+			 * i think it was to avoid shuffling around function calls before
+			 * cross-function allocation was good or to save registers in 
+			 * call-heavy code
+			 * cap = avail > 8 ? avail / 2 : avail;
+			 */
+			cap = avail; /* XXX the replacement, believed to be faster */
 			if (dn > cap) dn = cap;
 			for (j = 0; j < dn; j++) {
 				int r;
