@@ -3,6 +3,7 @@
 
 #define FABORT 0
 #define FRETRY 1
+#define FSKIP 2
 
 #define FCMALIN 0
 #define FCOOM 1
@@ -13,7 +14,7 @@
 #define FCOINVDWR 6
 #define FCOPVIL 7
 
-typedef word (*ffn)(word code, word pc, word mode, word a, word b, word c);
+typedef word (*ffn)(word code, word pc, word mode, word next, word a, word b, word c);
 
 bool fset (word code, ffn fn);
 void fnoret (void);

@@ -155,7 +155,7 @@ struct vm {
 	/* faults and such */
 	unsigned int infault;
 	word finfo[VMNFINFO];	/* details of the fault being handled, read by finfo */
-	word fpend[3];		/* info 1 - 3, set by whatever raises the fault */
+	word fpend[3];		/* info 2 - 4, set by whatever raises the fault */
 	unsigned int user;	/* 1 in user mode, 0 in staff mode (the default) */
 	unsigned int fmode;	/* mode to return to on iret; saved when a fault is taken */
 	unsigned int intimer;	/* in a staff timer handler that interrupted user mode; tret goes back */

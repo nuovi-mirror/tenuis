@@ -49,17 +49,31 @@ static int rangeok (struct vm *vm, dword v, dword count) {
 	return v + count <= 0x100000000ULL && mm_valid(vm, (word)v, count);
 }
 
+static word nextipc (struct vm *vm) {
+	if (!mm_valid(vm, vm->ipc, 1)) return 0;
+
+	switch (vm->heap[xlate(vm, vm->ipc)]) {
+#define OPCODE(name, value, func, args) \
+		case value: return vm->ipc + (word)sizeof(args);
+#include "opcodes.def"
+#undef OPCODE
+	}
+
+	return 0;
+}
+
 static void setfaultinfo (struct vm *vm, word code) {
 	for (word i = 0; i < VMNFINFO; i++) vm->finfo[i] = 0;
 	vm->finfo[0] = VM_USER(vm);
+	vm->finfo[1] = nextipc(vm);
 	for (word i = 0; i < 3; i++) {
-		vm->finfo[i + 1] = vm->fpend[i];
+		vm->finfo[i + 2] = vm->fpend[i];
 		vm->fpend[i] = 0;
 	}
 
-	/* info 2 of malformed input: the opcode word */
+	/* info 3 of malformed input: the opcode word */
 	if (code + 1 == VMERRCODEMALFORMEDINPUT && mm_valid(vm, vm->ipc, 1))
-		vm->finfo[2] = vm->heap[xlate(vm, vm->ipc)];
+		vm->finfo[3] = vm->heap[xlate(vm, vm->ipc)];
 }
 
 void error (struct vm *vm) {

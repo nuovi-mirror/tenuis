@@ -83,7 +83,10 @@ Info 0 will always be the access mode, 0 for staff and 1 for user, representing
 the mode the processor was in when the fault occurred. The rest of the
 info pieces are specific to the type of fault.
 
-	Fault			1		2		3
+Info 1 will always be the number of words the instruction opcode plus its
+operands are.
+
+	Fault			2		3		4
 	Malformed input		reason		opcode word
 	Heap overrun		address		access		word count
 	Invalid interrupt	number		reason

@@ -65,12 +65,12 @@ __fault_handler_0:
 	jmpl __fault_common
 __fault_ret_1:
 	loadlr __fault_l_reason, r56
-	finfolr 1, r58
+	finfolr 2, r58
 	pushl __fault_ret_2
 	jmpl __fault_field
 __fault_ret_2:
 	loadlr __fault_l_opcode, r56
-	finfolr 2, r58
+	finfolr 3, r58
 	pushl __fault_ret_3
 	jmpl __fault_field
 __fault_ret_3:
@@ -81,17 +81,17 @@ __fault_handler_1:
 	jmpl __fault_common
 __fault_ret_4:
 	loadlr __fault_l_address, r56
-	finfolr 1, r58
+	finfolr 2, r58
 	pushl __fault_ret_5
 	jmpl __fault_field
 __fault_ret_5:
 	loadlr __fault_l_access, r56
-	finfolr 2, r58
+	finfolr 3, r58
 	pushl __fault_ret_6
 	jmpl __fault_field
 __fault_ret_6:
 	loadlr __fault_l_words, r56
-	finfolr 3, r58
+	finfolr 4, r58
 	pushl __fault_ret_7
 	jmpl __fault_field
 __fault_ret_7:
@@ -114,12 +114,12 @@ __fault_handler_4:
 	jmpl __fault_common
 __fault_ret_10:
 	loadlr __fault_l_interrupt, r56
-	finfolr 1, r58
+	finfolr 2, r58
 	pushl __fault_ret_11
 	jmpl __fault_field
 __fault_ret_11:
 	loadlr __fault_l_reason, r56
-	finfolr 2, r58
+	finfolr 3, r58
 	pushl __fault_ret_12
 	jmpl __fault_field
 __fault_ret_12:
@@ -130,12 +130,12 @@ __fault_handler_5:
 	jmpl __fault_common
 __fault_ret_13:
 	loadlr __fault_l_register, r56
-	finfolr 1, r58
+	finfolr 2, r58
 	pushl __fault_ret_14
 	jmpl __fault_field
 __fault_ret_14:
 	loadlr __fault_l_reason, r56
-	finfolr 2, r58
+	finfolr 3, r58
 	pushl __fault_ret_15
 	jmpl __fault_field
 __fault_ret_15:
@@ -146,7 +146,7 @@ __fault_handler_6:
 	jmpl __fault_common
 __fault_ret_16:
 	loadlr __fault_l_register, r56
-	finfolr 1, r58
+	finfolr 2, r58
 	pushl __fault_ret_17
 	jmpl __fault_field
 __fault_ret_17:
@@ -157,17 +157,17 @@ __fault_handler_7:
 	jmpl __fault_common
 __fault_ret_18:
 	loadlr __fault_l_address, r56
-	finfolr 1, r58
+	finfolr 2, r58
 	pushl __fault_ret_19
 	jmpl __fault_field
 __fault_ret_19:
 	loadlr __fault_l_access, r56
-	finfolr 2, r58
+	finfolr 3, r58
 	pushl __fault_ret_20
 	jmpl __fault_field
 __fault_ret_20:
 	loadlr __fault_l_staff, r56
-	finfolr 3, r58
+	finfolr 4, r58
 	pushl __fault_ret_21
 	jmpl __fault_field
 __fault_ret_21:

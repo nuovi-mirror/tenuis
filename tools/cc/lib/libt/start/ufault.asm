@@ -27,7 +27,7 @@ __uf_entry:			; every fault; stack top first: code, pc
 	finfolr 0, r55		; mode that faulted
 	fjmpzrl r55, __uf_default
 	fjmpnerll r54, 4, __uf_fault
-	finfolr 1, r55
+	finfolr 2, r55
 	fjmpnerll r55, 255, __uf_fault
 	fjmperll r0, 1969619001, __uf_sys_register
 	fjmperll r0, 1969619002, __uf_sys_return
@@ -48,12 +48,14 @@ __uf_fault:
 	loadrh r54, __uf_sp
 	addlrr __uf_table, r0, r0	; r0 is scratch from here
 	loadfhirr r63, r0	; code
-	addlrr __uf_table, r0, r6
-	loadfhirr r6, r6	; handler
-	finfolr 0, r2
-	finfolr 1, r3
+	addlrr __uf_table, r0, r7
+	loadfhirr r7, r7	; handler
+	finfolr 0, r2		; mode
+	finfolr 1, r3		; next instruction
+	loadrh r3, __uf_next	; kept, the return syscall overwrites finfo
 	finfolr 2, r4
 	finfolr 3, r5
+	finfolr 4, r6
 	popr r0			; code
 	popr r1			; pc
 	loadrh r1, __uf_pc
@@ -61,15 +63,16 @@ __uf_fault:
 	iret			; to user mode, fault state cleared
 
 __uf_tramp:			; user mode
+	pushr r6
 	pushr r5
 	pushr r4
 	pushr r3
 	pushr r2
 	pushr r1
 	pushr r0
-	pushl 6
+	pushl 7
 	pushl __uf_back
-	jmpr r6
+	jmpr r7
 __uf_back:
 	popr r1			; return count
 	popr r1			; action
@@ -104,12 +107,22 @@ __uf_sys_return:
 	loadhr __uf_busy, r55
 	fjmpzrl r55, __uf_default	; nothing to return from
 	loadlh 0, __uf_busy
+	fjmperll r1, 2, __uf_skip
 	fjmpnerll r1, 1, __uf_abort
 	dwresthlll 0, 15, __uf_dframe
 	resthlll 0, 61, __uf_frame
 	resthlll 63, 63, __uf_sp
 	pushh __uf_pc
 	iret			; retry the faulting instruction
+
+__uf_skip:
+	loadhr __uf_next, r0
+	fjmpzrl r0, __uf_abort	; length unknown
+	dwresthlll 0, 15, __uf_dframe
+	resthlll 0, 61, __uf_frame
+	resthlll 63, 63, __uf_sp
+	pushh __uf_next
+	iret
 
 __uf_abort:
 	loadlr __uf_msg, r0
@@ -139,6 +152,7 @@ __uf_data_start:	.word 0
 __uf_table:		.word x8 0
 __uf_busy:		.word 0
 __uf_pc:		.word 0
+__uf_next:		.word 0
 __uf_sp:		.word 0
 __uf_scratch:		.word x63 0
 __uf_scratch_sp:	.word 0
