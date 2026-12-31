@@ -1,14 +1,14 @@
 __libt_init_idt:		; libt IDT init entry
 	loadlr __idt_0, r62	; the IDT base pointer
 				; the fake IDT
-	loadlh __fault_handler_central, __idt_0
-	loadlh __fault_handler_central, __idt_1
-	loadlh __fault_handler_central, __idt_2
-	loadlh __fault_handler_central, __idt_3
-	loadlh __fault_handler_central, __idt_4
-	loadlh __fault_handler_central, __idt_5
-	loadlh __fault_handler_central, __idt_6
-	loadlh __fault_handler_central, __idt_7
+	loadlh __uf_entry, __idt_0
+	loadlh __uf_entry, __idt_1
+	loadlh __uf_entry, __idt_2
+	loadlh __uf_entry, __idt_3
+	loadlh __uf_entry, __idt_4
+	loadlh __uf_entry, __idt_5
+	loadlh __uf_entry, __idt_6
+	loadlh __uf_entry, __idt_7
 				; the real IDT
 	loadlh __fault_handler_0, __ridt_0
 	loadlh __fault_handler_1, __ridt_1

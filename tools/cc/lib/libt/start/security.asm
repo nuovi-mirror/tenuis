@@ -18,9 +18,13 @@ __libt_init_security:		; for security stuff
 	memmodrrr r0, r1, r2	; protected
 
 	loadlr __libt_idt_data_rs_start, r0
-	subllr __libt_idt_data_rs_start, __libt_idt_data_rs_end, r1
-	loadlr 9, r1		; read + staff
+	subllr __libt_idt_data_rs_end, __libt_idt_data_rs_start, r1
+	loadlr 11, r2		; read + write + staff
 	memmodrrr r0, r1, r2	; protected
+
+	pushl __libt_init_security_uf
+	jmpl __uf_init
+__libt_init_security_uf:
 
 	popr r2
 	popr r1
