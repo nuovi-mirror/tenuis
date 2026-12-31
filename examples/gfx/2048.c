@@ -6,8 +6,8 @@
 #include <libgfx/fb.h>
 #include <libgfx/draw.h>
 
-#define MAXW 1024
-#define MAXH 768
+#define MAXW GFX_FBMAXW
+#define MAXH GFX_FBMAXH
 
 word fb[MAXW * MAXH];
 word board[16];

@@ -8,8 +8,8 @@
 
 #define GFX_MINW 64
 #define GFX_MINH 64
-#define GFX_MAXW 1024
-#define GFX_MAXH 768
+#define GFX_MAXW 3840
+#define GFX_MAXH 2160
 #define GFX_XRGB8888 1
 
 static SDL_Window *win;
@@ -112,6 +112,8 @@ void int_gfxinfo (struct vm *vm) {
 	rstore(vm, 1, ok ? (word)bufh : 0);
 	rstore(vm, 2, ok ? (word)bufw : 0);
 	rstore(vm, 3, ok ? GFX_XRGB8888 : 0);
+	rstore(vm, 4, ok ? GFX_MAXW : 0);
+	rstore(vm, 5, ok ? GFX_MAXH : 0);
 }
 
 void int_gfxpresent (struct vm *vm) {

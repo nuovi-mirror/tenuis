@@ -12,6 +12,8 @@ bool fbquery (struct fbinfo *info) {
 	info->height = a[1];
 	info->pitch = a[2];
 	info->format = a[3];
+	info->maxw = a[4];
+	info->maxh = a[5];
 
 	return(true);
 }

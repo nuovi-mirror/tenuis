@@ -5,8 +5,8 @@
 #include <libt/error.h>
 #include <libgfx/fb.h>
 
-#define MAXW 800
-#define MAXH 800
+#define MAXW GFX_FBMAXW
+#define MAXH GFX_FBMAXH
 #define MAXV 1200
 #define MAXF 800
 #define BUCKETS 1024

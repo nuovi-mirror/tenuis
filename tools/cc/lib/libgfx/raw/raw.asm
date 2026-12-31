@@ -5,14 +5,22 @@ f_gfx_info:			; void gfx_info (word *out); out[0..3]
 	pushr r4
 	pushr r0
 	intl 15
-	popr r4			; out
-	loadrfhir r0, r4
-	incr r4
-	loadrfhir r1, r4
-	incr r4
-	loadrfhir r2, r4
-	incr r4
-	loadrfhir r3, r4
+	popr r6			; out
+
+;	loadrfhir r0, r6
+;	incr r6
+;	loadrfhir r1, r6
+;	incr r6
+;	loadrfhir r2, r6
+;	incr r6
+;	loadrfhir r3, r6
+;	incr r6
+;	loadrfhir r4, r6
+;	incr r6
+;	loadrfhir r5, r6
+
+	savehllr 0, 5, r6
+
 	popr r4			; return address
 	pushl 0			; no return values
 	jmpr r4

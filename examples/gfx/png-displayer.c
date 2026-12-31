@@ -1,14 +1,20 @@
-/* pngview file.png: 8-bit, non-interlaced, up to 1024x768 */
+/* pngview file.png: 8-bit, non-interlaced, up to 4096x2160, scaled to fit the
+ * window */
 #include <libgfx/fb.h>
 #include <libsors/reducere.h>
 #include <libt/error.h>
+#include <libt/memory.h>
 #include <libt/stdio.h>
 #include <libt/string.h>
 #include <libt/vfs.h>
 
-#define MAXW 1024
-#define MAXH 768
-#define MAXFILE (4 * 1024 * 1024)
+/* the largest image */
+#define MAXW 4096
+#define MAXH 2160
+/* the largest window the machine will report */
+#define MAXSW GFX_FBMAXW
+#define MAXSH GFX_FBMAXH
+#define MAXFILE (16 * 1024 * 1024)
 #define PATHMAX 1024
 
 struct png { word w, h, type, bpp, zlen; };
@@ -19,7 +25,8 @@ global byte raw[MAXH * (MAXW * 4 + 1)];
 global byte pal[768];
 global byte path[PATHMAX + 8];
 global word image[MAXW * MAXH];
-global word screen[MAXW * MAXH];
+global word screen[MAXSW * MAXSH];
+global word column[MAXSW];	/* the image column for each window column */
 
 /* absolute paths go to %real, relative ones to %curr */
 bool _mkpath (const byte *name, byte *out) {
@@ -141,6 +148,42 @@ void _convert (const struct png *p) {
 		}
 }
 
+/* draw the image as large as the window allows, keeping its shape, centred on
+ * black. nearest neighbour sampling */
+void _scale (const struct png *p, word sw, word sh) {
+	word dw = sw;
+	word dh = p->h * sw / p->w;
+
+	if (dh > sh) {
+		dh = sh;
+		dw = p->w * sh / p->h;
+	}
+	if (dw < 1) dw = 1;
+	if (dh < 1) dh = 1;
+
+	word left = (sw - dw) / 2;
+	word top = (sh - dh) / 2;
+
+	for (word x = 0; x < dw; x++) column[x] = x * p->w / dw;
+
+	_ = setmem(screen, 0, sw * sh);
+
+	word last = -1;
+	for (word y = 0; y < dh; y++) {
+		word sy = y * p->h / dh;
+		word *out = &screen[(top + y) * sw + left];
+
+		if (sy == last) {
+			/* enlarging repeats rows: copy the one above */
+			_ = copymem(out - sw, out, dw);
+		} else {
+			const word *in = &image[sy * p->w];
+			for (word x = 0; x < dw; x++) out[x] = in[column[x]];
+			last = sy;
+		}
+	}
+}
+
 word main (word argc, byte **argv) {
 	bool ok;
 	word size, err, outlen;
@@ -174,12 +217,16 @@ word main (word argc, byte **argv) {
 	_unfilter(&p);
 	_convert(&p);
 
+	word sw = 0, sh = 0;	/* the window size the screen was drawn for */
 	for (;;) {
 		if (!fbquery(&info)) return(true);
-		declare(info.width <= MAXW && info.height <= MAXH, "window too large");
-		for (word y = 0; y < info.height; y++)
-			for (word x = 0; x < info.width; x++)
-				screen[y * info.width + x] = (x < p.w && y < p.h) ? image[y * p.w + x] : 0;
+
+		if (info.width != sw || info.height != sh) {
+			declare(info.width <= MAXSW && info.height <= MAXSH, "window too large");
+			sw = info.width;
+			sh = info.height;
+			_scale(&p, sw, sh);
+		}
 
 		if (!fbwrite(screen)) return(true);
 	}

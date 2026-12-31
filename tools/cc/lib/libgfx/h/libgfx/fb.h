@@ -3,11 +3,16 @@
 
 #define GFX_FBFMT_XRGB8888 1
 
+#define GFX_FBMAXW 3840
+#define GFX_FBMAXH 2160
+
 struct fbinfo {
 	word width;
 	word height;
 	word pitch;
 	word format;
+	word maxw;
+	word maxh;
 };
 
 bool fbquery (struct fbinfo *info);
