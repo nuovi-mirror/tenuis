@@ -17,11 +17,10 @@ static inline __attribute__((always_inline)) void opcode_halt (struct vm *vm) {
 
 /* return from fault handler */
 static inline __attribute__((always_inline)) void opcode_iret (struct vm *vm) {
-	/* a handler's way back to user mode is iret, so user code must not
-	 * have it: it could claim a staff mode that was saved earlier */
 	if (VM_USER(vm)) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		faultargs(vm, VMBADMODE, 0, 0);
 		vm->errmsg = "iret in user mode!";
 		error(vm);
 		return;
@@ -32,6 +31,7 @@ static inline __attribute__((always_inline)) void opcode_iret (struct vm *vm) {
 	if (!vm->infault || !mm_valid(vm, sp, 1)) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		faultargs(vm, VMBADCONTEXT, 0, 0);
 		vm->errmsg = "iret outside a fault handler!";
 		error(vm);
 		return;
@@ -44,11 +44,37 @@ static inline __attribute__((always_inline)) void opcode_iret (struct vm *vm) {
 	psetmode(vm, vm->fmode);	/* back to the mode that faulted */
 }
 
+static inline __attribute__((always_inline)) void finfo (struct vm *vm, word n, word reg) {
+	if (VM_USER(vm) || !vm->infault) {
+		vm->error = VMERRFATAL;
+		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		faultargs(vm, VM_USER(vm) ? VMBADMODE : VMBADCONTEXT, 0, 0);
+		vm->errmsg = "finfo outside a fault handler!";
+		error(vm);
+		return;
+	}
+
+	rstore(vm, reg, n < VMNFINFO ? vm->finfo[n] : 0);
+}
+
+static inline __attribute__((always_inline)) void opcode_finfolr (struct vm *vm) {
+	word n = hload(vm, ++vm->pc);
+	word reg = hload(vm, ++vm->pc);
+	finfo(vm, n, reg);
+}
+
+static inline __attribute__((always_inline)) void opcode_finforr (struct vm *vm) {
+	word nreg = hload(vm, ++vm->pc);
+	word reg = hload(vm, ++vm->pc);
+	finfo(vm, rload(vm, nreg), reg);
+}
+
 /* return from a timer routine */
 static inline __attribute__((always_inline)) void opcode_tret (struct vm *vm) {
 	if (VM_USER(vm)) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		faultargs(vm, VMBADMODE, 0, 0);
 		vm->errmsg = "tret in user mode!";
 		error(vm);
 		return;
@@ -98,6 +124,7 @@ static inline __attribute__((always_inline)) void opcode___end (struct vm *vm) {
 }
 
 /* print family */
+/* XXX the print opcodes are mostly deprecated */
 
 /* register -> stdout */
 static inline __attribute__((always_inline)) void opcode_printr (struct vm *vm) {
@@ -141,7 +168,6 @@ static inline __attribute__((always_inline)) void opcode_printl (struct vm *vm) 
 
 }
 
-/* memmodrrr: set reg1 words starting at address reg0 to permission reg2 */
 static inline __attribute__((always_inline)) void opcode_memmodrrr (struct vm *vm) {
 	rlockmem(vm);
 	word reg0 = hload(vm, ++vm->pc);
@@ -158,11 +184,12 @@ static inline __attribute__((always_inline)) void opcode_memmodrrr (struct vm *v
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEMEMPERM;
 		vm->errmsg = "Invalid Memory Permission!";
+		faultargs(vm, address, perm, 0);
 		error(vm);
 	}
 
 	wlockmem(vm);
-	checkrange(vm, address, count);
+	checkrange(vm, address, count, (byte)perm);
 
 	if (VM_USER(vm)) {
 		/* user mode can only remove permissions */
@@ -177,6 +204,7 @@ static inline __attribute__((always_inline)) void opcode_memmodrrr (struct vm *v
 			vm->error = VMERRFATAL;
 			vm->errcode = VMERRCODEMEMPERM;
 			vm->errmsg = why;
+			faultargs(vm, address, perm, vpermany(vm, address, count, VMPERM_S) != 0);
 			error(vm);
 		}
 	}
@@ -195,12 +223,11 @@ static inline __attribute__((always_inline)) int intdenied (const struct vm *vm,
 	return (__atomic_load_n(&vm->intdeny[value >> 6], __ATOMIC_RELAXED) >> (value & 63)) & 1;
 }
 
-/* deny (1) or allow (0) the interrupt to user mode. staff mode only; the
- * bitmap is shared by every thread, so the change reaches all of them */
 static inline __attribute__((always_inline)) void intsetdeny (struct vm *vm, word value, int deny) {
 	if (VM_USER(vm)) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		faultargs(vm, VMBADMODE, 0, 0);
 		vm->errmsg = "interrupt enable/disable in user mode!";
 		error(vm);
 		return;
@@ -209,6 +236,7 @@ static inline __attribute__((always_inline)) void intsetdeny (struct vm *vm, wor
 	if (value >= VMNINTERRUPTS) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEINVALINT;
+		faultargs(vm, value, VMINTRANGE, 0);
 		vm->errmsg = "Invalid interrupt!";
 		error(vm);
 		return;
@@ -251,6 +279,7 @@ static inline __attribute__((always_inline)) void opcode_intenr (struct vm *vm) 
 
 static inline __attribute__((always_inline)) void interrupt (struct vm *vm, word value) {
 	if (value >= VMNINTERRUPTS || vm->interrupts[value] == NULL) {
+		faultargs(vm, value, value >= VMNINTERRUPTS ? VMINTRANGE : VMINTNONE, 0);
 		vm->error = VMERRFATAL,
 		vm->errcode = VMERRCODEINVALINT,
 		vm->errmsg = "Invalid interrupt!";
@@ -261,6 +290,7 @@ static inline __attribute__((always_inline)) void interrupt (struct vm *vm, word
 	if (VM_USER(vm) && intdenied(vm, value)) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEINVALINT;
+		faultargs(vm, value, VMINTDENIED, 0);
 		vm->errmsg = "Interrupt disabled in user mode!";
 		error(vm);
 		return;

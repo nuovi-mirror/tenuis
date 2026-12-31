@@ -27,7 +27,7 @@ void int_vfsopen (struct vm *vm) {
 	if (anon) {
 		name[0] = '\0';
 	} else {
-		checkbrange(vm, baddr, len);
+		checkbrange(vm, baddr, len, VMPERM_R);
 
 		rlockmem(vm);
 		for (word i = 0; i < len; i++)

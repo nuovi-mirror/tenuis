@@ -516,6 +516,9 @@ Miscelanious functions
 	halt		- Halt the processor	
 	iret		- Return from a fault handler, to the mode that 
 			  faulted. Staff mode only
+	finfolr		- Store fault info number (literal) into register
+	finforr		- Store fault info number (register) into register
+			  See idt.txt for the numbers, unset ones read as 0. Staff mode, inside a fault handler only
 	tret		- Return from a timer handler: pops the return
 			  address like jmps. If the timer was started in
 			  staff mode and fired while the program was in user

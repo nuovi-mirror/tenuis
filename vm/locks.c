@@ -52,6 +52,7 @@ static inline __attribute__((always_inline)) void checkdreg (struct vm *vm, word
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEINVALDREG;
 		vm->errmsg = "Invalid Double Register!";
+		faultargs(vm, num, 0, 0);
 		error(vm);
 	}
 }
@@ -73,8 +74,9 @@ static inline __attribute__((always_inline)) word xlate (struct vm *vm, word add
 
 /* checkaddr takes a physical address, as do the heap accesses it guards.
  * the range checks that follow take virtual ones */
-static inline __attribute__((always_inline)) void checkaddr (struct vm *vm, word address) {
+static inline __attribute__((always_inline)) void checkaddr (struct vm *vm, word address, word vaddr, dword vcount, byte need) {
 	if (address >= vm->heapsize) {
+		faultargs(vm, vaddr, need, (word)vcount);
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEHEAPOVERRUN;
 		vm->errmsg = "Heap Overflow!";
@@ -82,12 +84,13 @@ static inline __attribute__((always_inline)) void checkaddr (struct vm *vm, word
 	}
 }
 
-static inline __attribute__((always_inline)) void checkrange (struct vm *vm, word address, word count) {
+static inline __attribute__((always_inline)) void checkrange (struct vm *vm, word address, word count, byte need) {
 	if (MM_ACTIVE(vm)) {
-		mm_checkrange(vm, address, count);
+		mm_checkrange(vm, address, count, need);
 		return;
 	}
 	if ((dword)address + count > vm->heapsize) {
+		faultargs(vm, address, need, count);
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEHEAPOVERRUN;
 		vm->errmsg = "Heap Overflow!";
@@ -95,18 +98,19 @@ static inline __attribute__((always_inline)) void checkrange (struct vm *vm, wor
 	}
 }
 
-static inline __attribute__((always_inline)) void checkbrange (struct vm *vm, word baddr, dword count) {
+static inline __attribute__((always_inline)) void checkbrange (struct vm *vm, word baddr, dword count, byte need) {
 	if (count == 0) return;
 
 	/* with a map, the words the bytes sit in are what gets checked */
 	if (MM_ACTIVE(vm) && count <= 0xFFFFFFFFu) {
 		dword first = baddr >> 2;
 		dword last = ((dword)baddr + count - 1) >> 2;
-		mm_checkrange(vm, (word)first, last - first + 1);
+		mm_checkrange(vm, (word)first, last - first + 1, need);
 		return;
 	}
 	if (count > 0xFFFFFFFFu ||
 	    (dword)baddr + count > (dword)vm->heapsize * 4) {
+		faultargs(vm, baddr >> 2, need, (word)((((dword)baddr & 3) + count + 3) >> 2));
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEHEAPOVERRUN;
 		vm->errmsg = "Heap Overflow!";
@@ -117,9 +121,9 @@ static inline __attribute__((always_inline)) void checkbrange (struct vm *vm, wo
 #include "perms.h"
 
 /* the physical range, which must be in the heap */
-static inline __attribute__((always_inline)) void checkpermp (struct vm *vm, word address, dword count, byte need) {
+static inline __attribute__((always_inline)) void checkpermp (struct vm *vm, word address, dword count, byte need, word vaddr) {
 #ifndef NO_MEMGUARD
-	if (!permrange(vm, address, count, need)) permfail(vm, address, count);
+	if (!permrange(vm, address, count, need)) permfail(vm, address, count, vaddr, count, need);
 #else
 	(void)vm; (void)address; (void)count; (void)need;
 #endif
@@ -133,7 +137,7 @@ static inline __attribute__((always_inline)) void checkperm (struct vm *vm, word
 		return;
 	}
 #endif
-	checkpermp(vm, address, count, need);
+	checkpermp(vm, address, count, need, address);
 }
 
 /* permrange, permany and permset over a virtual range; the permission maps
@@ -157,24 +161,26 @@ static inline __attribute__((always_inline)) void vpermset (struct vm *vm, word 
 }
 
 static inline __attribute__((always_inline)) word hload (struct vm *vm, word address) {
-	address = xlate(vm, address);
-	checkaddr(vm, address);
-	checkpermp(vm, address, 1, VMPERM_R);
+	word v = address;
+	address = xlate(vm, v);
+	checkaddr(vm, address, v, 1, VMPERM_R);
+	checkpermp(vm, address, 1, VMPERM_R, v);
 	return vm->heap[address];
 }
 
 static inline __attribute__((always_inline)) void hstore (struct vm *vm, word address, word data) {
-	address = xlate(vm, address);
-	checkaddr(vm, address);
-	checkpermp(vm, address, 1, VMPERM_W);
+	word v = address;
+	address = xlate(vm, v);
+	checkaddr(vm, address, v, 1, VMPERM_W);
+	checkpermp(vm, address, 1, VMPERM_W, v);
 	vm->heap[address] = data;
 }
 
 /* double word stuff */
 static inline __attribute__((always_inline)) dword hdload (struct vm *vm, word address) {
 	if (MM_ACTIVE(vm)) return mm_hdload(vm, address);
-	checkrange(vm, address, 2);
-	checkpermp(vm, address, 2, VMPERM_R);
+	checkrange(vm, address, 2, VMPERM_R);
+	checkpermp(vm, address, 2, VMPERM_R, address);
 	return ((dword)vm->heap[address] << 32) | vm->heap[address + 1];
 }
 
@@ -183,8 +189,8 @@ static inline __attribute__((always_inline)) void hdstore (struct vm *vm, word a
 		mm_hdstore(vm, address, data);
 		return;
 	}
-	checkrange(vm, address, 2);
-	checkpermp(vm, address, 2, VMPERM_W);
+	checkrange(vm, address, 2, VMPERM_W);
+	checkpermp(vm, address, 2, VMPERM_W, address);
 	vm->heap[address] = (word)(data >> 32);
 	vm->heap[address + 1] = (word)data;
 }

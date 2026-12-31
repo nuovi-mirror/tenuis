@@ -3,10 +3,11 @@
 
 /* the host word behind a virtual address, checked for the access needed */
 static inline __attribute__((always_inline)) word *atomicword (struct vm *vm, word address, byte need) {
-	address = xlate(vm, address);
-	checkaddr(vm, address);
-	if (need & VMPERM_R) checkpermp(vm, address, 1, VMPERM_R);
-	if (need & VMPERM_W) checkpermp(vm, address, 1, VMPERM_W);
+	word v = address;
+	address = xlate(vm, v);
+	checkaddr(vm, address, v, 1, need);
+	if (need & VMPERM_R) checkpermp(vm, address, 1, VMPERM_R, v);
+	if (need & VMPERM_W) checkpermp(vm, address, 1, VMPERM_W, v);
 	return &vm->heap[address];
 }
 

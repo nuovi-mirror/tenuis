@@ -110,7 +110,7 @@ static inline __attribute__((always_inline)) void opcode_floopfillrfhirr (struct
 	word dst = rload(vm, dstreg);
 	word max = rload(vm, maxreg);
 
-	checkrange(vm, dst, max);
+	checkrange(vm, dst, max, VMPERM_W);
 	checkperm(vm, dst, max, VMPERM_W);
 
 	for (word i = 0; i < max; i++) hstore(vm, dst + i, value);
@@ -120,7 +120,7 @@ static inline __attribute__((always_inline)) void opcode_floopfillrfhirr (struct
 /* the permissions of the words that count bytes at baddr sit in */
 static inline __attribute__((always_inline)) void checkbytes (struct vm *vm, word baddr, word count, byte need) {
 	if (count == 0) return;
-	checkbrange(vm, baddr, count);
+	checkbrange(vm, baddr, count, need);
 	word first = baddr >> 2;
 	dword last = ((dword)baddr + count - 1) >> 2;
 	checkperm(vm, first, last - first + 1, need);

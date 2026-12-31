@@ -714,4 +714,7 @@ OPCODE(FBLOOPFILLKEY, 0x289, loopfillkeyb, "rrrr")
 OPCODE(FLOOPCOPYKEY, 0x28A, loopcopykey, "rrrr")
 OPCODE(FBLOOPCOPYKEY, 0x28B, loopcopykeyb, "rrrr")
 
-OPCODE(__END, 0x28C, __end, "")
+OPCODE(FINFOLR, 0x28C, finfolr, "lr")
+OPCODE(FINFORR, 0x28D, finforr, "rr")
+
+OPCODE(__END, 0x28E, __end, "")

@@ -16,7 +16,7 @@ void int_vfsread (struct vm *vm) {
 
 	if (vm->vfs == NULL) { status = VFSERRINTERNAL; goto out; }
 
-	checkbrange(vm, baddr, size);
+	checkbrange(vm, baddr, size, VMPERM_W);
 
 	pthread_mutex_lock(&vm->vfs->lock);
 	struct file *file = vfsvfdmap(vm->vfs, vfd);

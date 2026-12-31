@@ -29,26 +29,37 @@ void fatal (struct vm *vm) {
 void regfail (struct vm *vm, word num) {
 	vm->error = VMERRFATAL;
 	vm->errcode = VMERRCODEINVALREG;
+	faultargs(vm, num, num > 63 ? VMREGNONE : VMREGLOCKED, 0);
 	vm->errmsg = num > 63 ? "Invalid Register!" : "Register locked in user mode!";
 	error(vm);
 	__builtin_unreachable();	/* a fatal error never returns */
 }
 
-/* staff words fail every user mode check, since the user view has no
- * permissions on them; only this path tells that case apart */
-void permfail (struct vm *vm, word address, dword count) {
+void permfail (struct vm *vm, word address, dword count, word vaddr, dword vcount, byte need) {
+	(void)vcount;
+	faultargs(vm, vaddr, need, permany(vm, address, count, VMPERM_S) != 0);
 	vm->error = VMERRFATAL;
 	vm->errcode = VMERRCODEMEMPERM;
-	vm->errmsg = (VM_USER(vm) && permany(vm, address, count, VMPERM_S))
-		? "Staff Memory Violation!" : "Memory Permission Violation!";
+	vm->errmsg = (VM_USER(vm) && permany(vm, address, count, VMPERM_S)) ? "Staff Memory Violation!" : "Memory Permission Violation!";
 	error(vm);
 	__builtin_unreachable();	/* a fatal error never returns */
 }
 
-/* a range starting at a dword, for the sums in error() that may run off the
- * end of the address space. never faults: a fault in here is a double fault */
 static int rangeok (struct vm *vm, dword v, dword count) {
 	return v + count <= 0x100000000ULL && mm_valid(vm, (word)v, count);
+}
+
+static void setfaultinfo (struct vm *vm, word code) {
+	for (word i = 0; i < VMNFINFO; i++) vm->finfo[i] = 0;
+	vm->finfo[0] = VM_USER(vm);
+	for (word i = 0; i < 3; i++) {
+		vm->finfo[i + 1] = vm->fpend[i];
+		vm->fpend[i] = 0;
+	}
+
+	/* info 2 of malformed input: the opcode word */
+	if (code + 1 == VMERRCODEMALFORMEDINPUT && mm_valid(vm, vm->ipc, 1))
+		vm->finfo[2] = vm->heap[xlate(vm, vm->ipc)];
 }
 
 void error (struct vm *vm) {
@@ -66,8 +77,6 @@ void error (struct vm *vm) {
 	word h = vm->heap[xlate(vm, idt + code)];
 	if (h == 0 || h >= vm->codesize) fatal(vm);
 #ifndef NO_MEMGUARD
-	/* the fault frame is a write like any other, checked as the code that
-	 * faulted: a user mode stack pointer cannot aim it at staff memory */
 	if (!vpermrange(vm, sp + 1, 2, VMPERM_W)) fatal(vm);
 #endif
 
@@ -75,14 +84,15 @@ void error (struct vm *vm) {
 	vm->heap[xlate(vm, ++sp)] = code;
 	vm->registers[63] = sp;
 
-	if (vm->lk == 1) frlockmem(vm);	/* the faulting instruction may hold a lock; */
+	if (vm->lk == 1) frlockmem(vm);		/* the faulting instruction may hold a lock; */
 	else if (vm->lk == 2) fwlockmem(vm);	/* longjmp would leak it */
 
-	vm->fmode = VM_USER(vm);	/* iret returns to the mode that faulted */
+	setfaultinfo(vm, code);
+	vm->fmode = VM_USER(vm);		/* iret returns to the mode that faulted */
 	psetmode(vm, 0);			/* and the handler runs in staff mode */
 	vm->infault = 1;
 	vm->pc = h;
-	longjmp(vm->jb, 1);		/* abandon the instruction */
+	longjmp(vm->jb, 1);			/* abandon the instruction */
 }
 
 void vmdump (struct vm *vm) {
@@ -172,8 +182,7 @@ void wordcmp (word unum0, word unum1, word *reg) {
 	if (!(num0 <= num1)) setbit(reg, 9);
 }
 
-/* same packed result as wordcmp, for double words, signed. the result is
- * still a word, so the jmper family works on it unchanged */
+/* same thing but double words */
 void dwordcmp (dword unum0, dword unum1, word *reg) {
 	sdword num0 = (sdword)unum0;
 	sdword num1 = (sdword)unum1;

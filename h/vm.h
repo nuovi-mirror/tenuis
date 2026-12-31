@@ -53,6 +53,25 @@
 #define VMNDREGS 16		/* 64-bit (double word) registers: d0 - d15 */
 #define VMNINTERRUPTS 256	/* entries in the interrupt table */
 #define VMNFAULTS 8		/* entries in a fault vector table */
+#define VMNFINFO 8		/* fault info numbers, per fault */
+
+/* info 1 of a malformed input fault */
+#define VMBADOTHER	0
+#define VMBADOPCODE	1	/* not an opcode */
+#define VMBADMODE	2	/* not allowed in user mode */
+#define VMBADCONTEXT	3	/* only valid inside a handler */
+#define VMBADMEMMAP	4	/* memory map full, bad or unsaved ID */
+#define VMBADNOMEM	5	/* the host is out of memory */
+
+/* info 2 of an invalid interrupt fault */
+#define VMINTRANGE	1
+#define VMINTNONE	2
+#define VMINTDENIED	3
+
+/* info 2 of an invalid register fault */
+#define VMREGNONE	1
+#define VMREGLOCKED	2
+#define VMREGBADRANGE	3
 #define VMNMEMMAPS 16		/* saved memory maps: IDs 0 - 15 */
 #define VMMEMMAPEXTENTS 256	/* extents in one memory map */
 
@@ -135,6 +154,8 @@ struct vm {
 
 	/* faults and such */
 	unsigned int infault;
+	word finfo[VMNFINFO];	/* details of the fault being handled, read by finfo */
+	word fpend[3];		/* info 1 - 3, set by whatever raises the fault */
 	unsigned int user;	/* 1 in user mode, 0 in staff mode (the default) */
 	unsigned int fmode;	/* mode to return to on iret; saved when a fault is taken */
 	unsigned int intimer;	/* in a staff timer handler that interrupted user mode; tret goes back */
@@ -172,15 +193,21 @@ struct vm {
 
 void error (struct vm *vm);
 
+static inline void faultargs (struct vm *vm, word a, word b, word c) {
+	vm->fpend[0] = a;
+	vm->fpend[1] = b;
+	vm->fpend[2] = c;
+}
+
 /* failure paths of the register and memory checks. kept out of line:
  * the checks are inlined at every operand access, and these are not */
 void regfail (struct vm *vm, word num) __attribute__((cold, noinline, noreturn));
-void permfail (struct vm *vm, word address, dword count) __attribute__((cold, noinline, noreturn));
+void permfail (struct vm *vm, word address, dword count, word vaddr, dword vcount, byte need) __attribute__((cold, noinline, noreturn));
 void fatal (struct vm *vm);
 
 word mm_xlate_slow (struct vm *vm, word v);
 dword mm_run (struct vm *vm, word v, dword count, word *p);
-void mm_checkrange (struct vm *vm, word v, dword count);
+void mm_checkrange (struct vm *vm, word v, dword count, byte need);
 void mm_checkperm (struct vm *vm, word v, dword count, byte need);
 int mm_valid (struct vm *vm, word v, dword count);
 int mm_permrange (struct vm *vm, word v, dword count, byte need);

@@ -136,8 +136,8 @@ void int_sha256 (struct vm *vm) {
 	word len = rload(vm, 2);
 
 	/* validate in word units before taking the lock */
-	if (len) checkrange(vm, in / 4, (word)(((dword)(in & 3u) + len + 3) / 4));
-	checkrange(vm, out, 8);
+	if (len) checkrange(vm, in / 4, (word)(((dword)(in & 3u) + len + 3) / 4), VMPERM_R);
+	checkrange(vm, out, 8, VMPERM_W);
 
 	wlockmem(vm);
 

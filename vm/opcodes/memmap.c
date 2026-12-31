@@ -2,6 +2,7 @@ static inline __attribute__((always_inline)) void mmstaffonly (struct vm *vm) {
 	if (VM_USER(vm)) {
 		vm->error = VMERRFATAL;
 		vm->errcode = VMERRCODEMALFORMEDINPUT;
+		faultargs(vm, VMBADMODE, 0, 0);
 		vm->errmsg = "memory map in user mode!";
 		error(vm);
 	}

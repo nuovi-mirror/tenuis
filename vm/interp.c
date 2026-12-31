@@ -195,6 +195,7 @@ static inline __attribute__((always_inline)) int may_jump (word op) {
 static inline void opcode_invalid (struct vm *vm) {
 	vm->error = VMERRFATAL;
 	vm->errcode = VMERRCODEMALFORMEDINPUT;
+	faultargs(vm, VMBADOPCODE, 0, 0);
 	vm->errmsg = "Invalid opcode!";
 	error(vm);
 }

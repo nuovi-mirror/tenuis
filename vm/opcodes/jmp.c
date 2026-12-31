@@ -229,8 +229,8 @@ static inline __attribute__((always_inline)) void opcode_floopcopyfhirfhirr (str
 
 	/* check both ranges once; we would have faulted if they were
 	 * invalid, so the copy itself needs no checks */
-	checkrange(vm, srcptr, max);
-	checkrange(vm, dstptr, max);
+	checkrange(vm, srcptr, max, VMPERM_R);
+	checkrange(vm, dstptr, max, VMPERM_W);
 	checkperm(vm, srcptr, max, VMPERM_R);
 	checkperm(vm, dstptr, max, VMPERM_W);
 
@@ -263,8 +263,8 @@ static inline __attribute__((always_inline)) void opcode_floopeqlfhirfhirrr (str
 	word dstptr = rload(vm, dstdptr);
 
 	/* same deal as the opcode above me */
-	checkrange(vm, srcptr, max);
-	checkrange(vm, dstptr, max);
+	checkrange(vm, srcptr, max, VMPERM_R);
+	checkrange(vm, dstptr, max, VMPERM_R);
 	checkperm(vm, srcptr, max, VMPERM_R);
 	checkperm(vm, dstptr, max, VMPERM_R);
 

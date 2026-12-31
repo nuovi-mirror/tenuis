@@ -86,7 +86,8 @@ int mm_valid (struct vm *vm, word v, dword count) {
 	return 1;
 }
 
-void mm_checkrange (struct vm *vm, word v, dword count) {
+void mm_checkrange (struct vm *vm, word v, dword count, byte need) {
+	if (!mm_valid(vm, v, count)) faultargs(vm, v, need, (word)count);
 	if (!mm_valid(vm, v, count)) mmfault(vm, VMERRCODEHEAPOVERRUN, "Heap Overflow!");
 }
 
@@ -94,12 +95,18 @@ void mm_checkrange (struct vm *vm, word v, dword count) {
  * heap. the bounds are checked again anyway: a permission bitmap is indexed
  * by the address and must never be read past its end */
 void mm_checkperm (struct vm *vm, word v, dword count, byte need) {
+	const word start = v;
+	const dword total = count;
+
 	while (count != 0) {
 		word p;
 		dword run = mm_run(vm, v, count, &p);
 
-		if ((dword)p + run > vm->heapsize) mmfault(vm, VMERRCODEHEAPOVERRUN, "Heap Overflow!");
-		if (!permrange(vm, p, run, need)) permfail(vm, p, run);
+		if ((dword)p + run > vm->heapsize) {
+			faultargs(vm, start, need, (word)total);
+			mmfault(vm, VMERRCODEHEAPOVERRUN, "Heap Overflow!");
+		}
+		if (!permrange(vm, p, run, need)) permfail(vm, p, run, start, total, need);
 		v += (word)run;
 		count -= run;
 	}
@@ -144,28 +151,34 @@ void mm_permset (struct vm *vm, word v, dword count, byte perm) {
 /* double word access to a mapped address. the two words need not be next to
  * each other in physical memory, and each is checked as the word it is */
 dword mm_hdload (struct vm *vm, word v) {
-	if (v == 0xFFFFFFFFu) mmfault(vm, VMERRCODEHEAPOVERRUN, "Heap Overflow!");
+	if (v == 0xFFFFFFFFu) {
+		faultargs(vm, v, VMPERM_R, 2);
+		mmfault(vm, VMERRCODEHEAPOVERRUN, "Heap Overflow!");
+	}
 
 	word p0 = mm_xlate_slow(vm, v);
 	word p1 = mm_xlate_slow(vm, v + 1);
 
-	checkaddr(vm, p0);
-	checkaddr(vm, p1);
-	checkpermp(vm, p0, 1, VMPERM_R);
-	checkpermp(vm, p1, 1, VMPERM_R);
+	checkaddr(vm, p0, v, 2, VMPERM_R);
+	checkaddr(vm, p1, v, 2, VMPERM_R);
+	checkpermp(vm, p0, 1, VMPERM_R, v);
+	checkpermp(vm, p1, 1, VMPERM_R, v);
 	return ((dword)vm->heap[p0] << 32) | vm->heap[p1];
 }
 
 void mm_hdstore (struct vm *vm, word v, dword data) {
-	if (v == 0xFFFFFFFFu) mmfault(vm, VMERRCODEHEAPOVERRUN, "Heap Overflow!");
+	if (v == 0xFFFFFFFFu) {
+		faultargs(vm, v, VMPERM_W, 2);
+		mmfault(vm, VMERRCODEHEAPOVERRUN, "Heap Overflow!");
+	}
 
 	word p0 = mm_xlate_slow(vm, v);
 	word p1 = mm_xlate_slow(vm, v + 1);
 
-	checkaddr(vm, p0);
-	checkaddr(vm, p1);
-	checkpermp(vm, p0, 1, VMPERM_W);
-	checkpermp(vm, p1, 1, VMPERM_W);
+	checkaddr(vm, p0, v, 2, VMPERM_W);
+	checkaddr(vm, p1, v, 2, VMPERM_W);
+	checkpermp(vm, p0, 1, VMPERM_W, v);
+	checkpermp(vm, p1, 1, VMPERM_W, v);
 	vm->heap[p0] = (word)(data >> 32);
 	vm->heap[p1] = (word)data;
 }
@@ -228,14 +241,16 @@ void mm_map (struct vm *vm, word v, word count, word p) {
 	/* the physical side only matters for a real mapping: taking one away
 	 * (p == v) works anywhere in the address space, the heap or not */
 	dword vend = (dword)v + count;
-	if (vend > MMSPACE || (p != v && (dword)p + count > vm->heapsize))
+	if (vend > MMSPACE || (p != v && (dword)p + count > vm->heapsize)) {
+		faultargs(vm, vend > MMSPACE ? v : p, 0, count);
 		mmfault(vm, VMERRCODEHEAPOVERRUN, "Heap Overflow!");
+	}
 
 	/* every old extent adds at most one piece, and cutting one out of the
 	 * middle of an extent adds a second; the new extent is the last */
 	unsigned int alloc = m->n + 3;
 	struct mmext *tmp = malloc((size_t)alloc * sizeof(*tmp));
-	if (tmp == NULL) mmfault(vm, VMERRCODEMALFORMEDINPUT, "Out of memory!");
+	if (tmp == NULL) { faultargs(vm, VMBADNOMEM, 0, 0); mmfault(vm, VMERRCODEMALFORMEDINPUT, "Out of memory!"); }
 
 	struct mmext fresh = { v, p, count };
 	int placed = (p == v);	/* the identity is the absence of an extent */
@@ -286,7 +301,7 @@ void mm_map (struct vm *vm, word v, word count, word p) {
 
 	if (k > VMMEMMAPEXTENTS) {
 		free(tmp);
-		mmfault(vm, VMERRCODEMALFORMEDINPUT, "Memory map full!");
+		{ faultargs(vm, VMBADMEMMAP, 0, 0); mmfault(vm, VMERRCODEMALFORMEDINPUT, "Memory map full!"); }
 	}
 
 	free(m->ext);
@@ -326,14 +341,14 @@ static void mmdrop (struct memmap *m) {
 
 /* keep a copy of the current map under id, replacing whatever was there */
 void mm_save (struct vm *vm, word id) {
-	if (id >= VMNMEMMAPS) mmfault(vm, VMERRCODEMALFORMEDINPUT, "Invalid memory map ID!");
+	if (id >= VMNMEMMAPS) { faultargs(vm, VMBADMEMMAP, 0, 0); mmfault(vm, VMERRCODEMALFORMEDINPUT, "Invalid memory map ID!"); }
 
 	struct memmap *snap = malloc(sizeof(*snap));
-	if (snap == NULL) mmfault(vm, VMERRCODEMALFORMEDINPUT, "Out of memory!");
+	if (snap == NULL) { faultargs(vm, VMBADNOMEM, 0, 0); mmfault(vm, VMERRCODEMALFORMEDINPUT, "Out of memory!"); }
 
 	if (mmcopy(snap, &vm->mm.cur) != 0) {
 		free(snap);
-		mmfault(vm, VMERRCODEMALFORMEDINPUT, "Out of memory!");
+		{ faultargs(vm, VMBADNOMEM, 0, 0); mmfault(vm, VMERRCODEMALFORMEDINPUT, "Out of memory!"); }
 	}
 
 	if (vm->mm.saved[id] != NULL) {
@@ -347,11 +362,11 @@ void mm_save (struct vm *vm, word id) {
  * left alone, so it can be restored again, and later changes to the current
  * map never reach it */
 void mm_restore (struct vm *vm, word id) {
-	if (id >= VMNMEMMAPS) mmfault(vm, VMERRCODEMALFORMEDINPUT, "Invalid memory map ID!");
-	if (vm->mm.saved[id] == NULL) mmfault(vm, VMERRCODEMALFORMEDINPUT, "Memory map not saved!");
+	if (id >= VMNMEMMAPS) { faultargs(vm, VMBADMEMMAP, 0, 0); mmfault(vm, VMERRCODEMALFORMEDINPUT, "Invalid memory map ID!"); }
+	if (vm->mm.saved[id] == NULL) { faultargs(vm, VMBADMEMMAP, 0, 0); mmfault(vm, VMERRCODEMALFORMEDINPUT, "Memory map not saved!"); }
 
 	struct memmap fresh;
-	if (mmcopy(&fresh, vm->mm.saved[id]) != 0) mmfault(vm, VMERRCODEMALFORMEDINPUT, "Out of memory!");
+	if (mmcopy(&fresh, vm->mm.saved[id]) != 0) { faultargs(vm, VMBADNOMEM, 0, 0); mmfault(vm, VMERRCODEMALFORMEDINPUT, "Out of memory!"); }
 
 	mmdrop(&vm->mm.cur);
 	vm->mm.cur = fresh;

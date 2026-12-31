@@ -74,3 +74,43 @@ machine tries to inspect a region of memory for diagnostic of the double
 fault, but the address is invalid), a triple fault is generated and the
 virtual machine is halted immediatly without regular shutdown being
 performed.
+
+A handler can read more about a fault with the finfo opcode family. This will
+generally write a selected piece of fault info by a numerical value into a
+specified destination, providing more info on why the fault occured. 
+
+Info 0 will always be the access mode, 0 for staff and 1 for user, representing
+the mode the processor was in when the fault occurred. The rest of the
+info pieces are specific to the type of fault.
+
+	Fault			1		2		3
+	Malformed input		reason		opcode word
+	Heap overrun		address		access		word count
+	Invalid interrupt	number		reason
+	Invalid register	number		reason
+	Invalid double register	number
+	Memory permission	address		access		staff memory?
+
+Addresses specified are virtual, not physical. If an address was remapped when
+the fault occurred, this represents the virtual address that it was mapped to.
+
+Valid reasons for malformed input include
+
+	0 : other
+	1 : invalid opcode
+	2 : operation not allowed in the current processor mode
+	3 : the operation is not valid in the current enviornment
+	4 : memory mapping error
+	5 : processor is out of memory or valid address space
+
+Valid reasons for an invalid interrupt include
+
+	1 : interrupt is out of range
+	2 : interrupt does not have a handler
+	3 : interrupt is disabled for the current processor mode
+
+Valid reasons for an invalid register include
+
+	1 : the specified register does not exist
+	2 : the specified register is not available in the current processor mode
+	3 : the current register range is invalid

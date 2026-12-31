@@ -33,7 +33,7 @@ static word zopen (struct vm *vm, word format) {
 
 static void checkbuf (struct vm *vm, word baddr, word count, byte need_perm) {
 	if (count == 0) return;
-	checkbrange(vm, baddr, count);
+	checkbrange(vm, baddr, count, need_perm);
 
 	word first = baddr >> 2;
 	dword last = ((dword)baddr + count - 1) >> 2;

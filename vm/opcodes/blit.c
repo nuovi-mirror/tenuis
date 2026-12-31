@@ -6,7 +6,7 @@ static inline __attribute__((always_inline)) byte blit_get (struct vm *vm, word 
 }
 
 static inline __attribute__((always_inline)) void blit_words (struct vm *vm, word addr, word count, byte need) {
-	checkrange(vm, addr, count);
+	checkrange(vm, addr, count, need);
 	checkperm(vm, addr, count, need);
 }
 

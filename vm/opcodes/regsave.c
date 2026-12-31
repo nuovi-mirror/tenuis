@@ -13,6 +13,7 @@ static inline __attribute__((always_inline)) word regcount (struct vm *vm, word 
 	if (first > last) {
 		vm->error = VMERRFATAL;
 		vm->errcode = dbl ? VMERRCODEINVALDREG : VMERRCODEINVALREG;
+		faultargs(vm, first, dbl ? 0 : VMREGBADRANGE, 0);
 		vm->errmsg = "Invalid Register Range!";
 		error(vm);
 		return 0;
@@ -24,7 +25,7 @@ static inline __attribute__((always_inline)) word regcount (struct vm *vm, word 
 
 /* the whole block is checked before anything is moved */
 static inline __attribute__((always_inline)) void regblock (struct vm *vm, word addr, word words, byte need) {
-	checkrange(vm, addr, words);
+	checkrange(vm, addr, words, need);
 	checkperm(vm, addr, words, need);
 }
 
