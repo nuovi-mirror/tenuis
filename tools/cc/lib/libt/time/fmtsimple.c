@@ -8,7 +8,7 @@ const word __md[] = {
 };
 
 const byte *__dw[] = {
-	"Monday", "Tuesday", "Wednsday", 
+	"Monday", "Tuesday", "Wednesday", 
 	"Thursday", "Friday", "Saturady", "Sunday"
 };
 
