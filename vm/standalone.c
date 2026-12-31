@@ -34,7 +34,10 @@ int main(int argc, char **argv) {
 	}
 	fclose(f);
 
-	tenuis_init(vm, program, programsize);
+	if (tenuis_init(vm, program, programsize) != TENUIS_ERRCODE_NOERR) {
+		fprintf(stderr, "%s: failed to load %s\n", argv[0], argv[1]);
+		return 1;
+	}
 	tenuis_intadd_default(vm);
 	/* argv[0] of the program is its own path */
 	tenuis_setargs(vm, argc - 1, (const char *const *)(argv + 1));

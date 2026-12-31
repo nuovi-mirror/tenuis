@@ -48,20 +48,22 @@
 #define VMPERM_R 1u
 #define VMPERM_W 2u
 #define VMPERM_X 4u
-#define VMPERM_S 8u	/* staff memory: only touched in staff mode */
-#define VMNPERMS 4	/* R, W, X, S bitmaps */
-#define VMNDREGS 16	/* 64-bit (double word) registers: d0 - d15 */
+#define VMPERM_S 8u		/* staff memory: only touched in staff mode */
+#define VMNPERMS 4		/* R, W, X, S bitmaps */
+#define VMNDREGS 16		/* 64-bit (double word) registers: d0 - d15 */
 #define VMNINTERRUPTS 256	/* entries in the interrupt table */
-#define VMNFAULTS 8	/* entries in a fault vector table */
-#define VMNMEMMAPS 16	/* saved memory maps: IDs 0 - 15 */
+#define VMNFAULTS 8		/* entries in a fault vector table */
+#define VMNMEMMAPS 16		/* saved memory maps: IDs 0 - 15 */
 #define VMMEMMAPEXTENTS 256	/* extents in one memory map */
 
-typedef uint32_t word;
-typedef int32_t sword;
-typedef uint64_t dword;
-typedef int64_t sdword;
-typedef uint8_t byte;
-typedef int8_t sbyte;
+typedef uint8_t byte;		/* byte */
+typedef int8_t sbyte;		/* signed byte */
+typedef uint16_t hword;		/* half word */
+typedef int16_t shword;		/* signed half word */
+typedef uint32_t word;		/* word */
+typedef int32_t sword;		/* signed word */
+typedef uint64_t dword;		/* double word */
+typedef int64_t sdword;		/* signed double word */
 
 struct vm;
 struct vfs;
@@ -77,7 +79,7 @@ struct mmext {
 };
 
 struct memmap {
-	unsigned int n;		/* extents in use */
+	unsigned int n;			/* extents in use */
 	unsigned int cap;		/* extents allocated */
 	unsigned int hint;		/* extent that hit last; below n whenever n is not 0 */
 	struct mmext *ext;

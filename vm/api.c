@@ -5,6 +5,46 @@
 #include "vfs.h"
 #include "tenuis.h"
 #include "results.h"
+#include "inflate.h"
+
+/* largest program a gzip file may expand to */
+#define VMMAXIMAGEBYTES (256u << 20)
+
+static uint32_t be32 (const uint8_t *p) {
+	return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
+}
+
+static char *unpack (const char *program, unsigned long long size, unsigned long long *outsize) {
+	uint8_t header[VMHEADERWORDS * 4];
+	struct zstream *s = zstream_new(F_GZIP);
+	if (s == NULL) return NULL;
+
+	struct zbuf io = { (const uint8_t *)program, size, header, sizeof header };
+	uint8_t *image = NULL;
+
+	if (zstream_run(s, &io) < 0 || io.outlen != 0 || be32(header) != VMMAGIC) goto bad;
+
+	uint64_t bytes = ((uint64_t)VMHEADERWORDS + be32(header + 16) + be32(header + 20)) * 4;
+	if (bytes > VMMAXIMAGEBYTES) goto bad;
+
+	image = malloc(bytes);
+	if (image == NULL) goto bad;
+	memcpy(image, header, sizeof header);
+
+	io.out = image + sizeof header;
+	io.outlen = bytes - sizeof header;
+	/* the stream must end here, with the image full and no input left over */
+	if (zstream_run(s, &io) != Z_END || io.outlen != 0 || io.inlen != 0) goto bad;
+
+	zstream_free(s);
+	*outsize = bytes;
+	return (char *)image;
+
+bad:
+	zstream_free(s);
+	free(image);
+	return NULL;
+}
 
 tenuis *tenuis_new (void) {
 	return calloc(1, sizeof(tenuis));
@@ -22,9 +62,17 @@ int tenuis_init (tenuis *vm, const char *program, unsigned long long programsize
 
 	memset(vm, 0, sizeof(tenuis));
 
+	char *image = NULL;
+	if (programsize >= 2 && (unsigned char)program[0] == 0x1f && (unsigned char)program[1] == 0x8b) {
+		image = unpack(program, programsize, &programsize);
+		if (image == NULL) return TENUIS_ERRCODE_INVALUSE;
+		program = image;
+	}
+
 	int jret = setjmp(vm->exit);
 	if (jret == 0) proginit(vm, program, programsize);
-	else return TENUIS_ERRCODE_INTERNAL;
+	free(image);	/* proginit copies what it needs */
+	if (jret != 0) return TENUIS_ERRCODE_INTERNAL;
 	vm->results = results_new();
 	if (vm->results == NULL) return TENUIS_ERRCODE_INTERNAL;
 	return TENUIS_ERRCODE_NOERR;
