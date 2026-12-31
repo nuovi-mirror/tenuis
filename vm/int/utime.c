@@ -3,14 +3,14 @@
 #include <time.h>
 
 void int_utime (struct vm *vm) {
-	time_t ttime = time(NULL);
-
+	time_t now = time(NULL);
+	struct tm local;
+	localtime_r(&now, &local);
+	time_t ttime = timegm(&local);
 	dword vtime = (dword)ttime;
-	word vtime_high = (word)(ttime >> 32);
-	word vtime_low = (word)(ttime & 0xFFFFFFFFULL);
 
-	rstore(vm, 0, vtime_high);
-	rstore(vm, 1, vtime_low);
+	rstore(vm, 0, (word)(vtime >> 32));
+	rstore(vm, 1, (word)vtime);
 
 	return;
 }

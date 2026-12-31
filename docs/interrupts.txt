@@ -145,4 +145,4 @@ affected, although starting a timer (interrupt 11) is.
 
 19 - Get the UNIX EPOCH time
 	Writes the current UNIX epoch time (seconds), high into register 0 and
-	low into register 1.
+	low into register 1, offset by the local timezone difference.

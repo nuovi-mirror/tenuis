@@ -4,7 +4,12 @@
 
 void main (void) {
 	byte buff[128];
-	unsigned dword time = uepoch();
-	wordtostr(buff, 128, time);
+	struct timestruct tm;
+
+	unsigned dword epoch = uepoch();
+	uepochtotm(&tm, epoch);
+	tstostr(buff, 128, &tm);
+
 	sprint(buff);
+	return;
 }

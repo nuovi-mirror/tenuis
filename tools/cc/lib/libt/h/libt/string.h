@@ -3,7 +3,7 @@
 
 word lenofstr (const byte *str);
 bool copystr (const byte *src, byte *dst);
-word appendstr (byte *dst, const byte *src); /* XXX swapped internally; use src then dst */
+word appendstr (byte *dst, const byte *src);
 byte *strindex (const byte *p, byte c);
 bool, word cmpstr (const byte *a, const byte *b);
 
