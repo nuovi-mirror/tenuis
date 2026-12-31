@@ -3,6 +3,7 @@
 
 #define GFX_FBFMT_XRGB8888 1
 
+/* reasonable max window info */
 #define GFX_FBMAXW 3840
 #define GFX_FBMAXH 2160
 
