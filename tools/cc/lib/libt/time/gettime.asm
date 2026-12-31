@@ -1,6 +1,7 @@
-f_uepoch:		; unsigned dword uepoch (void);
+f_uepoch:		; unsigned dword uepoch (word type);
 	popr r2		; return address
 	popr r0		; not needed
+	popr r0		; word type
 			; context restore instruction not used
 			; here to save a register
 	intl 19		; get the UNIX epoch time, r0 high r1 low

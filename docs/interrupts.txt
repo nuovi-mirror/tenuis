@@ -143,6 +143,9 @@ affected, although starting a timer (interrupt 11) is.
 	At most 16 streams are open at once. Negative values are errors, as in
 	libsors/reducere.h.
 
-19 - Get the UNIX EPOCH time
-	Writes the current UNIX epoch time (seconds), high into register 0 and
-	low into register 1, offset by the local timezone difference.
+19 - Get a the time of day
+	returns the current time of day, the high in r0 and low in r1,
+	format specified by r0:
+
+		1 - UNIX epoch, no offset
+		2 - UNIX epoch, offset by the local time
