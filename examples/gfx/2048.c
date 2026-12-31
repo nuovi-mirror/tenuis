@@ -85,18 +85,18 @@ bool move (word dir) {
 
 void spawn (void) {
 	word empty[16];
-	word i, count, r;
-	bool b;
+	word i, count;
+	unsigned word a, b;
 
 	count = 0;
 	for (i = 0; i < 16; i++) if (board[i] == 0) empty[count++] = i;
 	if (count == 0) return;
-	b, r = fortuitus_uniform_biased(count);
-	declare(b, "failed to generate random data");
-	i = empty[r];
-	b, r = fortuitus_uniform_biased(10);
-	declare(b, "failed to generate random data");
-	board[i] = r ? 2 : 4;
+
+	a = fortuitus_uniform_biased_nofail(count);
+	b = fortuitus_uniform_biased_nofail(10);
+
+	i = empty[a];
+	board[i] = b ? 2 : 4;
 }
 
 bool stuck (void) {

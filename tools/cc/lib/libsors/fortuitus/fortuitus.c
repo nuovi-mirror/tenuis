@@ -33,3 +33,43 @@ bool, unsigned word fortuitus_uniform_biased (unsigned word upper) {
 
 	return(true, ((unsigned word)r % (unsigned word)upper));
 }
+
+unsigned word fortuitus_nofail (void) {
+	bool b;
+	unsigned word x;
+
+	while (true) {
+		b, x = fortuitus();
+		if (b) break;
+	}
+
+	return(x);
+}
+
+unsigned word fortuitus_uniform_nofail (unsigned word upper) {
+	bool b;
+	unsigned word x;
+
+	if (upper < 2) return(1);
+
+	while (true) {
+		b, x = fortuitus_uniform(upper);
+		if (b) break;
+	}
+
+	return(x);
+}
+
+unsigned word fortuitus_uniform_biased_nofail (unsigned word upper) {
+	bool b;
+	unsigned word x;
+
+	if (upper < 2) return(1);
+
+	while (true) {
+		b, x = fortuitus_uniform_biased(upper);
+		if (b) break;
+	}
+
+	return(x);
+}
