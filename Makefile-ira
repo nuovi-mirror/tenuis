@@ -1,0 +1,24 @@
+IRA_IRACC_OBJS = \
+	${OBJDIR}/tools/ira/cc/iracc.o 
+
+IRA_IRACC_SRCS = \
+	tools/ira/cc/iracc.c
+
+iracc: ${IRA_IRACC_OBJS} ${OBJDIR}/tools/ira ${OUT}
+	${FABER} ${FFLAGS} ${FFLAGS_IRA} -o bin/iracc ${IRA_IRACC_OBJS}
+
+ira: iracc
+
+${OBJDIR}/tools/ira/cc/:
+	mkdir -p ${OBJDIR}/tools/ira/
+	mkdir -p ${OBJDIR}/tools/ira/cc/
+
+${OUT}:
+	mkdir -p ${OUT}
+
+.for src in ${IRA_IRACC_SRCS}
+${OBJDIR}/${src:R}.o: ${src} ${OBJDIR}/tools/ira/cc/
+	${FABER} ${FFLAGS} ${FFLAGS_IRA} -c ${src} -o ${.TARGET}
+.endfor
+
+${OBJDIR}/tools/ira/cc/iracc.o: tools/ira/h/iracc.h

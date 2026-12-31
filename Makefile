@@ -1,6 +1,12 @@
 CC = cc
+CFLAGS = -O2 -pipe -Wall -Wextra -Ih
 LDFLAGS = -flto
-CFLAGS = -O2 -pipe -Wall -Wextra -Ih ${LDFLAGS}
+
+FABER = faber
+FFLAGS = -O2 -std=tenuis
+
+FFLAGS_IRA = -Itools/ira/h/
+
 OBJDIR = ${.CURDIR}/objs
 OUT = ${.CURDIR}/bin
 LIBDIR = ${.CURDIR}/lib
@@ -25,7 +31,7 @@ CFLAGS += -DUNSAFE_REGS
 ${OUT}:
 	mkdir -p ${OUT}
 
-all: lib static shared vm as disas cc extra ${OUT}
+all: lib static shared vm as disas cc ira extra ${OUT}
 
 extra: ${OUT}
 	cp tools/misc/asappnd.awk bin/asappnd
@@ -38,3 +44,4 @@ clean:
 include Makefile-vm
 include Makefile-as
 include Makefile-cc
+include Makefile-ira

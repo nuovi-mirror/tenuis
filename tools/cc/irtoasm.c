@@ -855,118 +855,100 @@ long item_weight (Fn *f, int x) {
 	return x == -1 ? RA_WEIGHT : f->kw[-2 - x];
 }
 
+/* one thing wanting a register: local or constant x of function fn */
+typedef struct Want {
+	long weight;
+	int fn, x;	/* x as for item_weight; seq keeps the sort stable */
+	int seq;
+} Want;
+
+static int want_cmp (const void *a, const void *b) {
+	const Want *x = a, *y = b;
+
+	if (x->weight != y->weight) return x->weight > y->weight ? -1 : 1;
+	return x->seq - y->seq;
+}
+
 void plan_regs (void) {
-	Fn **order;
-	int i, j, k, nord = 0;
+	Want *w;
+	unsigned long long *taken;
+	unsigned *dtaken;
+	unsigned char *rel;
+	int i, j, n = 0, total = 0;
 
 	for (i = 0; i < nfns; i++) fns[i]->ra_reg = -1;
 	if (!regalloc) return;
-	order = xmalloc((unsigned long)(nfns + 1) * sizeof *order);
 	for (i = 0; i < nfns; i++) {
 		Fn *f = fns[i];
 
 		if (!f->defined || !f->hasbody || f->last < f->first) continue;
 		plan_uses(f);
 		plan_live(f);
-		f->wtotal = RA_WEIGHT;
-		for (k = 0; k < f->nl; k++) f->wtotal += f->lw[k];
-		order[nord++] = f;
-	}
-	/* the busiest functions choose first */
-	for (i = 1; i < nord; i++) {
-		Fn *f = order[i];
-
-		for (j = i; j > 0 && order[j - 1]->wtotal < f->wtotal; j--) order[j] = order[j - 1];
-		order[j] = f;
-	}
-	for (i = 0; i < nord; i++) {
-		Fn *f = order[i];
-		unsigned long long taken = 0;
-		int *idx = xmalloc((unsigned long)(f->nl + f->nk + 1) * sizeof *idx);
-		/* idx: a local's number, -1 for the return address, -2 - m for constant m */
-		int ni = 0;
-
-		for (j = 0; j < nfns; j++) {
-			Fn *g = fns[j];
-
-			if (g != f && g->planned && (reach(f, g) || reach(g, f))) taken |= g->mask;
-		}
-		for (k = 0; k < f->nl; k++)
-			if (f->lw[k] > 0 && !f->ldw[k]) idx[ni++] = k;
-		idx[ni++] = -1;
-		for (k = 0; k < f->nk; k++) idx[ni++] = -2 - k;
-		for (j = 1; j < ni; j++) {		/* most used first */
-			int x = idx[j];
-			long wx = item_weight(f, x);
-
-			for (k = j; k > 0 && item_weight(f, idx[k - 1]) < wx; k--)
-				idx[k] = idx[k - 1];
-			idx[k] = x;
-		}
 		f->mask = 0;
-		{
-			int avail = REG_LAST - REG_FIRST + 1 - __builtin_popcountll(taken);
-			/* XXX read the other XXX-marked note later on double register allocation
-			 * cap = avail > 16 ? avail / 2 : avail;
-			 */
-			int cap = avail;
-
-			if (ni > cap) ni = cap;
-		}
-		for (j = 0; j < ni; j++) {
-			int r;
-
-			for (r = REG_FIRST; r <= REG_LAST; r++)
-				if (!((taken | f->mask) >> r & 1)) break;
-			if (r > REG_LAST) break;
-			f->mask |= 1ULL << r;
-			if (idx[j] == -1) f->ra_reg = r;
-			else if (idx[j] < 0) f->kreg[-2 - idx[j]] = r;
-			else f->lreg[idx[j]] = r;
-		}
-		{
-			unsigned dtaken = 0;
-			int dn = 0, avail, cap;
-			int *didx = xmalloc((unsigned long)(f->nl + 1) * sizeof *didx);
-
-			for (j = 0; j < nfns; j++) {
-				Fn *g = fns[j];
-
-				if (g != f && g->planned && (reach(f, g) || reach(g, f))) dtaken |= g->dmask;
-			}
-			for (k = 0; k < f->nl; k++)
-				if (f->lw[k] > 0 && f->ldw[k]) didx[dn++] = k;
-			for (j = 1; j < dn; j++) {		/* most used first */
-				int x = didx[j];
-
-				for (k = j; k > 0 && f->lw[didx[k - 1]] < f->lw[x]; k--) didx[k] = didx[k - 1];
-				didx[k] = x;
-			}
-			f->dmask = 0;
-			avail = DREG_LAST - DREG_FIRST + 1 - __builtin_popcount(dtaken);
-			/* XXX this was added a while ago and i cannot remember why
-			 * i think it was to avoid shuffling around function calls before
-			 * cross-function allocation was good or to save registers in 
-			 * call-heavy code
-			 * cap = avail > 8 ? avail / 2 : avail;
-			 */
-			cap = avail; /* XXX the replacement, believed to be faster */
-			if (dn > cap) dn = cap;
-			for (j = 0; j < dn; j++) {
-				int r;
-
-				for (r = DREG_FIRST; r <= DREG_LAST; r++)
-					if (!((dtaken | f->dmask) >> r & 1)) break;
-				if (r > DREG_LAST) break;
-				f->dmask |= 1u << r;
-				f->lreg[didx[j]] = r;
-			}
-			free(didx);
-		}
+		f->dmask = 0;
 		f->planned = 1;
-		free(idx);
+		total += f->nl + f->nk + 1;
 	}
-	free(order);
+
+	rel = xmalloc((unsigned long)nfns * (unsigned long)nfns + 1);
+	for (i = 0; i < nfns; i++)
+		for (j = 0; j < nfns; j++)
+			rel[i * nfns + j] = i != j && fns[i]->planned && fns[j]->planned &&
+			    (reach(fns[i], fns[j]) || reach(fns[j], fns[i]));
+
+	w = xmalloc((unsigned long)(total + 1) * sizeof *w);
+	for (i = 0; i < nfns; i++) {
+		Fn *f = fns[i];
+		int x;
+
+		if (!f->planned) continue;
+		/* locals, then the return address, then constants */
+		for (x = 0; x < f->nl + 1 + f->nk; x++) {
+			int item = x < f->nl ? x : x == f->nl ? -1 : -2 - (x - f->nl - 1);
+
+			if (item >= 0 && f->lw[item] <= 0) continue;
+			w[n].fn = i;
+			w[n].x = item;
+			w[n].seq = n;
+			w[n].weight = item_weight(f, item);
+			n++;
+		}
+	}
+	qsort(w, (size_t)n, sizeof *w, want_cmp);
+
+	taken = xmalloc((unsigned long)(nfns + 1) * sizeof *taken);
+	dtaken = xmalloc((unsigned long)(nfns + 1) * sizeof *dtaken);
+	memset(taken, 0, (unsigned long)(nfns + 1) * sizeof *taken);
+	memset(dtaken, 0, (unsigned long)(nfns + 1) * sizeof *dtaken);
+
+	for (i = 0; i < n; i++) {
+		int fn = w[i].fn, x = w[i].x, r;
+		int dbl = x >= 0 && fns[fn]->ldw[x];
+		Fn *f = fns[fn];
+
+		if (dbl) {
+			for (r = DREG_FIRST; r <= DREG_LAST; r++)
+				if (!((dtaken[fn] | f->dmask) >> r & 1)) break;
+			if (r > DREG_LAST) continue;
+			f->dmask |= 1u << r;
+			for (j = 0; j < nfns; j++)
+				if (rel[fn * nfns + j]) dtaken[j] |= 1u << r;
+		} else {
+			for (r = REG_FIRST; r <= REG_LAST; r++)
+				if (!((taken[fn] | f->mask) >> r & 1)) break;
+			if (r > REG_LAST) continue;
+			f->mask |= 1ULL << r;
+			for (j = 0; j < nfns; j++)
+				if (rel[fn * nfns + j]) taken[j] |= 1ULL << r;
+		}
+		if (x == -1) f->ra_reg = r;
+		else if (x < 0) f->kreg[-2 - x] = r;
+		else f->lreg[x] = r;
+	}
+	free(taken);
+	free(dtaken);
+	free(rel);
+	free(w);
 }
 
 
@@ -1386,7 +1368,7 @@ void branch (const char *lab, Opnd a, const char *op, Opnd b) {
 		return;
 	}
 	ra = rd(a, 1);
-	if (b.lit) {
+	if (b.lit && const_reg(b.text) < 0) {
 		ins("%sll r%d, %s, %s", jump, ra, b.text, lab);
 	} else {
 		rb = rd(b, 2);

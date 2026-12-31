@@ -6,10 +6,10 @@ a Make build system. To compile an ira program, use the ira compiler
 to compile the source code into Tenuis IR, then use the Tenuis compiler
 pipeline with faber to compile this into Tenuis machine code, eg.
 
-	% make # compile iracc
-	% tenuis bin/iracc <file.ira >file.ir # compile the program
-	% faber -Ih file.ir runtime/include.c # compile to Tenuis machine code
-	% tenuis a.out # run the compiled program	
+	% make iracc 				# compile iracc
+	% tenuis iracc <file.ira >file.ir 	# compile the program
+	% faber -Itools/ira/h Itools/ira/ file.ir tools/iraruntime/include.c 	
+						# compile to Tenuis machine code
+	% tenuis a.out 				# run the compiled program	
 
-currently, this is a basic proof of concept, being transitioned into
-something usable
+from the root directory of the repo.
