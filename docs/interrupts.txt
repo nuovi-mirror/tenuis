@@ -116,18 +116,28 @@ affected, although starting a timer (interrupt 11) is.
 	big-endian. The vm program exits with the first word of the
 	first result.
 
-15 - Graphics info (only when built with GFX=1)
-	Returns width in register 0, height in register 1, pitch in
-	words in register 2 and the pixel format in register 3 (1 is
-	XRGB8888, one pixel per word). All are 0 if no window could be
-	opened. The window is opened on the first use of 15 or 16. Call
-	again to follow a resize.
+15 - Graphics info
+	Returns an array of registers, each defined as
 
-16 - Present framebuffer (only when built with GFX=1)
+		r0: current window width
+		r1: current window height
+		r2: current window pitch
+		r3: framebuffer format, being
+			1 - XRGB8888
+		r4: max window width
+		r5: max window height
+
+	The window is first opened on calls of this interrupt.
+	All entries are 0 if a window could not be opened.
+	The interrupt will be invalid if this is not supported.
+
+16 - Present framebuffer
 	Draws the buffer at the word address in register 0, using the
 	size last reported by interrupt 15. Returns 0 in register 0 on
 	success and 1 on failure. The window only changes on this
 	interrupt. Closing the window ends the VM process.
+
+	The interrupt will be invalid if this is not supported.
 
 17 - Read from input (bytes, no echo)
 	Same as interrupt 4, but does not echo, and Ctrl-D is read as
