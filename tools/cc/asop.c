@@ -124,6 +124,7 @@ void regen (Ln *l) {
 	int i;
 
 	bputc(&b, '\t');
+	if (l->vol) bputs(&b, "volatile ");
 	bputs(&b, l->op);
 	for (i = 0; i < l->nargs; i++) {
 		bputs(&b, i ? ", " : " ");
@@ -197,6 +198,11 @@ int lex (char *s, Lex *x) {
 		if (!*p) return 1;
 	}
 
+	if (!strncmp(p, "volatile", 8) && isspace((unsigned char)p[8])) {
+		x->vol = 1;
+		p = trim(p + 8);
+	}
+
 	for (e = p; *e && !isspace((unsigned char)*e); e++) ;
 	x->op = p;
 	if (*e) *e++ = 0;
@@ -239,6 +245,7 @@ void set_args (Ln *l, Lex *x) {
 	l->nargs = x->nargs;
 	for (i = 0; i < x->nargs; i++) l->arg[i] = xstrdup(x->arg[i]);
 	l->cmt = x->cmt;
+	l->vol = x->vol;
 }
 
 void parse_line (char *text, int *in_data) {
@@ -281,7 +288,7 @@ void parse_line (char *text, int *in_data) {
 }
 
 int is (Ln *l, const char *op, int nargs) {
-	return l->kind == K_INSN && !strcmp(l->op, op) && l->nargs == nargs;
+	return l->kind == K_INSN && !l->vol && !strcmp(l->op, op) && l->nargs == nargs;
 }
 
 /* the instruction before/after line i, if only comments lie between */
@@ -300,7 +307,7 @@ int next_ins (Ln **l, int n, int i) {
 }
 
 int push_opnd (Ln *l, Opnd *o) {
-	if (l->kind != K_INSN || l->nargs != 1) return 0;
+	if (l->kind != K_INSN || l->vol || l->nargs != 1) return 0;
 	if (!strcmp(l->op, "pushl")) o->kind = 'l';
 	else if (!strcmp(l->op, "pushh")) o->kind = 'h';
 	else if (!strcmp(l->op, "pushr") && isreg(l->arg[0])) o->kind = 'r';
@@ -310,7 +317,7 @@ int push_opnd (Ln *l, Opnd *o) {
 }
 
 int pop_opnd (Ln *l, Opnd *o) {
-	if (l->kind != K_INSN || l->nargs != 1) return 0;
+	if (l->kind != K_INSN || l->vol || l->nargs != 1) return 0;
 	if (!strcmp(l->op, "poph")) o->kind = 'h';
 	else if (!strcmp(l->op, "popr") && isreg(l->arg[0])) o->kind = 'r';
 	else return 0;
@@ -1177,7 +1184,7 @@ const char *index_update (Ln *l, const char *i, char **k, int *kind) {
 	const char *how;
 	char *b;
 
-	if (l->dead || l->kind != K_INSN) return NULL;
+	if (l->dead || l->vol || l->kind != K_INSN) return NULL;
 	if ((is(l, "incr", 1) || is(l, "decr", 1)) && reg_eq(l->arg[0], i)) {
 		*k = xstrdup(l->op[0] == 'i' ? "1" : "-1");
 		*kind = 'l';
@@ -1203,7 +1210,7 @@ int passes_index (Ln *l, const char *i) {
 	static const char *ok[] = { "add", "sub", "mul", "and", "or", "xor", NULL };
 	int k, j;
 
-	if (l->kind != K_INSN || l->nargs != 3) return 0;
+	if (l->kind != K_INSN || l->vol || l->nargs != 3) return 0;
 	for (k = 0; ok[k]; k++)
 		if (!strncmp(l->op, ok[k], strlen(ok[k]))) break;
 	if (!ok[k] || strchr(l->op + strlen(ok[k]), 'h')) return 0;

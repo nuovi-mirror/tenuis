@@ -221,6 +221,17 @@ Instr *newinstr (int kind, const char *line) {
 	return in;
 }
 
+/* drop a leading "Volatile" token; 1 if there was one */
+static int take_volatile (Toks *t) {
+	char *first;
+
+	if (t->n < 2 || strcmp(t->v[0], "Volatile")) return 0;
+	first = t->v[0];
+	memmove(t->v, t->v + 1, (unsigned long)(t->n - 1) * sizeof *t->v);
+	t->v[--t->n] = first;	/* parked in the spare slot, so the token is not lost */
+	return 1;
+}
+
 int add_local (Fn *f, const char *name, char *type, int param) {
 	Local *l;
 
@@ -490,6 +501,12 @@ int line_unsafe (Toks *t) {
 	return 0;
 }
 
+static int opd_volatile (Fn *f, Opd *o) {
+	if (o->lit) return 0;
+	if (o->loc >= 0) return f->loc[o->loc].vol;
+	return tab_get(&vtab, o->text) >= 0;
+}
+
 Fn *fn_parse (char **lines, int n) {
 	Fn *f = xmalloc(sizeof *f);
 	Toks t = {0};
@@ -512,7 +529,10 @@ Fn *fn_parse (char **lines, int n) {
 	for (i = 1; i < n - 1; i++) {
 		int from;
 
+		int vol, loc;
+
 		tokenize(lines[i], &t);
+		vol = take_volatile(&t);
 		if (line_unsafe(&t)) {
 			if (stats) fprintf(stderr, "irop: %s: left alone, uses DWords or Doubles: %s\n", f->name, lines[i]);
 			return NULL;
@@ -520,18 +540,25 @@ Fn *fn_parse (char **lines, int n) {
 		if (t.n < 3 || strcmp(t.v[0], "Define")) continue;
 		from = !strcmp(t.v[1], "Constant") ? 2 : 1;
 		if (t.n - 1 - from < 1) return NULL;
-		if (add_local(f, t.v[t.n - 1], joinn(&t, from, t.n - 1), 0) < 0) return NULL;
+		if ((loc = add_local(f, t.v[t.n - 1], joinn(&t, from, t.n - 1), 0)) < 0) return NULL;
+		f->loc[loc].vol = vol;
 	}
 	for (i = 1; i < n - 1; i++) {
 		Instr *in;
+		int vol, k;
 
 		tokenize(lines[i], &t);
+		vol = take_volatile(&t);
 		if (t.n == 0) continue;
 		in = parse(f, lines[i], &t);
 		if (!in) {
 			if (stats) fprintf(stderr, "irop: %s: left alone, cannot read: %s\n", f->name, lines[i]);
 			return NULL;
 		}
+		/* an operation on a Volatile variable is Volatile too */
+		for (k = 0; k < nreads(in); k++) vol |= opd_volatile(f, rslot(in, k));
+		for (k = 0; k < nwrites(in); k++) vol |= opd_volatile(f, wslot(in, k));
+		in->vol = vol && in->kind != K_DEFINE;
 		fn_push(f, in);
 	}
 	return f;
@@ -849,7 +876,7 @@ void find_konst (Fn *f) {
 
 		if (in->dead) continue;
 		if (in->kind == K_LABEL || in->kind == K_GOTO || in->kind == K_BRANCH || in->kind == K_RETURN) break;
-		if (in->kind == K_MOVE && in->src[0].lit && in->dst.loc >= 0 && f->loc[in->dst.loc].writes == 1) {
+		if (in->kind == K_MOVE && !in->vol && in->src[0].lit && in->dst.loc >= 0 && f->loc[in->dst.loc].writes == 1) {
 			f->loc[in->dst.loc].konst = 1;
 			f->loc[in->dst.loc].kval = in->src[0];
 		}
@@ -867,6 +894,12 @@ int pass_fwd (Fn *f) {
 		if (in->dead || in->kind == K_DEFINE) continue;
 		if (in->kind == K_LABEL) {
 			facts_reset(f);
+			continue;
+		}
+		if (in->vol) {		/* left as written, and nothing is learned from it */
+			for (k = 0; k < nwrites(in); k++)
+				if (wslot(in, k)->loc >= 0) facts_kill(f, wslot(in, k)->loc);
+			if (in->kind == K_GOTO || in->kind == K_RETURN) facts_reset(f);
 			continue;
 		}
 		for (k = 0; k < nreads(in); k++)
@@ -922,6 +955,7 @@ int pass_coalesce (Fn *f) {
 		for (j = i - 1; j >= 0 && f->v[j]->dead; j--) ;
 		if (j < 0) continue;
 		p = f->v[j];
+		if (m->vol || p->vol) continue;
 		for (k = 0; k < nwrites(p); k++)
 			if (wslot(p, k)->loc == t) {
 				w = k;
@@ -950,6 +984,7 @@ int pass_coalesce (Fn *f) {
 int removable (Fn *f, Instr *in) {
 	int k;
 
+	if (in->vol) return 0;
 	switch (in->kind) {
 	case K_MOVE: case K_UN: case K_CONVERT: case K_COMPARE: case K_STRING: case K_ADDR:
 		break;
@@ -1001,7 +1036,7 @@ int pass_dce (Fn *f) {
 		Instr *in = f->v[i];
 		int dropped = 0, all = 1;
 
-		if (in->dead || in->kind != K_CALL) continue;
+		if (in->dead || in->vol || in->kind != K_CALL) continue;
 		for (k = 0; k < in->ncdst; k++) {
 			Opd *o = &in->cdst[k];
 
@@ -1024,7 +1059,7 @@ int pass_dce (Fn *f) {
 
 		if (in->dead || in->kind != K_DEFINE) continue;
 		l = tab_get(&f->ltab, in->name);
-		if (l >= 0 && f->loc[l].reads == 0 && f->loc[l].writes == 0) {
+		if (l >= 0 && !f->loc[l].vol && f->loc[l].reads == 0 && f->loc[l].writes == 0) {
 			in->dead = 1;
 			changed++;
 		}
@@ -1156,7 +1191,7 @@ int pass_fuse (Fn *f) {
 		uword c1, c2, c;
 		int op, r, mem, readv = 0, ok = 1;
 
-		if (!const_form(in, &v, &c2) || !word_like(f, v)) continue;
+		if (in->vol || !const_form(in, &v, &c2) || !word_like(f, v)) continue;
 		vv = *v;
 		mem = vv.loc < 0;
 		for (j = i - 1; j >= 0 && i - j <= FUSE_WINDOW; j--) {	/* what made v */
@@ -1170,7 +1205,7 @@ int pass_fuse (Fn *f) {
 			}
 			if (touches(q, &vv, 0)) readv = 1;
 		}
-		if (!p || nwrites(p) != 1 || !const_form(p, &x, &c1)) continue;
+		if (!p || p->vol || nwrites(p) != 1 || !const_form(p, &x, &c1)) continue;
 		if (!same_var(&p->dst, &vv)) continue;
 		xx = *x;
 		if (xx.loc < 0) mem = 1;
@@ -1258,12 +1293,12 @@ int pass_cfg (Fn *f) {
 	for (i = 0; i < n; i++) {
 		if (f->v[i]->kind != K_LABEL) continue;
 		for (j = i + 1; j < n && (f->v[j]->kind == K_LABEL || f->v[j]->kind == K_DEFINE); j++) ;
-		if (j < n && f->v[j]->kind == K_GOTO) tgt[i] = tab_get(&lt, f->v[j]->label);
+		if (j < n && f->v[j]->kind == K_GOTO && !f->v[j]->vol) tgt[i] = tab_get(&lt, f->v[j]->label);
 	}
 	for (i = 0; i < n; i++) {
 		Instr *in = f->v[i];
 
-		if (!is_jump(in)) continue;
+		if (!is_jump(in) || in->vol) continue;
 		k = tab_get(&lt, in->label);
 		for (steps = 0; tgt[k] >= 0 && steps < n; steps++) k = tgt[k];
 		if (steps >= n) continue;				/* goto-only cycle */
@@ -1278,7 +1313,7 @@ int pass_cfg (Fn *f) {
 	for (i = 0; i < n; i++) {
 		Instr *in = f->v[i];
 
-		if (in->dead || !is_jump(in)) continue;
+		if (in->dead || in->vol || !is_jump(in)) continue;
 		for (j = i + 1; j < n; j++) {
 			Instr *x = f->v[j];
 
@@ -1292,7 +1327,7 @@ int pass_cfg (Fn *f) {
 		}
 		if (in->kind != K_BRANCH) continue;
 		for (j = i + 1; j < n && (f->v[j]->dead || f->v[j]->kind == K_DEFINE); j++) ;
-		if (j >= n || f->v[j]->kind != K_GOTO) continue;
+		if (j >= n || f->v[j]->kind != K_GOTO || f->v[j]->vol) continue;
 		for (k = j + 1; k < n; k++) {
 			Instr *x = f->v[k];
 
@@ -1327,7 +1362,7 @@ int pass_cfg (Fn *f) {
 		}
 	}
 	for (i = 0; i < n; i++) {
-		if (reach[i] || f->v[i]->dead || f->v[i]->kind == K_DEFINE) continue;
+		if (reach[i] || f->v[i]->vol || f->v[i]->dead || f->v[i]->kind == K_DEFINE) continue;
 		f->v[i]->dead = 1;
 		changed++;
 	}
@@ -1582,6 +1617,12 @@ int pass_unroll (Fn *f) {
 
 		if (!find_loop(f, &lt, j, &lp)) continue;
 		if (lp.shape != LP_PLAIN && !lp.entries) lp.trips = trip_count(f, &lp);
+		{
+			int v;
+
+			for (v = lp.head; v <= lp.back && !f->v[v]->vol; v++) ;
+			if (v <= lp.back) continue;
+		}
 		if (lp.trips == 0) continue;			/* never runs */
 		if ((mode = unroll_mode(&lp, &copies)) < 0) continue;
 		if (unroll_max >= 0 && unrolled >= unroll_max) {
@@ -1636,7 +1677,7 @@ int eval_run (Fn *f, Tab *lt, int head, int back, uword *val, char *known, char 
 		uword a, b, r = 0;
 		int taken;
 
-		if (++steps > EVAL_STEPS || --eval_budget < 0) return -1;
+		if (in->vol || ++steps > EVAL_STEPS || --eval_budget < 0) return -1;
 		if (in->kind == K_LABEL || in->kind == K_DEFINE) { pc++; continue; }
 		if (in->kind == K_GOTO || in->kind == K_BRANCH) {
 			taken = 1;
@@ -1773,6 +1814,10 @@ int pass_reload (Fn *f) {
 		Avail cur;
 		int found = -1, record = 0;
 
+		if (in->vol) {
+			FORGET();
+			continue;
+		}
 		if (in->dead || in->kind == K_DEFINE || in->kind == K_BRANCH) continue;
 		if (in->kind != K_MOVE && in->kind != K_BIN && in->kind != K_UN &&
 		    in->kind != K_CONVERT && in->kind != K_COMPARE && in->kind != K_LOAD) {
@@ -1975,10 +2020,11 @@ int fn_size (Fn *f) {
 /* top level: variables are remembered for their types; functions are optimized */
 
 void note_global (Toks *t) {
-	int from;
+	int from, vol = take_volatile(t);
 
 	if (t->n < 3 || (strcmp(t->v[0], "Define") && strcmp(t->v[0], "External"))) return;
 	if (!strcmp(t->v[1], "Function")) return;
+	if (vol) tab_put(&vtab, t->v[t->n - 1], 1);
 	from = !strcmp(t->v[1], "Constant") ? 2 : 1;
 	if (t->n - 1 - from < 1) return;
 	if (ngtype == cgtype) {

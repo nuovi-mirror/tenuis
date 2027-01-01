@@ -6,6 +6,36 @@
 #include "helper.h"
 #include "irtoasm.h"
 
+static int is_vol (const char *name) {
+	int i;
+
+	for (i = 0; i < nvnames; i++)
+		if (!strcmp(vnames[i], name)) return 1;
+	return 0;
+}
+
+static void strip_volatile (void) {
+	int i;
+
+	lvol = xmalloc((unsigned long)nlines);
+	memset(lvol, 0, (unsigned long)nlines);
+	for (i = 0; i < nlines; i++) {
+		char *s = lines[i] + strspn(lines[i], " \t"), *end, *name;
+
+		if (strncmp(s, "Volatile ", 9)) continue;
+		lvol[i] = 1;
+		memset(s, ' ', 9);
+		s += 9;
+		if (strncmp(s, "Define ", 7) && strncmp(s, "External ", 9)) continue;
+		for (end = s + strlen(s); end > s && isspace((unsigned char)end[-1]); end--) ;
+		for (name = end; name > s && !isspace((unsigned char)name[-1]); name--) ;
+		vnames = xrealloc(vnames, (unsigned long)(nvnames + 1) * sizeof *vnames);
+		vnames[nvnames] = xmalloc((unsigned long)(end - name) + 1);
+		memcpy(vnames[nvnames], name, (unsigned long)(end - name));
+		vnames[nvnames++][end - name] = 0;
+	}
+}
+
 /* text in */
 void read_input (void) {
 	Buf b = {0};
@@ -27,6 +57,7 @@ void read_input (void) {
 		if (!e) break;
 		p = e + 1;
 	}
+	strip_volatile();
 }
 
 void tfree (Toks *t) {
@@ -90,6 +121,18 @@ int is_number (const char *s) {
 }
 
 /* text out */
+static int names_volatile (const char *s) {
+	int i;
+
+	while (*s) {
+		size_t n = strcspn(s, " ,\t");
+
+		for (i = 0; n && i < nvlabels; i++)
+			if (strlen(vlabels[i]) == n && !memcmp(vlabels[i], s, n)) return 1;
+		s += n ? n : 1;
+	}
+	return 0;
+}
 
 void ins (const char *fmt, ...) {
 	char buf[256];
@@ -103,7 +146,7 @@ void ins (const char *fmt, ...) {
 	p = strchr(buf, ' ');
 	if (p) for (ops = 1; *p; p++) if (*p == ',') ops++;
 	ncode += 1 + (unsigned long)ops;	/* the opcode and its operands */
-	bprintf(&code, "\t%s\n", buf);
+	bprintf(&code, "\t%s%s\n", vline || names_volatile(buf) ? "volatile " : "", buf);
 }
 
 void label (const char *l) {
@@ -238,6 +281,10 @@ Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type, int u
 	s = xmalloc(sizeof *s);
 	s->name = xstrdup(name);
 	s->label = mklabel(prefix, name);
+	if (is_vol(name)) {
+		vlabels = xrealloc(vlabels, (unsigned long)(nvlabels + 1) * sizeof *vlabels);
+		vlabels[nvlabels++] = s->label;
+	}
 	s->type = type;
 	s->uns = uns;
 	s->reg = -1;
@@ -246,7 +293,7 @@ Sym *sym_add (SymTab *tab, const char *prefix, const char *name, int type, int u
 		int k = fn_local(cur, name);
 
 		if (k >= 0) {
-			s->reg = cur->lreg[k];
+			s->reg = is_vol(name) ? -1 : cur->lreg[k];
 			s->used = cur->lw[k] > 0;
 		}
 	}
@@ -519,7 +566,7 @@ void prescan (void) {
 		op = t.v[0];
 		if (!strcmp(op, "Function") || !strcmp(op, "Initialize")) inbody = 1;
 		else if (!strcmp(op, "Finish")) inbody = 0;
-		if (!inbody && t.n > 3 && !strcmp(op, "Define") && !strcmp(t.v[1], "Constant")) {
+		if (!inbody && !lvol[i] && t.n > 3 && !strcmp(op, "Define") && !strcmp(t.v[1], "Constant")) {
 			gconst = xrealloc(gconst, (unsigned long)(ngconst + 1) * sizeof *gconst);
 			gconst[ngconst++] = xstrdup(t.v[t.n - 1]);
 		}
@@ -2265,13 +2312,6 @@ char *emit_start (void) {
 	return l0;
 }
 
-/* "Offset p By i -> .t" followed by loads and stores through .t can use the
- * indexed instructions, with no address computed at all. that holds if .t is
- * used for nothing else, and p and i still have their values at each use */
-
-Indexed *ixv;
-int nix, cix;
-
 void forget_indexed (void) {
 	nix = 0;
 }
@@ -2316,7 +2356,8 @@ int can_index (const char *tmp) {
 			Opnd p = opnd(t.v[1]), x = opnd(t.v[3]);
 
 			/* a literal index gains nothing */
-			if (p.lit || x.lit || x.isd || p.sym->type != dst(tmp)->type ||
+			if (lvol[i] || is_vol(t.v[1]) || is_vol(t.v[3]) ||
+			    p.lit || x.lit || x.isd || p.sym->type != dst(tmp)->type ||
 			    x.sym->type == T_BPTR || waddr(x.sym->type) || is64(x.sym->type)) {
 				ok = 0;
 				break;
@@ -2387,6 +2428,7 @@ int parse_sum (Toks *t, char **a, char **k, const char **how) {
 		x = opnd(t->v[1]);
 		y = opnd(t->v[3]);
 		if (!plain_word(x) || !plain_word(y) || (x.lit && y.lit)) return 0;
+		if (is_vol(t->v[1]) || is_vol(t->v[3])) return 0;
 		*a = xstrdup(t->v[x.lit ? 3 : 1]);
 		*k = xstrdup(t->v[x.lit ? 1 : 3]);
 		return 1;
@@ -2398,6 +2440,7 @@ int parse_sum (Toks *t, char **a, char **k, const char **how) {
 		if (x.lit || !y.lit || !plain_word(x)) return 0;
 		/* only plain decimal can be negated here */
 		if (strspn(t->v[1], "0123456789") != strlen(t->v[1])) return 0;
+		if (is_vol(t->v[3])) return 0;
 		snprintf(num, sizeof num, "-%s", t->v[1]);
 		*how = "add";
 		*a = xstrdup(t->v[3]);
@@ -2462,7 +2505,7 @@ int can_sum (const char *x) {
 		if (t.n == 0 || !strcmp(t.v[0], "Define")) continue;
 		for (j = 1; j < t.n; j++) uses += !strcmp(t.v[j], x);
 		if (!uses) continue;
-		if (uses == 1 && !strcmp(t.v[t.n - 1], x) && parse_sum(&t, &a, &k, &how)) {
+		if (uses == 1 && !lvol[i] && !strcmp(t.v[t.n - 1], x) && parse_sum(&t, &a, &k, &how)) {
 			sums++;
 			ok = strcmp(a, x) && strcmp(k, x) && sum_reaches(i, x, a, k);
 		} else if (uses == 1 && !strcmp(t.v[0], "Offset") && t.n == 6 && !strcmp(t.v[3], x)) {
@@ -2593,7 +2636,9 @@ void gen (void) {
 			cur = NULL;
 		} else if (infn) {
 			comment(lines[i]);
+			vline = lvol[i];
 			if (!try_sum(&t) && !try_index(&t)) stmt(&t);
+			vline = 0;
 		} else {
 			fail("'%s' outside of a function", op);
 		}

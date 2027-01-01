@@ -18,8 +18,6 @@ cover what is left out from the standard C library.
 			left out since it is hard to implement due to the way
 			the toolchain links in code.
 
-		volatile - For a replacement, view document 03.
-
 	Specials:
 
 		Returning structs by value - Return a pointer instead

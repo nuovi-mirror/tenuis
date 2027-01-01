@@ -1,11 +1,9 @@
 #ifndef __ansi__
 #define __ansi__
 
-/* remove things this cannot represent
- * cleanly or easily */
+/* remove things this cannot represent cleanly or easily */
 #define register
 #define auto
-#define volatile
 #define restrict 
 
 /* define things it does represent

@@ -158,13 +158,23 @@ int nfns;
 Sum *sumv;
 int nsum, csum;
 
+char *lvol, **vnames;
+int nvnames;
+
+char **vlabels;
+int nvlabels, vline;
+
+Indexed *ixv;
+int nix, cix;
+
+
 /* a call through a pointer could reach any function whose address is taken. So that the call graph says so, such a call is
    a call to this stand-in, and the stand-in calls every function whose address is taken */
 Fn *indirect;
 Fn **taken;
 int ntaken;
 
-Fn *cur;				/* function being compiled */
+Fn *cur;			/* function being compiled */
 char *cur_ra;			/* its return address slot, if that is not in a register */
 int cur_ra_reg;			/* ... or the register it is in (else -1) */
 int regalloc = 1;		/* keep variables in registers (-n turns it off) */

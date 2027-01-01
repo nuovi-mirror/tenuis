@@ -43,6 +43,7 @@ typedef struct Ln {
 	int nargs;
 	char *cmt;		/* trailing comment, from the ';' */
 	int dead;
+	int vol;		/* "volatile": no pass may match, move or drop it */
 } Ln;
 
 typedef struct LnVec { 
@@ -70,6 +71,7 @@ typedef struct Lex {
 	char *arg[MAXARGS];
 	char *cmt;
 	int nargs;
+	int vol;
 } Lex;
 
 typedef struct Ret {

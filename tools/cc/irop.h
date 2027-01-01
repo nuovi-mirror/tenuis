@@ -162,6 +162,7 @@ typedef struct {
 	int reads, writes;	/* counted over the live instructions */
 	int fkind;		/* F_*: what the forward pass knows right now */
 	Opd fval;		/* ... the literal, or the local it is a copy of */
+	int vol;		/* "Volatile Define" */
 	int konst;		/* holds kval from the start of the function's body on */
 	Opd kval;
 } Local;
@@ -185,6 +186,7 @@ typedef struct {
 	char *orig;		/* the line as read, printed while not dirty */
 	int dirty;
 	int dead;		/* deleted; dropped by compact() */
+	int vol;		/* Volatile: never removed, rewritten, moved or repeated */
 } Instr;
 
 typedef struct {
@@ -273,6 +275,7 @@ int tab_get (Tab *t, const char *key);
 Fn *fn_parse (char **lines, int n);
 
 long eval_budget = EVAL_TOTAL;
+Tab vtab;			/* names of the Volatile globals */
 
 /* the passes; each returns how many changes it made */
 int pass_fwd (Fn *f);

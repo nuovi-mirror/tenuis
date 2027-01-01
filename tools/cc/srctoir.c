@@ -256,7 +256,7 @@ int tok_is_typename (Tok *t) {
 
 int tok_starts_type (Tok *t) {
 	return t->kind == T_IDENT && (strcmp(t->text, "word") == 0 || strcmp(t->text, "dword") == 0 || strcmp(t->text, "double") == 0 || strcmp(t->text, "byte") == 0 ||
-		strcmp(t->text, "bool") == 0 || strcmp(t->text, "void") == 0 || strcmp(t->text, "const") == 0 ||
+		strcmp(t->text, "bool") == 0 || strcmp(t->text, "void") == 0 || strcmp(t->text, "const") == 0 || strcmp(t->text, "volatile") == 0 ||
 		strcmp(t->text, "signed") == 0 || strcmp(t->text, "unsigned") == 0 ||
 		strcmp(t->text, "struct") == 0 || strcmp(t->text, "union") == 0 || strcmp(t->text, "enum") == 0 ||
 		tok_is_typename(t));
@@ -308,7 +308,7 @@ int addr_taken (const char *name, int lo, int hi) {
 Type mkt (Base b) {
 	Type t;
 
-	t.base = b; t.ptr = 0; t.bconst = 0; t.tconst = 0; t.uns = 0; t.agg = NULL; t.fn = NULL;
+	t.base = b; t.ptr = 0; t.bconst = 0; t.tconst = 0; t.bvol = 0; t.tvol = 0; t.uns = 0; t.agg = NULL; t.fn = NULL;
 	return t;
 }
 
@@ -469,6 +469,7 @@ Type pointee (Type p) {
 
 	e.ptr--;
 	e.tconst = (e.ptr == 0) ? e.bconst : 0;
+	e.tvol = (e.ptr == 0) ? e.bvol : 0;
 	return e;
 }
 
@@ -477,7 +478,9 @@ Type pointer_to (Type e) {
 
 	p.ptr++;
 	p.bconst = (e.ptr == 0) ? e.tconst : e.bconst;
+	p.bvol = (e.ptr == 0) ? e.tvol : e.bvol;
 	p.tconst = 0;
+	p.tvol = 0;
 	return p;
 }
 
@@ -562,6 +565,8 @@ char *unique_ir (const char *base) {
 	use_name(n);
 	return n;
 }
+
+#define VOL(t) ((t).tvol ? "Volatile " : "")
 
 void emit (const char *fmt, ...) {
 	va_list ap;
@@ -657,7 +662,7 @@ Val rv (Val v) {
 			fail("a %s cannot be used as a value here (use one of its members, take its address with '&', or assign it to another one)", agg_name(v.type.agg));
 		t = new_temp(v.type);
 
-		emit("Load %s -> %s", v.op, t);
+		emit("%sLoad %s -> %s", VOL(v.type), v.op, t);
 		return reg_val(v.type, t);
 	}
 	if (v.kind == V_ARR) {
@@ -2364,12 +2369,16 @@ void parse_enum_spec (Type *t) {
 	tagged_type = 1;
 }
 
-void parse_base (Type *t) {
+static void parse_base1 (Type *t, int *vol) {
 	int cnst = 0, nw = 0;
 	Sym *td;
 
 	tagged_type = 0;
-	if (is_kw("const")) { cnst = 1; advance(); }
+	while (is_kw("const") || is_kw("volatile")) {
+		if (is_kw("const")) cnst = 1;
+		else *vol = 1;
+		advance();
+	}
 	if (is_kw("struct") || is_kw("union")) {
 		parse_agg_spec(t);
 		t->bconst = cnst;
@@ -2426,11 +2435,27 @@ void parse_base (Type *t) {
 	t->tconst = cnst;
 }
 
+void parse_base (Type *t) {
+	int vol = 0;
+
+	parse_base1(t, &vol);
+	while (is_kw("volatile")) { vol = 1; advance(); }
+	if (vol) {
+		t->tvol = 1;
+		if (t->ptr == 0) t->bvol = 1;
+	}
+}
+
 void parse_stars (Type *t) {
 	while (accept_p("*")) {
 		t->ptr++;
 		t->tconst = 0;
-		if (is_kw("const")) { t->tconst = 1; advance(); }
+		t->tvol = 0;
+		while (is_kw("const") || is_kw("volatile")) {
+			if (is_kw("const")) t->tconst = 1;
+			else t->tvol = 1;
+			advance();
+		}
 	}
 }
 
@@ -2573,7 +2598,7 @@ void store_lvalue (Val lhs, Val rhs) {
 		emit("Move %s -> %s", rhs.op, lhs.op);
 	} else if (lhs.kind == V_MEM) {
 		if (lhs.type.tconst) fail("assignment to a const object (or through a pointer to const)");
-		emit("Store %s Into %s", rhs.op, lhs.op);
+		emit("%sStore %s Into %s", VOL(lhs.type), rhs.op, lhs.op);
 	} else if (lhs.kind == V_ARR) {
 		fail("cannot assign to array '%s'", lhs.sym->name);
 	} else {
@@ -2726,13 +2751,15 @@ char *global_ir (const char *base) {
 
 /* store the operand val at element idx of the pointer base, whose type is bt */
 void store_at (const char *base, Type bt, long long idx, const char *val) {
+	const char *q = pointee(bt).tvol ? "Volatile " : "";
+
 	if (idx == 0) {
-		emit("Store %s Into %s", val, base);
+		emit("%sStore %s Into %s", q, val, base);
 	} else {
 		char *t = new_temp(bt);
 
 		emit("Offset %s By %lld -> %s", base, idx, t);
-		emit("Store %s Into %s", val, t);
+		emit("%sStore %s Into %s", q, val, t);
 	}
 }
 
@@ -2922,7 +2949,8 @@ Val parse_member (Val base, const char *name, int arrow) {
 	Agg *a;
 	Member *m;
 	Val ap;
-	int ro;
+	int ro, vo;
+	Val v;
 
 	if (arrow) {
 		if (base.kind == V_MEM && is_aggt(base.type))
@@ -2932,17 +2960,24 @@ Val parse_member (Val base, const char *name, int arrow) {
 			fail("'->' needs a pointer to a struct or union, not %s", tstr(base.type));
 		ap = base;
 		ro = base.type.bconst;
+		vo = base.type.bvol;
 	} else {
 		if (base.kind != V_MEM || !is_aggt(base.type))
 			fail("'.' needs a struct or union, not %s", tstr(base.type));
 		ap = reg_val(pointer_to(base.type), base.op);
 		ro = base.type.tconst;
+		vo = base.type.tvol;
 	}
 	a = base.type.agg;
 	if (!a->complete) fail("%s is incomplete: its members have not been declared yet", agg_name(a));
 	m = find_member(a, name);
 	if (!m) fail("%s has no member '%s'", agg_name(a), name);
-	return member_val(ap, m, ro);
+	v = member_val(ap, m, ro);
+	if (vo) {		/* a member of a volatile object is volatile */
+		v.type.tvol = 1;
+		if (v.type.ptr == 0) v.type.bvol = 1;
+	}
+	return v;
 }
 
 /* dst = src for two structs or unions of the same type: a copy, word by word */
@@ -2966,8 +3001,8 @@ void agg_copy (Val dst, Val src) {
 				dp = new_temp(wp);
 				emit("Offset %s By %lld -> %s", dst.op, i, dp);
 			}
-			emit("Load %s -> %s", sp, w);
-			emit("Store %s Into %s", w, dp);
+			emit("%sLoad %s -> %s", VOL(src.type), sp, w);
+			emit("%sStore %s Into %s", VOL(dst.type), w, dp);
 		}
 	} else {
 		char *idx = new_temp(mkt(B_WORD)), *w = new_temp(mkt(B_WORD));
@@ -2978,9 +3013,9 @@ void agg_copy (Val dst, Val src) {
 		place_label(top);
 		emit("Goto %s If %s >= %lld", end, idx, words);
 		emit("Offset %s By %s -> %s", src.op, idx, sp);
-		emit("Load %s -> %s", sp, w);
+		emit("%sLoad %s -> %s", VOL(src.type), sp, w);
 		emit("Offset %s By %s -> %s", dst.op, idx, dp);
-		emit("Store %s Into %s", w, dp);
+		emit("%sStore %s Into %s", VOL(dst.type), w, dp);
 		emit("Add %s, 1 -> %s", idx, idx);
 		emit("Goto %s", top);
 		place_label(end);
@@ -3275,7 +3310,7 @@ void parse_boxed_var (Type t, const char *name, int file) {
 	if (accept_p("=")) {
 		Val v = implicit(parse_expr(), t, "initializer");
 
-		emit("Store %s Into %s", v.op, ir);
+		emit("%sStore %s Into %s", VOL(t), v.op, ir);
 	} else if (t.tconst) {
 		fail("const variable '%s' needs an initializer", name);
 	}
@@ -3293,7 +3328,7 @@ void box_param (Sym *s) {
 
 	bprintf(&F->defs, "\tDefine %s %s\n", irtype(pt), bx);
 	emit("Allocate %s %d Aligned Word -> %s", type_bytes(s->type) == 1 ? "Bytes" : "Words", type_bytes(s->type) == 8 ? 2 : 1, bx);
-	emit("Store %s Into %s", s->ir, bx);
+	emit("%sStore %s Into %s", VOL(s->type), s->ir, bx);
 	s->ir = bx;
 	s->boxed = 1;
 }
@@ -3323,7 +3358,7 @@ void parse_decl (void) {
 			Sym *s;
 
 			if (lookup_here(name)) fail("'%s' is already declared in this scope", name);
-			bprintf(&F->defs, "\tDefine %s%s %s\n", t.tconst ? "Constant " : "", irtype(t), ir);
+			bprintf(&F->defs, "\t%sDefine %s%s %s\n", VOL(t), t.tconst ? "Constant " : "", irtype(t), ir);
 			if (accept_p("=")) {
 				Sym *f = peek_whole_call(1);
 
@@ -3778,7 +3813,7 @@ void parse_function (Type *rets, int nrets, char *name) {
 		for (i = 0; i < nparams; i++) {
 			Sym *ps = lookup(pnames[i]);
 
-			if (ps && addr_taken(pnames[i], fn_lo, fn_hi)) box_param(ps);
+			if (ps && (ps->type.tvol || addr_taken(pnames[i], fn_lo, fn_hi))) box_param(ps);
 		}
 
 		advance();		/* the { */
@@ -3822,9 +3857,9 @@ void parse_global_var (Type base, Type first, char *name) {
 			char *ir = global_ir(name);
 
 			if (t.tconst)
-				bprintf(&gdefs, "Define Constant %s %s\n", irtype(t), ir);
+				bprintf(&gdefs, "%sDefine Constant %s %s\n", VOL(t), irtype(t), ir);
 			else
-				bprintf(&gdefs, "Define %s %s\n", irtype(t), ir);
+				bprintf(&gdefs, "%sDefine %s %s\n", VOL(t), irtype(t), ir);
 
 			f = peek_whole_call(1);
 			if (f && same_type(f->rets[0], t)) {
@@ -3852,7 +3887,7 @@ void parse_global_var (Type base, Type first, char *name) {
 			s->type = t;
 			s->global = 1;
 			s->external = 0;
-			bprintf(&gdefs, "Define %s %s\n", irtype(t), ir);
+			bprintf(&gdefs, "%sDefine %s %s\n", VOL(t), irtype(t), ir);
 		}
 
 		if (!accept_p(",")) break;
@@ -3941,7 +3976,7 @@ int main (int argc, char **argv) {
 			printf("External Function (%s) %s (%s)\n", type_list(s->rets, s->nrets), s->name, param_list(s));
 			any = 1;
 		} else if (s->external) {
-			printf("External %s%s %s\n", s->type.tconst ? "Constant " : "", irtype(s->type), s->name);
+			printf("%sExternal %s%s %s\n", VOL(s->type), s->type.tconst ? "Constant " : "", irtype(s->type), s->name);
 			any = 1;
 		}
 	}

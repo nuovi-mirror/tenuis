@@ -229,6 +229,10 @@ void parse_line(char *line, ParsedLine *out) {
 	}
 
 
+	/* "volatile" is a note to the optimizer; it assembles to nothing */
+	if (!strncmp(p, "volatile", 8) && isspace((unsigned char)p[8]))
+		p = trim(p + 8);
+
 	char *mnemonic_end = p;
 	while (*mnemonic_end && !isspace((unsigned char)*mnemonic_end)) mnemonic_end++;
 
