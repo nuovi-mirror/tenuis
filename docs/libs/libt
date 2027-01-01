@@ -249,12 +249,6 @@ routines that are generally useful to everyday applications.
 					each thread. Defaults to 256.
 
 			Structs:
-				struct thread_args {
-					byte **argv;  - argc/argv style
-					word *arb;    - argc/argv style
-					word argc;    - arbitrary data
-				} - What a thread's function is passed.
-
 				struct mutex {
 					word taken;
 				} - A mutex
@@ -265,23 +259,24 @@ routines that are generally useful to everyday applications.
 				} - A semaphore
 
 			Types:
-				thread_fn - void (*)(struct thread_args *)
+				thread_fn - void (*)(byte *)
 
 			Functions:
-				bool thread_spawn (thread_fn fn, struct thread_args *args,
+				bool thread_spawn (thread_fn fn, byte *arg,
 					word *set, word value) - Start a thread that
-						runs fn (args). When fn returns, value is
+						runs fn (arg). When fn returns, value is
 						atomically stored to *set and the thread
 						stops, so a thread can wait for it by polling
 						*set with atomic_load. Returns boolean true
 						if the thread started and false if not, in
 						which case *set is not written. The stack is
-						taken from thalloc and is not freed. args must
-						remain valid until the thread has read it.
+						taken from thalloc and is not freed. What arg
+						points to must remain valid until the
+						thread has read it; arg may be null.
 						thalloc is not thread safe, so call this from
 						one thread at a time.
 				bool thread_spawn_stack (word *stack, word words,
-					thread_fn fn, struct thread_args *args,
+					thread_fn fn, byte *arg,
 					word *set, word value) - As thread_spawn, on
 						a stack of words words that the caller
 						provides, which may be reused or freed once

@@ -8,12 +8,13 @@
 
 word counter;
 word finished[NTHREADS];
-struct thread_args targs[NTHREADS];
+word thread_iters;	/* every thread reads its iteration count here */
 
-void worker (struct thread_args *a) {
+void worker (byte *arg) {
+	word iters_in = *(word *)arg;
 	word i;
 
-	for (i = 0; i < a->argc; i++) atomic_add(&counter, 1);
+	for (i = 0; i < iters_in; i++) atomic_add(&counter, 1);
 }
 
 void main (void) {
@@ -22,9 +23,8 @@ void main (void) {
 
 	for (i = 0; i < NTHREADS; i++) {
 		finished[i] = 0;
-		targs[i].argv = null;
-		targs[i].argc = ITERS;
-		if (!thread_spawn(worker, &targs[i], &finished[i], 100 + i)) {
+		thread_iters = ITERS;
+		if (!thread_spawn(worker, (byte *)&thread_iters, &finished[i], 100 + i)) {
 			print(tstdout, "threads: spawn failed\n");
 			return;
 		}

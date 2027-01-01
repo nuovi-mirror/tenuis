@@ -15,14 +15,13 @@
 word pixels[W * H];
 word tick;
 word left, right;	/* key presses, written by the reader only */
-struct thread_args noargs;
 word reader_done;
 
 /* XXX prey the compiler does not optimize the writes away
    I doubt it would since the input comes from an interrupt at runtime
    but technically it is allowed to */
 
-void reader (struct thread_args *args) {
+void reader (byte *arg) {
 	byte c[4];
 
 	while (rioread(c, 1) == 1) {
@@ -91,7 +90,7 @@ word main (void) {
 
 	/* open the window first, so the reader reads from it */
 	declare(fbquery(&info), "framebuffer query failed");
-	declare(thread_spawn(reader, &noargs, &reader_done, 1), "reader thread spawning failed");
+	declare(thread_spawn(reader, null, &reader_done, 1), "reader thread spawning failed");
 	declare(info.format == GFX_FBFMT_XRGB8888, "set your framebuffer format to XRGB8888");
 
 	for (;;) {

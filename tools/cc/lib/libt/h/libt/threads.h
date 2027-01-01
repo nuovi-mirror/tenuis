@@ -9,11 +9,6 @@ struct mutex {
 	word taken;
 };
 
-struct thread_args {
-	byte **argv;
-	word argc;
-};
-
 struct semaphore {
 	word count;
 	word max;
@@ -31,10 +26,10 @@ void mutex_unlock (struct mutex *m);
 #include <libt/vm.h>
 #include <libt/allocators/thalloc.h>
 
-typedef void (*thread_fn)(struct thread_args *);
+typedef void (*thread_fn)(byte *);
 
-bool thread_spawn (thread_fn fn, struct thread_args *args, word *set, word value);
-bool thread_spawn_stack (word *stack, word words, thread_fn fn, struct thread_args *args, word *set, word value);
+bool thread_spawn (thread_fn fn, byte *arg, word *set, word value);
+bool thread_spawn_stack (word *stack, word words, thread_fn fn, byte *arg, word *set, word value);
 bool thread_exit (void);
 
 /* semaphores */

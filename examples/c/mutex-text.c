@@ -17,7 +17,7 @@ word counter;		/* plain word, only ever touched while holding lock */
 word active;		/* threads currently holding a permit */
 word peak;		/* most threads ever seen holding a permit at once */
 word done[NTHREADS];
-struct thread_args targs[NTHREADS];
+word thread_iters;	/* every thread reads its iteration count here */
 
 void show (byte *label, word n) {
 	byte b[32];
@@ -55,10 +55,11 @@ void note_peak (word v) {
 /* increments counter with a deliberately slow read-modify-write (read, wait,
  * write back), so updates are lost unless the mutex really excludes the
  * other threads */
-void locker (struct thread_args *a) {
+void locker (byte *arg) {
+	word iters_in = *(word *)arg;
 	word i, j, tmp;
 
-	for (i = 0; i < a->argc; i++) {
+	for (i = 0; i < iters_in; i++) {
 		mutex_lock(&lock);
 		tmp = counter;
 		for (j = 0; j < 10; j++) note_peak(0);
@@ -68,10 +69,11 @@ void locker (struct thread_args *a) {
 }
 
 /* holds a permit while sampling how many threads hold one */
-void limited (struct thread_args *a) {
+void limited (byte *arg) {
+	word iters_in = *(word *)arg;
 	word i, j;
 
-	for (i = 0; i < a->argc; i++) {
+	for (i = 0; i < iters_in; i++) {
 		semaphore_wait(&slots);
 		note_peak(atomic_add(&active, 1) + 1);
 		for (j = 0; j < 2000; j++) note_peak(atomic_load(&active));
@@ -86,9 +88,8 @@ bool run (thread_fn fn, word iters) {
 
 	for (i = 0; i < NTHREADS; i++) {
 		done[i] = 0;
-		targs[i].argv = null;
-		targs[i].argc = iters;
-		if (!thread_spawn(fn, &targs[i], &done[i], 100 + i)) return(false);
+		thread_iters = iters;
+		if (!thread_spawn(fn, (byte *)&thread_iters, &done[i], 100 + i)) return(false);
 	}
 	for (i = 0; i < NTHREADS; i++) {
 		while (atomic_load(&done[i]) == 0) ;
