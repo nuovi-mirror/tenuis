@@ -198,6 +198,53 @@ Control flow family
 		The jump opcode is used to change control flow, changing
 		the program counter to a specified address.
 
+	Jump If Zero
+
+		Base: jmpz
+		Valid prefixes: N/A
+		Valid varients: word
+		Valid operands (word): rr, rl, rh
+
+		The Jump If Zero opcode jumps to the address specified by the
+		second operand if the comparison bitmask in the first operand
+		has the zero bit set.
+
+	Jump If Not Zero
+
+		Base: jmpnz
+		Valid prefixes: N/A
+		Valid varients: word
+		Valid operands (word): rr, rl, rh
+
+		The Jump If Not Zero opcode jumps to the address specified by the
+		second operand if the comparison bitmask in the first operand
+		has the not zero bit set.
+
+
+
+	Jump If Greater Than
+
+		Base: jmpg
+		Valid prefixes: N/A
+		Valid varients: word
+		Valid operands (word): rr, rl, rh
+
+		The Jump If Greater Than opcode jumps to the address specified 
+		by the second operand if the comparison bitmask in the first 
+		operand has the greater than bit set.
+
+	Jump If Greater Than Or Equal To
+
+		Base: jmpge
+		Valid prefixes: N/A
+		Valid varients: word
+		Valid operands (word): rr, rl, rh
+
+		The Jump If Greater Than Or Equal To opcode jumps to the 
+		address specified by the second operand if the comparison 
+		bitmask in the first operand has the greater than or equal to
+		bit set.
+
 	Fused Compare & Jump if Not Zero:
 
 		Base: fjmpnz
@@ -207,5 +254,77 @@ Control flow family
 
 		The fused cmp-jmp-nz opcode sets the program counter to the
 		second operand if the first operand is not zero.
+
+	Fused Compare & Jump If Zero
+
+		Base: fjmpz
+		Valid prefixes: N/A
+		Valid varients: word
+		Valid operands (word): rl
+
+		The fused cmp-jmp-z opcodes sets the program counter to the
+		second operand if the first operand is zero.
+
+	Fused Compare & Jump If Equal To
+
+		Base: fjmpe
+		Valid prefixes: N/A
+		Valid varients: word
+		Valid operands (word): rrl, rll
+
+		The fused cmp-jmp-e opcode sets the program counter to the
+		third operand if the second and first operands values are eqaul.
+
+	Fused Compare & Jump If Not Equal To
+
+		Base: fjmpne
+		Valid prefixes: N/A
+		Valid varients: word
+		Valid operands (word): rrl, rll
+
+		The fussed cmp-jmp-ne opcode sets the program counter to the
+		third operand if the second and first operands values are not
+		equal.
+
+	Fused Compare & Jump If Greater Than
+
+		Base: fjmpg
+		Valid prefixes: N/A
+		valid varients: word
+		Valid operands (word): rrl, rll
+
+		The fused cmp-jmp-g opcode sets the program counter to the third
+		operand if the value in the first operand is greater than the
+		value in the second operand.
+
+	Fused Compare & Jump If Less Than
+		Base: fjmpl
+		Valid prefixes: N/A
+		valid varients: word
+		Valid operands (word): rrl, rll
+
+		The fused cmp-jmp-l opcode sets the program counter to the third
+		operand if the value in the first operand is less than the
+		value in the second operand.
+
+	Fused Compare & Jump If Less Than or Equal To
+		Base: fjmple
+		Valid prefixes: N/A
+		valid varients: word
+		Valid operands (word): rrl, rll
+
+		The fused cmp-jmp-le opcode sets the program counter to the third
+		operand if the value in the first operand is less than or 
+		equal to the value in the second operand.
+
+	Fused Compare & Jump If Greater Than or Equal To
+		Base: fjmpge
+		Valid prefixes: N/A
+		valid varients: word
+		Valid operands (word): rrl, rll
+
+		The fused cmp-jmp-ge opcode sets the program counter to the third
+		operand if the value in the first operand is greater than or 
+		equal to the value in the second operand.
 
 XXX - finish me
