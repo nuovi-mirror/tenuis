@@ -53,15 +53,13 @@ designed to be flexible and easy-to-use, which compiles to Tenuis
 IR plus a small runtime.
 
 To compile the virtual machine and toolset, use the Makefiles included
-at the root of the repo, which use BSD Make syntax.
+at the root of the repo, which use BSD Make syntax. To install, run
 
-	make all
+	% ln -s `realpath .` /usr/tenuis/
+	% export PATH="%PATH:/usr/tenuis"
+	% make all
 
-or on non-BSD systems
-
-	bmake all
-
-and symlink the source tree into /usr/tenuis
+where 'make' is a standard BSD Make build system.
 
 Tenuis compiles into a VM-as-a-library, as most people expect. The
 file vm/standalone.c should be used as an example on how to embed

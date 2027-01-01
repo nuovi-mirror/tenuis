@@ -1,1 +1,1 @@
-const byte stdpath[] = "%real/usr/tenuis/tools/ira/std/";
+const byte stdpath[] = "%real/usr/local/tenuis/tools/ira/std/";

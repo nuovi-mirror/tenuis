@@ -21,4 +21,4 @@ ${OBJDIR}/${src:R}.o: ${src} ${OBJDIR}/tools/ira/cc/
 	${FABER} ${FFLAGS} ${FFLAGS_IRA} -c ${src} -o ${.TARGET}
 .endfor
 
-${OBJDIR}/tools/ira/cc/iracc.o: tools/ira/h/iracc.h
+${OBJDIR}/tools/ira/cc/iracc.o: tools/ira/h/iracc.h extra vm
