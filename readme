@@ -55,8 +55,8 @@ IR plus a small runtime.
 To compile the virtual machine and toolset, use the Makefiles included
 at the root of the repo, which use BSD Make syntax. To install, run
 
-	% ln -s `realpath .` /usr/tenuis/
-	% export PATH="%PATH:/usr/tenuis"
+	% ln -s `realpath .` /usr/local/tenuis/
+	% export PATH="%PATH:/usr/local/tenuis/bin/"
 	% make all
 
 where 'make' is a standard BSD Make build system.
