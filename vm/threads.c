@@ -17,6 +17,10 @@ void *vmtnew_t (void *arg) {
 	tvm->pc = argst->pc;
 	tvm->registers[63] = argst->sp;
 
+	/* the copied exit buffer points into the parent's stack, so a fault or
+	 * halt here needs its own landing pad */
+	if (setjmp(tvm->exit) != 0)
+		exit(tvm->error == VMERRFATAL ? EXIT_FAILURE : EXIT_SUCCESS);
 	interpret(tvm);
 	mm_free(tvm);
 	return NULL;
