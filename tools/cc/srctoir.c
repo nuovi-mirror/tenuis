@@ -728,8 +728,17 @@ Val to_dword (Val v) {
 		v.type = mkt(B_DWORD);
 		return v;
 	}
+	if (v.type.ptr == 0 && v.type.base == B_WORD && !type_uns(v.type)) {
+		char *n = new_temp(mkt(B_DWORD));
+
+		emit("Convert %s Into DWord Signed -> %s", v.op, n);
+		v = reg_val(mkt(B_DWORD), n);
+		return v;
+	}
 	return emit_convert(v, mkt(B_DWORD), 0);
 }
+
+Val resign (Val v, Type to);
 
 Val to_dword_as (Val v, Type to) {
 	Type t = mkt_s(B_DWORD, to);
@@ -737,6 +746,13 @@ Val to_dword_as (Val v, Type to) {
 	if (v.kind == V_LIT) {
 		v.type = t;
 		return v;
+	}
+	if (v.type.ptr == 0 && v.type.base == B_WORD && !type_uns(v.type)) {
+		char *n = new_temp(mkt(B_DWORD));
+
+		emit("Convert %s Into DWord Signed -> %s", v.op, n);
+		v = reg_val(mkt(B_DWORD), n);
+		return resign(v, to);
 	}
 	return emit_convert(v, t, 0);
 }

@@ -2,6 +2,9 @@
 
 word failures = 0;
 
+/* XXX a few cases will fail since extending to a dword follows the
+ * ISO behavior now */
+
 void say (byte *s) { print(tstdout, s); }
 
 /* a dword as 16 hex digits */

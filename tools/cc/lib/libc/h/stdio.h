@@ -17,6 +17,7 @@ typedef struct FILE {
 	int err;
 	int is_stream;		/* set if this is a stream, not a file */
 	word stream;		/* tstdin, tstdout or tstderr */
+	int pushed;		/* ungetc byte +1 or 0 if none */
 } FILE;
 
 #define stdin (&__stdin)
@@ -42,7 +43,12 @@ int ferror (FILE *file);
 int fprintf (FILE *file, const char *fmt, ...);
 int fputs (const char *str, FILE *file);
 int fputc (int c, FILE *file);
+int putc (int c, FILE *file);
 int remove (const char *path);
+int fgetc (FILE *file);
+int getc (FILE *file);
+int getchar (void);
+int ungetc (int c, FILE *file);
 
 #include <stdio/puts.c>
 #include <stdio/putchar.c>
@@ -57,6 +63,7 @@ int remove (const char *path);
 #include <stdio/fprintf.c>
 #include <stdio/fputs.c>
 #include <stdio/fputc.c>
+#include <stdio/fgetc.c>
 #include <stdio/fclose.c>
 
 #include <stdio/fmodetomap.c>

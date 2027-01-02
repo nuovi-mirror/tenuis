@@ -24,7 +24,7 @@ size_t fstreamread (byte *ptr, size_t total, FILE *file) {
 	return(done);
 }
 
-size_t fread (void *ptr, size_t size, size_t n, FILE *file) {
+size_t freadraw (void *ptr, size_t size, size_t n, FILE *file) {
 	if (file == NULL || size == 0 || n == 0) return(0);
 	if (n > 0xFFFFFFFF / size) { file->err = 1; errno = EINVAL; return(0); }
 
@@ -43,6 +43,25 @@ size_t fread (void *ptr, size_t size, size_t n, FILE *file) {
 	file->offset += got;
 	if (got < total) file->eof = 1;
 	return(got / size);
+}
+
+size_t fread (void *ptr, size_t size, size_t n, FILE *file) {
+	if (file == NULL || size == 0 || n == 0 || file->pushed == 0 || n > 0xFFFFFFFF / size)
+		return(freadraw(ptr, size, n, file));
+
+	byte *out = (byte *)ptr;
+	out[0] = (byte)(file->pushed - 1);
+	file->pushed = 0;
+
+	return((1 + freadraw(out + 1, 1, size * n - 1, file)) / size);
+}
+
+int ungetc (int c, FILE *file) {
+	if (file == NULL || c == EOF || file->pushed != 0) return(EOF);
+
+	file->pushed = (int)(byte)c + 1;
+	file->eof = 0;
+	return((int)(byte)c);
 }
 
 size_t fwrite (const void *ptr, size_t size, size_t n, FILE *file) {
@@ -64,6 +83,8 @@ size_t fwrite (const void *ptr, size_t size, size_t n, FILE *file) {
 	return(put / size);
 }
 
+long ftell (FILE *file);
+
 /* SEEK_END is not supported: the VM can't report a file's size */
 int fseek (FILE *file, long off, int whence) {
 	if (file == NULL) { errno = EBADF; return(-1); }
@@ -71,12 +92,13 @@ int fseek (FILE *file, long off, int whence) {
 	if (file->is_stream) { errno = EINVAL; return(-1); }	/* not seekable */
 
 	long base = 0;
-	if (whence == SEEK_CUR) base = (long)file->offset;
+	if (whence == SEEK_CUR) base = ftell(file);
 	else if (whence != SEEK_SET) { errno = EINVAL; return(-1); }
 
 	if (base + off < 0) { errno = EINVAL; return(-1); }
 
 	file->offset = (dword)(base + off);
+	file->pushed = 0;
 	file->eof = 0;
 	return(0);
 }
@@ -84,13 +106,16 @@ int fseek (FILE *file, long off, int whence) {
 long ftell (FILE *file) {
 	if (file == NULL) { errno = EBADF; return(-1); }
 	if (file->is_stream) { errno = EINVAL; return(-1); }
-	return((long)file->offset);
+	long pos = (long)file->offset;
+	if (file->pushed != 0) pos = pos - 1;
+	return(pos);
 }
 
 void rewind (FILE *file) {
 	if (file == NULL) return;
 	if (!file->is_stream) fseek(file, 0, SEEK_SET);
 	file->err = 0;
+	file->pushed = 0;
 }
 
 int feof (FILE *file) { return(file->eof); }
