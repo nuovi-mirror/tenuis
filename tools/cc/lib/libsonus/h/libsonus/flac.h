@@ -3,7 +3,7 @@
 
 #include <libsonus/wav.h>
 
-/* stereo, 16 bit at 44100 Hz or 24 bit at 96000 Hz, as wav.h takes */
+/* stereo, 16 bit at 44100 Hz, or 24 bit at 48000 or 96000 Hz, as wav.h takes */
 
 #define FLAC_MAXBLOCK 16384	/* samples per channel in one frame */
 #define FLAC_BUFSIZE 131072	/* holds the largest such frame */

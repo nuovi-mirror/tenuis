@@ -44,6 +44,8 @@ word wav_kind (byte *p, word size) {
 	if (tag != 1 || wav_get16(p + 2) != 2) return(0);
 	if (rate == 44100 && bits == 16 && block == 4) return(AFMT_CD);
 	if (rate == 96000 && bits == 24 && block == 6) return(AFMT_S24LE_96K);
+	if (rate == 48000 && bits == 32 && block == 8) return(AFMT_S32LE_48K);
+	if (rate == 48000 && bits == 24 && block == 6) return(AFMT_S24LE_48K);
 	return(0);
 }
 
@@ -77,7 +79,7 @@ bool, word, word, word wav_parse (byte *src, word srcsize) {
 	}
 
 	if (kind == 0 || start == 0) return(false, 0, 0, 0);
-	if (len % (kind == AFMT_CD ? 4 : 6) != 0) return(false, 0, 0, 0);
+	if (len % (kind == AFMT_CD ? 4 : kind == AFMT_S32LE_48K ? 8 : 6) != 0) return(false, 0, 0, 0);
 	return(true, kind, start, len);
 }
 
@@ -106,13 +108,15 @@ bool, word wavtoraw (byte *src, word srcsize, byte *dst, word dstsize) {
 word wav_block (word fmt) {
 	if (fmt == AFMT_CD) return(4);
 	if (fmt == AFMT_S24LE_96K) return(6);
+	if (fmt == AFMT_S32LE_48K) return(8);
+	if (fmt == AFMT_S24LE_48K) return(6);
 	return(0);
 }
 
 void wav_header (byte *dst, word fmt, word datasize) {
 	word rate, block;
 
-	rate = fmt == AFMT_CD ? 44100 : 96000;
+	rate = fmt == AFMT_CD ? 44100 : fmt == AFMT_S24LE_96K ? 96000 : 48000;
 	block = wav_block(fmt);
 
 	wav_put32(dst, WAV_ID_RIFF);

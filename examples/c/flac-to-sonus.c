@@ -2,7 +2,7 @@
 #include <libsonus/flac.h>
 #include <libsonus/sonus.h>
 
-/* FLAC -> WAV in the playback format: 48000 Hz, 32 bit, stereo.
+/* FLAC or WAV (detected) -> WAV in the playback format: 48000 Hz, 32 bit, stereo.
  * WAV samples are little endian, unlike the words sonus() takes */
 
 global struct flactowav flac;
@@ -16,6 +16,7 @@ global byte outbuf[8192];
 global byte header[44];
 global word total;	/* bytes of samples written */
 global FILE *out;
+global bool isflac;
 
 void fail (byte *why) {
 	puts(why);
@@ -93,7 +94,7 @@ word main (word argc, byte **argv) {
 	word n, off, used, got, length;
 	bool ok;
 
-	if (argc != 3) fail("usage: flac-to-sonus in.flac out.wav");
+	if (argc != 3) fail("usage: flac-to-sonus in.flac|in.wav out.wav");
 	in = fopen(argv[1], "rb");
 	if (in == null) fail("cannot open input");
 	out = fopen(argv[2], "wb");
@@ -101,11 +102,25 @@ word main (word argc, byte **argv) {
 
 	flactowav_init(&flac);
 	wavtoraw_init(&wav);
+
+	/* pick the decoder by the magic number, then start over */
+	n = (word)fread(inbuf, (size_t)1, (size_t)4, in);
+	if (n != 4) fail("input too short");
+	if (wav_get32(inbuf) == 0x43614C66) isflac = true;	/* "fLaC" */
+	else if (wav_get32(inbuf) == WAV_ID_RIFF) isflac = false;
+	else fail("not a FLAC or WAV file");
+	rewind(in);
+
 	write_header(0);	/* rewritten once the size is known */
 	length = 0;		/* in samples, if the FLAC says */
 
 	for (;;) {
 		n = (word)fread(inbuf, (size_t)1, (size_t)4096, in);
+		if (!isflac) {
+			if (n == 0) break;
+			convert(inbuf, n);
+			continue;
+		}
 		off = 0;
 		do {
 			ok, used, got = flactowav_push(&flac, inbuf + off, n - off, wavbuf, 4096);
@@ -122,8 +137,10 @@ word main (word argc, byte **argv) {
 	}
 	fclose(in);
 
-	ok, _ = flactowav_flush(&flac, null, 0);
-	if (!ok) fail("truncated FLAC");
+	if (isflac) {
+		ok, _ = flactowav_flush(&flac, null, 0);
+		if (!ok) fail("truncated FLAC");
+	}
 	ok, _ = wavtoraw_flush(&wav, null, 0);
 	if (!ok) fail("truncated WAV");
 	ok, got = aconv_flush(&conv, (byte *)pcm, 8192);
@@ -135,6 +152,6 @@ word main (word argc, byte **argv) {
 	fclose(out);
 
 	if (length > 0) fputc('\n', stderr);
-	else puts("done (length was unknown)");
+	else puts("done");
 	return(0);
 }

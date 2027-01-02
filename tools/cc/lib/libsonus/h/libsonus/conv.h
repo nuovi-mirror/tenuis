@@ -5,6 +5,8 @@
 #define AFMT_CD 1		/* 44100 Hz, 16 bit little endian */
 #define AFMT_S24LE_96K 2	/* 96000 Hz, packed 24 bit little endian */
 #define AFMT_SONUS 3		/* 48000 Hz, 32 bit big endian: sonus() */
+#define AFMT_S32LE_48K 4	/* 48000 Hz, 32 bit little endian */
+#define AFMT_S24LE_48K 5	/* 48000 Hz, packed 24 bit little endian */
 
 struct aconv {
 	word fmt;

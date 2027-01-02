@@ -158,7 +158,7 @@ word _flac_crc16 (struct flactowav *s, word from, word to) {
 word _flac_frameheader (struct flactowav *s) {
 	word bscode, srcode, assign, depth, x, mask, rate, crc, bps;
 
-	rate = s->fmt == AFMT_CD ? 44100 : 96000;
+	rate = s->fmt == AFMT_CD ? 44100 : s->fmt == AFMT_S24LE_96K ? 96000 : 48000;
 	bps = s->fmt == AFMT_CD ? 16 : 24;
 
 	if (_flac_bits(s, 15) != 0x7FFC) s->bad = true;
@@ -186,11 +186,12 @@ word _flac_frameheader (struct flactowav *s) {
 	if (s->bs < 1 || s->bs > FLAC_MAXBLOCK) s->bad = true;
 
 	if (srcode == 9 && rate != 44100) s->bad = true;
+	else if (srcode == 10 && rate != 48000) s->bad = true;
 	else if (srcode == 11 && rate != 96000) s->bad = true;
 	else if (srcode == 12) { if (_flac_bits(s, 8) * 1000 != rate) s->bad = true; }
 	else if (srcode == 13) { if (_flac_bits(s, 16) != rate) s->bad = true; }
 	else if (srcode == 14) { if (_flac_bits(s, 16) * 10 != rate) s->bad = true; }
-	else if (srcode != 0 && srcode != 9 && srcode != 11) s->bad = true;
+	else if (srcode != 0 && srcode != 9 && srcode != 10 && srcode != 11) s->bad = true;
 
 	/* two channels: independent, left/side, side/right or mid/side */
 	if (assign != 1 && (assign < 8 || assign > 10)) s->bad = true;
@@ -273,6 +274,7 @@ void _flac_streaminfo (struct flactowav *s) {
 
 	if (channels == 2 && rate == 44100 && bps == 16) s->fmt = AFMT_CD;
 	else if (channels == 2 && rate == 96000 && bps == 24) s->fmt = AFMT_S24LE_96K;
+	else if (channels == 2 && rate == 48000 && bps == 24) s->fmt = AFMT_S24LE_48K;
 	else { s->state = FLAC_BAD; return; }
 
 	/* the WAV must stay under 2 GiB */
