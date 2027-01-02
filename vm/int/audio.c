@@ -8,8 +8,16 @@
 
 #define AUDIO_RATE 48000
 #define AUDIO_CHANNELS 2
+#define AUDIO_MSBYTES (AUDIO_RATE / 1000 * AUDIO_CHANNELS * 4)
+/* queueing blocks while this much is already waiting */
+#define AUDIO_AHEAD (100 * AUDIO_MSBYTES)
 
-/* one stream at a time: calls from other threads queue up behind this */
+/* modes, in register 2 */
+#define AUDIO_PLAY 0
+#define AUDIO_QUEUE 1
+#define AUDIO_DRAIN 2
+
+/* guards the device and queue; never held while sleeping */
 static pthread_mutex_t alock = PTHREAD_MUTEX_INITIALIZER;
 static SDL_AudioDeviceID dev;
 static int devms;		/* length of the device buffer */
@@ -40,32 +48,76 @@ fail:
 	return 0;
 }
 
-static int audio_play (const uint32_t *samples, Uint32 bytes) {
-	int ok = 0;
+/* wait until no more than max bytes are queued. returns with alock held,
+ * or unlocked and 0 if the device stopped */
+static int audio_wait (Uint32 max) {
+	pthread_mutex_lock(&alock);
+	while (SDL_GetQueuedAudioSize(dev) > max) {
+		if (SDL_GetAudioDeviceStatus(dev) != SDL_AUDIO_PLAYING) {
+			SDL_ClearQueuedAudio(dev);
+			pthread_mutex_unlock(&alock);
+			return 0;
+		}
+		pthread_mutex_unlock(&alock);
+		SDL_Delay(1);
+		pthread_mutex_lock(&alock);
+	}
+	return 1;
+}
+
+static int audio_queue (const uint32_t *samples, Uint32 bytes) {
+	int ok;
 
 	pthread_mutex_lock(&alock);
-	if (audio_open() && SDL_QueueAudio(dev, samples, bytes) == 0) {
-		SDL_PauseAudioDevice(dev, 0);
-		while (SDL_GetQueuedAudioSize(dev) > 0 &&
-		       SDL_GetAudioDeviceStatus(dev) == SDL_AUDIO_PLAYING)
-			SDL_Delay(1);
-		ok = SDL_GetQueuedAudioSize(dev) == 0;
-		if (ok) SDL_Delay(devms);	/* let the device play its last buffer */
-		else SDL_ClearQueuedAudio(dev);
-	}
+	ok = audio_open();
+	pthread_mutex_unlock(&alock);
+	if (!ok || !audio_wait(AUDIO_AHEAD)) return 0;
+
+	ok = SDL_QueueAudio(dev, samples, bytes) == 0;
+	if (ok) SDL_PauseAudioDevice(dev, 0);
 	pthread_mutex_unlock(&alock);
 	return ok;
+}
+
+/* wait until everything queued has played; ms is how much was waiting */
+static int audio_drain (word *ms) {
+	Uint32 queued = 0;
+	int open, ms_device = 0;
+
+	pthread_mutex_lock(&alock);
+	open = dev != 0;
+	if (open) {
+		queued = SDL_GetQueuedAudioSize(dev);
+		ms_device = devms;
+	}
+	pthread_mutex_unlock(&alock);
+
+	*ms = queued / AUDIO_MSBYTES;
+	if (!open) return 1;		/* nothing was ever queued */
+	if (!audio_wait(0)) return 0;
+	pthread_mutex_unlock(&alock);
+	SDL_Delay(ms_device);		/* let the device play its last buffer */
+	return 1;
 }
 
 void int_audio (struct vm *vm) {
 	word base = rload(vm, 0);
 	word len = rload(vm, 1);
-	word format = rload(vm, 2);
+	word mode = rload(vm, 2);
 	uint32_t *samples;
 	int ok;
 
+	if (mode == AUDIO_DRAIN) {
+		word ms;
+
+		ok = audio_drain(&ms);
+		rstore(vm, 0, !ok);
+		rstore(vm, 1, ms);
+		return;
+	}
+
 	/* whole stereo frames only, and the byte count must fit SDL's u32 */
-	if (format != 0 || len % AUDIO_CHANNELS || len > UINT32_MAX / 4) {
+	if ((mode != AUDIO_PLAY && mode != AUDIO_QUEUE) || len % AUDIO_CHANNELS || len > UINT32_MAX / 4) {
 		rstore(vm, 0, 1);
 		return;
 	}
@@ -82,9 +134,14 @@ void int_audio (struct vm *vm) {
 	if (samples)
 		for (word i = 0; i < len; i++)
 			samples[i] = hload(vm, base + i);
-	frlockmem(vm);		/* other threads run while we play */
+	frlockmem(vm);		/* other threads run while we wait */
 
-	ok = samples && audio_play(samples, len * 4);
+	ok = samples && audio_queue(samples, len * 4);
 	free(samples);
+	if (ok && mode == AUDIO_PLAY) {
+		word ms;
+
+		ok = audio_drain(&ms);
+	}
 	rstore(vm, 0, !ok);
 }
