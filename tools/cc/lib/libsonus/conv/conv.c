@@ -1,5 +1,5 @@
 word aconv_s16 (byte *p) { return((((word)p[1] << 24) | ((word)p[0] << 16)) >> 16); }
-word aconv_s24 (byte *p) { return(((word)p[2] << 24) | ((word)p[1] << 16) | ((word)p[0] << 8); }
+word aconv_s24 (byte *p) { return(((word)p[2] << 24) | ((word)p[1] << 16) | ((word)p[0] << 8)); }
 
 /* one 44100 -> 48000 output frame, from hold and the frame at next */
 void aconv_cd (struct aconv *s, word next, word *dst) {
