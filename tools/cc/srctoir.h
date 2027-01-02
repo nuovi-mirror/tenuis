@@ -5,7 +5,11 @@
 
 #define MAXRET 8
 #define MAXPARAM 16
+#define MAXDIM 8		/* most dimensions in an array */
 #define MAXTYPEWORDS 8		/* most words in one typedef name ("unsigned long long") */
+
+struct Agg;
+struct Sym;
 
 typedef enum { 
 	T_EOF, 
@@ -40,9 +44,6 @@ typedef enum {
 	B_FUNC			/* a function: only ever seen behind a pointer. word (*)(byte *) is B_FUNC with ptr 1 */
 } Base;
 
-struct Agg;
-struct Sym;
-
 typedef struct {
 	Base base;
 	int ptr;		/* levels of indirection */
@@ -52,6 +53,10 @@ typedef struct {
 	int uns;		/* unsigned: of the base type, so for a pointer it is what is pointed to */
 	struct Agg *agg;	/* B_AGG: the struct or union (NULL otherwise) */
 	struct Sym *fn;		/* B_FUNC: the signature (a Sym with nrets, rets, nparams, params and variadic) */
+	/* a pointer into a multidimensional array points at a whole row: rank counts
+	 * the row's dimensions (0 for an ordinary pointer) and dim gives their sizes */
+	int rank;
+	int dim[MAXDIM];
 } Type;
 
 /* a switch being compiled */
@@ -159,6 +164,15 @@ typedef struct {
 	Logic *logic;			/* how an && or || was built, so branch() can redo it */
 	int negated;			/* an odd number of '!' applied to it */
 } Val;
+
+typedef struct {
+	int ndim, dim[MAXDIM];
+	int bytes;		/* the elements are bytes, so a row can be a string */
+	int dry;		/* only measure: emit nothing */
+	long long high;		/* one past the last element given */
+	Val flat;		/* the whole array as a pointer to its elements */
+	const char *name;
+} Minit;
 
 /* an && or || has already been written out as a Boolean. If it turns out that
  * it only feeds a jump, that code is cut off again and replaced by jumps */

@@ -308,7 +308,7 @@ int addr_taken (const char *name, int lo, int hi) {
 Type mkt (Base b) {
 	Type t;
 
-	t.base = b; t.ptr = 0; t.bconst = 0; t.tconst = 0; t.bvol = 0; t.tvol = 0; t.uns = 0; t.agg = NULL; t.fn = NULL;
+	t.base = b; t.ptr = 0; t.bconst = 0; t.tconst = 0; t.rank = 0; t.bvol = 0; t.tvol = 0; t.uns = 0; t.agg = NULL; t.fn = NULL;
 	return t;
 }
 
@@ -353,7 +353,17 @@ int is_aggt (Type t) { return t.ptr == 0 && t.base == B_AGG; }
 int is_voidp (Type t) { return t.ptr == 1 && t.base == B_VOID; }
 int same_fnsig (Sym *a, Sym *b);
 
+/* elements in the row a pointer points at */
+long long row_len (Type t) {
+	long long n = 1;
+	int i;
+
+	for (i = 0; i < t.rank; i++) n *= t.dim[i];
+	return n;
+}
+
 int same_type (Type a, Type b) {
+	if (a.rank != b.rank || memcmp(a.dim, b.dim, (unsigned long)a.rank * sizeof *a.dim)) return 0;
 	return a.base == b.base && a.ptr == b.ptr && a.agg == b.agg && (a.base != B_FUNC || same_fnsig(a.fn, b.fn));
 }
 
@@ -409,15 +419,15 @@ char *irtype (Type t) {
 }
 
 const char *agg_name (Agg *a) {
-	static char buf[128];
+	char buf[128];
 
 	snprintf(buf, sizeof buf, "%s %s", a->isunion ? "union" : "struct", a->tag[0] ? a->tag : "<anonymous>");
 	return buf;
 }
 
 const char *tstr (Type t) {
-	static char buf[16][128];
-	static int k;
+	char buf[16][128];
+	int k;
 	char *b = buf[k++ & 15];
 	const char *bn = "?";
 	int i, n = 0;
@@ -461,6 +471,7 @@ const char *tstr (Type t) {
 	if (t.ptr) n += snprintf(b + n, 128 - (unsigned long)n, " ");
 	for (i = 0; i < t.ptr && n < 124; i++) b[n++] = '*';
 	b[n] = 0;
+	for (i = 0; i < t.rank && n < 112; i++) n += snprintf(b + n, 128 - (unsigned long)n, "[%d]", t.dim[i]);
 	return b;
 }
 
@@ -720,7 +731,6 @@ Val to_dword (Val v) {
 	return emit_convert(v, mkt(B_DWORD), 0);
 }
 
-/* a byte, word or integer as the dword type to, which is unsigned or not */
 Val to_dword_as (Val v, Type to) {
 	Type t = mkt_s(B_DWORD, to);
 
@@ -731,8 +741,6 @@ Val to_dword_as (Val v, Type to) {
 	return emit_convert(v, t, 0);
 }
 
-/* v as the integer type to, which is its own type but for the signedness. The IR takes the
-   signedness from the variable, so a value that changes it needs a variable of its own */
 Val resign (Val v, Type to) {
 	Type t = mkt_s(to.base, to);
 	char *n;
@@ -747,8 +755,6 @@ Val resign (Val v, Type to) {
 	return reg_val(t, n);
 }
 
-/* a constant has no signedness in the IR. When it is the only unsigned operand, it goes in an
-   unsigned variable, for the IR to take the operation's signedness from */
 Val uns_lit (Val v, Val other) {
 	char *t;
 
@@ -758,9 +764,6 @@ Val uns_lit (Val v, Val other) {
 	return reg_val(v.type, t);
 }
 
-/* a byte, word, dword, bool or integer as a double. An integer constant is worked out here, rounded
-   the way the machine would (to the nearest double); anything else is a Convert. The integer types
-   are unsigned, so sgn asks for the signed conversion (that is what __sitod is) */
 Val to_double (Val v, int sgn) {
 	char *t;
 
@@ -780,9 +783,6 @@ Val to_double (Val v, int sgn) {
 	return reg_val(mkt(B_DOUBLE), t);
 }
 
-/* a double as an integer type, truncating toward zero. A double too big for the type gives the
-   nearest value that fits (a word out of one that fits 64 bits wraps instead), and NaN gives 0.
-   sgn asks for a signed result, which only __dtosw and __dtosd do */
 Val from_double (Val v, Type to, int sgn) {
 	char *t = new_temp(to);
 
@@ -793,12 +793,10 @@ Val from_double (Val v, Type to, int sgn) {
 int lenient_convert = 0;
 int extra_lenient_convert = 0;
 
-/* an integer constant 0, which ISO C allows wherever a null pointer goes */
 int is_zero_lit (Val v) {
 	return v.kind == V_LIT && v.lit == 0 && is_intlike(v.type);
 }
 
-/* under -fextra-lenient-convert: can any scalar be turned into this scalar type? */
 int lenient_castable (Type from, Type to) {
 	int scalar = is_arith(from) || is_boolt(from) || is_ptrt(from) || is_nullt(from);
 
@@ -975,7 +973,7 @@ Val do_cast (Val v, Type to) {
 Val ptr_offset (Val p, Val i, int neg, const char *dest) {
 	char *d;
 	char opnd[96];
-	int units = elem_units(p.type);
+	int units = (int)(elem_units(p.type) * row_len(p.type));
 
 	i = to_word(i);
 	if (i.kind == V_LIT) {
@@ -1002,9 +1000,7 @@ Val ptr_offset (Val p, Val i, int neg, const char *dest) {
 	return reg_val(p.type, d);
 }
 
-/* Work out an integer operation on two constants, as the machine would. 0 if it has to be left
-   to run time: division by zero or overflow, and shifts by the width or more */
-static int fold (const char *op, Val l, Val r, Type rt, Val *out) {
+int fold (const char *op, Val l, Val r, Type rt, Val *out) {
 	int wide = rt.base == B_DWORD, bits = wide ? 64 : 32, uns = rt.uns;
 	unsigned long long mask = wide ? ~0ULL : 0xFFFFFFFFULL;
 	unsigned long long a = (unsigned long long)l.lit & mask, b = (unsigned long long)r.lit & mask, x;
@@ -1188,7 +1184,7 @@ Val do_compare (const char *op, Val l, Val r) {
 	return v;
 }
 
-static Val make_not_plain (Val v);
+Val make_not_plain (Val v);
 
 Val make_not (Val v) {
 	Val r;
@@ -1200,7 +1196,7 @@ Val make_not (Val v) {
 	return r;
 }
 
-static Val make_not_plain (Val v) {
+Val make_not_plain (Val v) {
 	v = rv(v);
 	if (v.kind == V_CMP) { v.cmp = inv_of(v); return v; }
 	{
@@ -1744,11 +1740,27 @@ Val parse_primary (void) {
 
 Val parse_index (Val base, Val idx) {
 	Val v;
+	long long len;
 
 	base = rv(base);
 	if (!is_ptrt(base.type)) fail("cannot index %s", tstr(base.type));
 	if (is_voidp(base.type)) fail("cannot index a void pointer");
 	idx = implicit(idx, mkt(B_WORD), "index");
+	if (base.type.rank) {
+		/* the result is a smaller array, which decays to a pointer at once */
+		len = row_len(base.type);
+		if (idx.kind == V_LIT && idx.lit == 0) v = base;
+		else {
+			v = ptr_offset(base, idx, 0, NULL);
+			v.aligned = type_bytes(pointee(base.type)) >= 4;
+		}
+		v.isvar = 0;
+		v.sym = NULL;
+		v.acount = len;		/* for sizeof */
+		v.type.rank--;
+		memmove(v.type.dim, v.type.dim + 1, (unsigned long)v.type.rank * sizeof *v.type.dim);
+		return v;
+	}
 	memset(&v, 0, sizeof v);
 	v.kind = V_MEM;
 	v.type = pointee(base.type);
@@ -1789,7 +1801,7 @@ Val incdec_value (Val lv, int inc, int post) {
 	return post ? old : res;
 }
 
-static int last_call;		/* the expression just parsed ended in a call through a function pointer */
+int last_call;		/* the expression just parsed ended in a call through a function pointer */
 
 Val parse_postfix (int top) {
 	Val v = parse_primary();
@@ -1896,6 +1908,7 @@ Val parse_unary_ex (int top) {
 		if (!is_ptrt(v.type)) fail("cannot dereference %s", tstr(v.type));
 		if (is_fnptr(v.type)) return v;		/* *fp is the function, which becomes its address again */
 		if (is_voidp(v.type)) fail("cannot dereference a void pointer");
+		if (v.type.rank) return parse_index(v, lit_int(0));
 		v.kind = V_MEM;
 		v.type = pointee(v.type);
 		v.isvar = 0;
@@ -1994,7 +2007,7 @@ Val parse_binary (int minprec) {
 }
 
 /* Remove the IR emitted since "from" and return it, so that it can be put back later */
-static char *cut_code (unsigned long from) {
+char *cut_code (unsigned long from) {
 	char *s = xmalloc(F->body.len - from + 1);
 
 	memcpy(s, F->body.s + from, F->body.len - from);
@@ -2005,7 +2018,7 @@ static char *cut_code (unsigned long from) {
 }
 
 /* The type of "c ? a : b" */
-static Type cond_type (Val a, Val b) {
+Type cond_type (Val a, Val b) {
 	Type ta = a.type, tb = b.type;
 
 	if (is_aggt(ta) || is_aggt(tb)) fail("'?:' cannot yield a struct or a union (use pointers to them)");
@@ -2340,6 +2353,31 @@ void parse_enum_body (void) {
 	expect_p("}");
 }
 
+int parse_dim (void) {
+	Val n;
+
+	n = implicit(parse_expr(), mkt(B_WORD), "array size");
+	if (n.kind != V_LIT || n.lit <= 0 || n.lit > (1 << 28))
+		fail("this array size must be a positive constant");
+	return (int)n.lit;
+}
+
+/* "T a[]" and "T a[][3][4]" in a parameter list are pointers to T or to rows */
+Type parse_array_param (Type et) {
+	Type p = pointer_to(et);
+
+	expect_p("[");
+	if (!is_p("]")) parse_dim();	/* the first size says nothing about the type */
+	expect_p("]");
+	while (accept_p("[")) {
+		if (p.rank >= MAXDIM - 1) fail("too many array dimensions");
+		p.dim[p.rank++] = parse_dim();
+		expect_p("]");
+	}
+	return p;
+}
+
+
 /* enum x, enum x { ... } and enum { ... }: an enumeration is simply a word */
 void parse_enum_spec (Type *t) {
 	char tag[80] = "", name[96];
@@ -2369,7 +2407,7 @@ void parse_enum_spec (Type *t) {
 	tagged_type = 1;
 }
 
-static void parse_base1 (Type *t, int *vol) {
+void parse_base1 (Type *t, int *vol) {
 	int cnst = 0, nw = 0;
 	Sym *td;
 
@@ -2499,9 +2537,10 @@ void parse_fnptr_decl (Type *t, char **name, int named) {
 				if (sig->nparams >= MAXPARAM) fail("too many parameters");
 				sig->params[sig->nparams] = parse_type_name(&pn);
 				if (is_voidt(sig->params[sig->nparams])) fail("parameter cannot be void");
+				if (!pn && cur()->kind == T_IDENT && !is_reserved(cur()->text)) advance();	/* a name, which means nothing here */
+				if (is_p("[")) sig->params[sig->nparams] = parse_array_param(sig->params[sig->nparams]);
 				if (is_aggt(sig->params[sig->nparams]))
 					fail("a parameter is a %s; pass a pointer to it instead", agg_name(sig->params[sig->nparams].agg));
-				if (!pn && cur()->kind == T_IDENT && !is_reserved(cur()->text)) advance();	/* a name, which means nothing here */
 				sig->nparams++;
 			} while (accept_p(","));
 		}
@@ -3101,6 +3140,133 @@ void init_agg (const char *addr, Type at) {
 	expect_p("}");
 }
 
+void skip_item (void) {
+	int depth = 0;
+
+	for (;;) {
+		if (cur()->kind == T_EOF) fail("unterminated initializer");
+		if (depth == 0 && (is_p(",") || is_p("}"))) return;
+		if (is_p("(") || is_p("[") || is_p("{")) depth++;
+		else if (is_p(")") || is_p("]") || is_p("}")) depth--;
+		advance();
+	}
+}
+
+void minit_list (Minit *m, int level, long long base, long long len) {
+	long long child = 1, pos = 0;
+	int i;
+
+	for (i = level + 1; i < m->ndim; i++) child *= m->dim[i];
+	while (!is_p("}")) {
+		int inner = level == m->ndim - 1;
+
+		if (len >= 0 && pos >= len) fail("too many initializers for '%s'", m->name);
+		if (!inner && is_p("{")) {
+			if (pos % child) fail("'%s': braces in the middle of a row are not supported", m->name);
+			advance();
+			minit_list(m, level + 1, base + pos, child);
+			pos += child;
+		} else if (m->bytes && level == m->ndim - 2 && cur()->kind == T_STR && pos % child == 0) {
+			Tok *str = cur();
+			unsigned long k;
+
+			if ((long long)str->slen > child) fail("'%s': the string does not fit in a row", m->name);
+			advance();
+			for (k = 0; !m->dry && k < str->slen; k++) {
+				Val e = parse_index(m->flat, lit_int(base + pos + (long long)k));
+				Val c = lit_int((unsigned char)str->str[k]);
+
+				c.type = mkt(B_BYTE);
+				e.type.tconst = 0;
+				store_lvalue(e, c);
+			}
+			pos += child;
+		} else {
+			if (!inner && is_aggt(pointee(m->flat.type)))
+				fail("'%s': put braces around each row of structs", m->name);
+			if (m->dry) skip_item();
+			else init_into(parse_index(m->flat, lit_int(base + pos)));
+			pos++;
+		}
+		if (base + pos > m->high) m->high = base + pos;
+		if (!accept_p(",")) break;
+	}
+	expect_p("}");
+}
+
+/* "T a[x][y]..." with the first "[x]" already read; first is x, or -1 for "[]" */
+void parse_marray (Type et, const char *name, int file, long long first) {
+	int unit = type_bytes(et), i, init;
+	long long row = 1, total;
+	Type pt = pointer_to(et), flat = pt;
+	Minit m;
+	char *ir;
+	Sym *s;
+
+	memset(&m, 0, sizeof m);
+	m.name = name;
+	m.bytes = unit == 1;
+	m.ndim = 1;
+	while (accept_p("[")) {
+		if (m.ndim >= MAXDIM) fail("array '%s' has too many dimensions", name);
+		m.dim[m.ndim] = parse_dim();
+		row *= m.dim[m.ndim++];
+		if (row > (1 << 28)) fail("array '%s' is too large", name);
+		expect_p("]");
+	}
+	init = accept_p("=");
+	if (init && !accept_p("{")) fail("array '%s' needs '{' as its initializer", name);
+	if (first < 0) {
+		int start = tp;
+
+		if (!init) fail("array '%s' needs its first size or an initializer", name);
+		m.dry = 1;
+		m.flat = reg_val(flat, "Null");
+		minit_list(&m, 0, 0, -1);
+		first = (m.high + row - 1) / row;
+		if (!first) fail("array '%s' has no size and no elements", name);
+		tp = start;
+		m.dry = 0;
+		m.high = 0;
+	}
+	if (first > (1 << 28) / row) fail("array '%s' is too large", name);
+	m.dim[0] = (int)first;
+	total = first * row;
+
+	pt.tconst = 1;
+	pt.rank = m.ndim - 1;
+	for (i = 0; i < pt.rank; i++) pt.dim[i] = m.dim[i + 1];
+	if (file) {
+		if (lookup_here(name)) fail("'%s' is already declared", name);
+		ir = global_ir(name);
+		s = sym_add(name, S_ARR);
+		s->ir = ir;
+		s->type = pt;
+		s->global = 1;
+		bprintf(&gdefs, "Define Constant %s %s\n", irtype(pt), ir);
+	} else {
+		ir = new_local(name, pt, &s, 1);
+		bprintf(&F->defs, "\tDefine %s %s\n", irtype(pt), ir);
+	}
+	s->size = xsprintf("%lld", total);
+	emit("Allocate %s %lld Aligned Word -> %s", unit == 1 ? "Bytes" : "Words",
+	     unit == 1 ? total : total * (unit / 4), ir);
+	if (!init) return;
+
+	{
+		Arr a;
+
+		memset(&a, 0, sizeof a);	/* zero everything, then store what is given */
+		a.ir = ir;
+		a.pt = flat;
+		a.unit = unit;
+		arr_zero(&a, 0, unit == 1 ? (total + 3) / 4 : total * (unit / 4));
+	}
+	m.flat = reg_val(flat, ir);
+	m.flat.aligned = 1;
+	minit_list(&m, 0, 0, total);
+}
+
 void parse_array (Type et, const char *name, int file) {
 	int unit = type_bytes(et), sized = 0, kind = 0;	/* kind: 1 braces, 2 string */
 	long long cnt = 0, size = -1, i;
@@ -3117,6 +3283,13 @@ void parse_array (Type et, const char *name, int file) {
 		sized = 1;
 	}
 	expect_p("]");
+
+	if (is_p("[")) {
+		if (sized && (n.kind != V_LIT || (int32_t)n.lit <= 0))
+			fail("multidimensional array '%s' needs positive constant sizes", name);
+		parse_marray(et, name, file, sized ? n.lit : -1);
+		return;
+	}
 
 	if (accept_p("=")) {
 		if (is_p("{")) {
@@ -3568,7 +3741,7 @@ void check_labels (void) {
 		}
 }
 
-static void parse_comma_stmts (void) {
+void parse_comma_stmts (void) {
 	do parse_simple_stmt(); while (accept_p(","));
 }
 
@@ -3754,9 +3927,10 @@ void parse_function (Type *rets, int nrets, char *name) {
 			if (nparams >= MAXPARAM) fail("too many parameters");
 			params[nparams] = parse_type_name(&pnames[nparams]);
 			if (is_voidt(params[nparams])) fail("parameter cannot be void");
+			if (!pnames[nparams] && cur()->kind == T_IDENT && !is_reserved(cur()->text)) pnames[nparams] = expect_ident();
+			if (is_p("[")) params[nparams] = parse_array_param(params[nparams]);
 			if (is_aggt(params[nparams]))
 				fail("parameter %d of '%s' is a %s; pass a pointer to it instead", nparams + 1, name, agg_name(params[nparams].agg));
-			if (!pnames[nparams] && cur()->kind == T_IDENT && !is_reserved(cur()->text)) pnames[nparams] = expect_ident();
 			nparams++;
 		} while (accept_p(","));
 	}

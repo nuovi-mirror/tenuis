@@ -1,6 +1,10 @@
 #ifndef __libc_h_stdlib_
 #define __libc_h_stdlib_
 
+#include <stdint.h>
+
+#define RAND_MAX UINT_MAX
+
 void *malloc (size_t size);
 void *realloc (void *iptr, size_t size);
 void *calloc (size_t n, size_t size);

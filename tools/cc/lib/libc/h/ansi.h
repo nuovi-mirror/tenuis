@@ -37,4 +37,6 @@ typedef unsigned word size_t;
 #include <stdint.h>
 #include <errno.h>
 
+#define EXIT_SUCCESS 0
+
 #endif
