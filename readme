@@ -15,7 +15,8 @@ Representation OPtimizer), an Assembler optimizer (ASsembler OPtimizer),
 a native library for C (libt, Library Tenuis), an ANSI compatibility
 library (Library C / LIBrary ANSI), a native library for cryptographic
 routines (libsors, LIBrary SORS), a native library for 2D graphics
-(libgfx, LIBrary GFX), and a few other miscellaneous tools.
+(libgfx, LIBrary GFX), a native library for audio processing 
+(libsonus, LIBrary SONUS), and a few other miscellaneous tools.
 
 However, a more recent milestone, zlib's puff (puff.c & pufftest.c)
 is now able to compile and produce correct results on the test without
@@ -135,6 +136,7 @@ todo:
 	- add more useful fused opcodes
 	- write documentation on the IR and C dialects
 	- finish documenting libt
+	- write docs on the other libs
 	- document libsors and libc
 	- improve the IR optimizer
 	- get ANSI C compat
