@@ -159,3 +159,18 @@ affected, although starting a timer (interrupt 11) is.
 
 		1 - UNIX epoch, no offset
 		2 - UNIX epoch, offset by the local time
+
+20 - Play audio
+	Plays the samples at the word address in register 0, of length in
+	words given by register 1, and does not return until they have
+	played. Register 2 is the format and must be 0: signed 32-bit,
+	48000 Hz, stereo, interleaved left then right, one sample per
+	word. Returns 0 in register 0 on success, and 1 on failure: an
+	unknown format, an odd length or no usable audio device.
+
+	Only the calling thread blocks. Calls made by several threads play
+	one after another, not mixed. Back to back calls may have a short
+	gap between them, so pass long buffers where that matters.
+
+	The interrupt will be invalid if this is not supported (build with
+	make -DAUDIO).

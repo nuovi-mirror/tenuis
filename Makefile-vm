@@ -42,6 +42,14 @@ LIBS_VM += ${SDL_LIBS}
 VM_LIB_OBJS += ${OBJDIR}/vm/int/gfx.o
 .endif
 
+.if defined(AUDIO)
+SDL_CFLAGS != sdl2-config --cflags
+SDL_LIBS != sdl2-config --libs
+CFLAGS += -DTENUIS_AUDIO ${SDL_CFLAGS}
+LIBS_VM += ${SDL_LIBS}
+VM_LIB_OBJS += ${OBJDIR}/vm/int/audio.o
+.endif
+
 VM_OBJS = ${OBJDIR}/vm/standalone.o
 
 VM_LIB_SRCS = \
@@ -55,6 +63,10 @@ VM_LIB_SRCS = \
 
 .if defined(GFX)
 VM_LIB_SRCS += int/gfx.c
+.endif
+
+.if defined(AUDIO)
+VM_LIB_SRCS += int/audio.c
 .endif
 
 VM_SRCS = ${VM_LIB_SRCS} standalone.c

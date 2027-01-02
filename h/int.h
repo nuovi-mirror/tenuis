@@ -24,6 +24,10 @@ void int_timer		(struct vm *vm);
 void int_args		(struct vm *vm);
 void int_utime		(struct vm *vm);
 
+#ifdef TENUIS_AUDIO
+void int_audio		(struct vm *vm);
+#endif
+
 #ifdef TENUIS_GFX
 void int_gfxinfo 	(struct vm *vm);
 void int_gfxpresent 	(struct vm *vm);

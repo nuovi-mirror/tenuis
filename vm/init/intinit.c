@@ -29,6 +29,9 @@ void intinit(struct vm *vm) {
 	vm->interrupts[17] = int_inputb_noecho;
 	vm->interrupts[18] = int_inflate;
 	vm->interrupts[19] = int_utime;
+#ifdef TENUIS_AUDIO
+	vm->interrupts[20] = int_audio;
+#endif
 	inflateinit(vm);
 
 	/* nothing is denied to user mode until intdis* says so */
